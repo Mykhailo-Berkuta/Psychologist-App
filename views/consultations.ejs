@@ -1,11 +1,11 @@
 <%- include('partials/header', {title: 'Консультації'}) %>
 <h1 class="my-4">Консультації</h1>
 <div class="table-responsive">
-<table class="table table-striped">
+<table class="table table-striped" data-psf>
   <thead>
     <tr>
-      <th>ID</th><th>Клієнт</th><th>Послуга</th><th>Дата і час</th>
-      <th>Статус</th><th>Оплата</th><th>Нотатки</th><th>Дії</th>
+      <th data-sort="num">ID</th><th data-sort="text">Клієнт</th><th data-sort="text">Послуга</th><th data-sort="date">Дата і час</th>
+      <th data-sort="text">Статус</th><th data-sort="text">Оплата</th><th data-sort="text">Нотатки</th><th>Дії</th>
     </tr>
   </thead>
   <tbody>
@@ -14,7 +14,7 @@
         <td><%= c.consultation_id %></td>
         <td><%= c.full_name %></td>
         <td><%= c.service_name ? c.service_name + " (" + c.format + ")" : "—" %></td>
-        <td><%= new Date(c.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %></td>
+        <td data-v="<%= new Date(c.consultation_date).getTime() %>"><%= new Date(c.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %></td>
         <td><%= c.status %></td>
         <td><%= c.payment_status || "—" %></td>
         <td><%= c.notes || "—" %></td>
