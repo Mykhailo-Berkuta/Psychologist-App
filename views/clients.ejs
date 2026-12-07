@@ -1,11 +1,11 @@
 <%- include('partials/header', {title: 'Клієнти'}) %>
 <h1 class="my-4">Список клієнтів</h1>
 <div class="table-responsive">
-<table class="table table-striped">
+<table class="table table-striped" data-psf data-search="1,3" data-hint="ПІБ або телефон (повністю чи частково)">
   <thead>
     <tr>
-      <th>ID</th><th>ПІБ</th><th>Дата народження</th><th>Телефон</th>
-      <th>Email</th><th>Джерело</th><th>Статус</th><th>Консультації</th><th>Дії</th>
+      <th data-sort="num">ID</th><th data-sort="text">ПІБ</th><th data-sort="date">Дата народження</th><th data-sort="text">Телефон</th>
+      <th data-sort="text">Email</th><th data-sort="text">Джерело</th><th data-sort="text">Статус</th><th>Консультації</th><th>Дії</th>
     </tr>
   </thead>
   <tbody>
@@ -13,7 +13,7 @@
       <tr>
         <td><%= c.client_id %></td>
         <td><%= c.full_name %></td>
-        <td><%= c.birth_date ? new Date(c.birth_date).toLocaleDateString("uk-UA") : "—" %></td>
+        <td data-v="<%= c.birth_date ? new Date(c.birth_date).toISOString().slice(0, 10) : '' %>"><%= c.birth_date ? new Date(c.birth_date).toLocaleDateString("uk-UA") : "—" %></td>
         <td><%= c.phone %></td>
         <td><%= c.email || "—" %></td>
         <td><%= c.contact_source || "—" %></td>
