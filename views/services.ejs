@@ -1,11 +1,11 @@
 <%- include('partials/header', {title: 'Послуги'}) %>
 <h1 class="my-4">Види консультацій</h1>
 <div class="table-responsive">
-<table class="table table-striped">
+<table class="table table-striped" data-psf data-filters='[{"col":2,"type":"list","label":"Формат"},{"col":3,"type":"range","label":"Тривалість (хв)"},{"col":4,"type":"range","label":"Ціна (грн)"}]'>
   <thead>
     <tr>
-      <th>ID</th><th>Назва</th><th>Формат</th>
-      <th>Тривалість (хв)</th><th>Ціна (грн)</th><th>Опис</th><th>Дії</th>
+      <th data-sort="num">ID</th><th data-sort="text">Назва</th><th data-sort="text">Формат</th>
+      <th data-sort="num">Тривалість (хв)</th><th data-sort="num">Ціна (грн)</th><th data-sort="text">Опис</th><th>Дії</th>
     </tr>
   </thead>
   <tbody>
