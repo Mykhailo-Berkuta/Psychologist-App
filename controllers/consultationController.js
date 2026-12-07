@@ -11,7 +11,7 @@ function toInputDateTime(d) {
 exports.getConsultations = async (req, res) => {
   try {
     const consultations = await runDBCommand(`
-      SELECT c.consultation_id, cl.full_name, s.service_name, s.format,
+      SELECT c.consultation_id, cl.full_name, s.service_name, s.format, s.price,
              c.consultation_date, c.status, c.payment_status, c.notes
       FROM Consultation c
       JOIN Client cl ON c.client_id = cl.client_id

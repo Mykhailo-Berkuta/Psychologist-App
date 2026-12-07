@@ -1,10 +1,10 @@
 <%- include('partials/header', {title: 'Консультації'}) %>
 <h1 class="my-4">Консультації</h1>
 <div class="table-responsive">
-<table class="table table-striped" data-psf>
+<table class="table table-striped" data-psf data-search="1,7" data-hint="клієнт або нотатки (повністю чи частково)" data-filters='[{"col":5,"type":"list","label":"Статус"},{"col":6,"type":"list","label":"Оплата"},{"col":3,"type":"range","label":"Ціна послуги (грн)"}]'>
   <thead>
     <tr>
-      <th data-sort="num">ID</th><th data-sort="text">Клієнт</th><th data-sort="text">Послуга</th><th data-sort="date">Дата і час</th>
+      <th data-sort="num">ID</th><th data-sort="text">Клієнт</th><th data-sort="text">Послуга</th><th data-sort="num">Ціна (грн)</th><th data-sort="date">Дата і час</th>
       <th data-sort="text">Статус</th><th data-sort="text">Оплата</th><th data-sort="text">Нотатки</th><th>Дії</th>
     </tr>
   </thead>
@@ -14,6 +14,7 @@
         <td><%= c.consultation_id %></td>
         <td><%= c.full_name %></td>
         <td><%= c.service_name ? c.service_name + " (" + c.format + ")" : "—" %></td>
+        <td data-v="<%= c.price !== null && c.price !== undefined ? c.price : '' %>"><%= c.price !== null && c.price !== undefined ? c.price : "—" %></td>
         <td data-v="<%= new Date(c.consultation_date).getTime() %>"><%= new Date(c.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %></td>
         <td><%= c.status %></td>
         <td><%= c.payment_status || "—" %></td>
