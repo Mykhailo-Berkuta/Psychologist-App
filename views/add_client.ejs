@@ -1,42 +1,46 @@
 <%- include('partials/header', {title: 'Додати клієнта'}) %>
+<% const values = formData || {}; %>
 <h1 class="my-4">Додати клієнта</h1>
+<% if (error) { %>
+    <div class="alert alert-danger" role="alert" aria-live="assertive"><%= error %></div>
+<% } %>
 <form action="/add_client" method="post">
   <div class="mb-3">
     <label class="form-label">ПІБ</label>
-    <input type="text" class="form-control" name="full_name" maxlength="150" required>
+      <input type="text" class="form-control" name="full_name" value="<%= values.full_name || '' %>" maxlength="150" required>
   </div>
   <div class="mb-3">
     <label class="form-label">Дата народження</label>
-    <input type="date" class="form-control" name="birth_date" min="1900-01-01" max="<%= todayDate %>">
+      <input type="date" class="form-control" name="birth_date" value="<%= values.birth_date || '' %>" min="1900-01-01" max="<%= todayDate %>">
   </div>
   <div class="mb-3">
     <label class="form-label">Стать</label>
     <select class="form-select" name="gender">
-      <option value="">Не вказано</option>
-      <option value="Жінка">Жінка</option>
-      <option value="Чоловік">Чоловік</option>
-      <option value="Інше">Інше</option>
+        <option value="" <%= !values.gender ? "selected" : "" %>>Не вказано</option>
+        <option value="Жінка" <%= values.gender === "Жінка" ? "selected" : "" %>>Жінка</option>
+        <option value="Чоловік" <%= values.gender === "Чоловік" ? "selected" : "" %>>Чоловік</option>
+        <option value="Інше" <%= values.gender === "Інше" ? "selected" : "" %>>Інше</option>
     </select>
   </div>
   <div class="mb-3">
     <label class="form-label">Телефон</label>
-    <input type="text" class="form-control" name="phone" maxlength="20" pattern="(?=(?:[^0-9]*[0-9]){10,13}[^0-9]*$)\+?[0-9\(\) \-]+" required>
+      <input type="text" class="form-control" name="phone" value="<%= values.phone || '' %>" maxlength="20" pattern="(?=(?:[^0-9]*[0-9]){10,13}[^0-9]*$)\+?[0-9\(\) \-]+" required>
   </div>
   <div class="mb-3">
     <label class="form-label">Email</label>
-    <input type="email" class="form-control" name="email" maxlength="255">
+      <input type="email" class="form-control" name="email" value="<%= values.email || '' %>" maxlength="255">
   </div>
   <div class="mb-3">
     <label class="form-label">Спосіб зв'язку</label>
     <select class="form-select" name="contact_method" required>
-      <option value="Телефон">Телефон</option>
-      <option value="Telegram">Telegram</option>
-      <option value="Email">Email</option>
+        <option value="Телефон" <%= (values.contact_method || "Телефон") === "Телефон" ? "selected" : "" %>>Телефон</option>
+        <option value="Telegram" <%= values.contact_method === "Telegram" ? "selected" : "" %>>Telegram</option>
+        <option value="Email" <%= values.contact_method === "Email" ? "selected" : "" %>>Email</option>
     </select>
   </div>
   <div class="mb-3">
     <label class="form-label">Звідки дізнався</label>
-    <input type="text" class="form-control" name="contact_source" maxlength="100" list="contactSources">
+    <input type="text" class="form-control" name="contact_source" value="<%= values.contact_source || '' %>" maxlength="100" list="contactSources">
     <datalist id="contactSources">
       <option value="Instagram"></option>
       <option value="Telegram"></option>
@@ -47,14 +51,14 @@
   </div>
   <div class="mb-3">
     <label class="form-label">Дата реєстрації</label>
-    <input type="date" class="form-control" name="registration_date" value="<%= registrationDate %>" max="<%= todayDate %>" required>
+    <input type="date" class="form-control" name="registration_date" value="<%= values.registration_date || registrationDate %>" max="<%= todayDate %>" required>
   </div>
   <div class="mb-3">
     <label class="form-label">Статус</label>
     <select class="form-select" name="status" required>
-      <option>Активний</option>
-      <option>На паузі</option>
-      <option>Завершив терапію</option>
+      <option <%= (values.status || "Активний") === "Активний" ? "selected" : "" %>>Активний</option>
+      <option <%= values.status === "На паузі" ? "selected" : "" %>>На паузі</option>
+      <option <%= values.status === "Завершив терапію" ? "selected" : "" %>>Завершив терапію</option>
     </select>
   </div>
   <button type="submit" class="btn btn-success mb-4">Зберегти</button>

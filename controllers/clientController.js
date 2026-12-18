@@ -70,7 +70,7 @@ exports.getClients = async (req, res, next) => {
 // Форма додавання клієнта
 exports.showAddForm = (req, res) => {
   const todayDate = toInputDate(new Date());
-  res.render("add_client", { registrationDate: todayDate, todayDate });
+  res.render("add_client", { registrationDate: todayDate, todayDate, formData: {}, error: null });
 };
 
 // Додавання клієнта
@@ -78,7 +78,13 @@ exports.addClient = async (req, res, next) => {
   try {
     const validationError = validateClientInput(req.body);
     if (validationError) {
-      return res.status(400).send(validationError);
+      const todayDate = toInputDate(new Date());
+      return res.status(400).render("add_client", {
+        registrationDate: todayDate,
+        todayDate,
+        formData: req.body || {},
+        error: validationError,
+      });
     }
 
     const {

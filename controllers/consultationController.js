@@ -238,48 +238,66 @@ exports.getConsultations = async (req, res, next) => {
   }
 };
 
-// Форма додавання консультації
-exports.showAddForm = async (req, res, next) => {
-  try {
-    const clients = await runDBCommand(
-      "SELECT client_id, full_name FROM Client WHERE status = 'Активний' ORDER BY full_name"
-    );
-    let selectedClientId = null;
-    let inactiveClientWarning = false;
-    const requestedClientId = req.query.client_id;
-    if (typeof requestedClientId === "string" && /^\d+$/.test(requestedClientId)) {
-      const clientId = Number(requestedClientId);
-      if (Number.isSafeInteger(clientId) && clientId > 0) {
-        const requestedClients = await runDBCommand(
-          "SELECT client_id, status FROM Client WHERE client_id = ?",
-          [clientId]
-        );
-        if (requestedClients.length > 0) {
-          if (requestedClients[0].status === "Активний") {
-            selectedClientId = Number(requestedClients[0].client_id);
-          } else {
-            inactiveClientWarning = true;
-          }
+async function getAddConsultationFormData(req, formData = null) {
+  const clients = await runDBCommand(
+    "SELECT client_id, full_name FROM Client WHERE status = 'Активний' ORDER BY full_name"
+  );
+  let selectedClientId = null;
+  let inactiveClientWarning = false;
+  const requestedClientId = formData ? formData.client_id : req.query.client_id;
+  if (typeof requestedClientId === "string" && /^\d+$/.test(requestedClientId)) {
+    const clientId = Number(requestedClientId);
+    if (Number.isSafeInteger(clientId) && clientId > 0) {
+      const requestedClients = await runDBCommand(
+        "SELECT client_id, status FROM Client WHERE client_id = ?",
+        [clientId]
+      );
+      if (requestedClients.length > 0) {
+        if (requestedClients[0].status === "Активний") {
+          selectedClientId = Number(requestedClients[0].client_id);
+        } else {
+          inactiveClientWarning = true;
         }
       }
     }
-    const specialists = await runDBCommand(
-      "SELECT specialist_id, full_name FROM Specialist WHERE status = 'Працює' ORDER BY full_name"
-    );
-    const services = await runDBCommand(
-      "SELECT service_id, service_name, format, price FROM ServiceType ORDER BY service_name"
-    );
-    const topics = await runDBCommand(
-      "SELECT topic_id, topic_name, category FROM Topic ORDER BY category, topic_name"
-    );
-    res.render("add_consultation", {
-      clients,
-      specialists,
-      services,
-      topics,
-      selectedClientId,
-      inactiveClientWarning,
-    });
+  }
+  const specialists = await runDBCommand(
+    "SELECT specialist_id, full_name FROM Specialist WHERE status = 'Працює' ORDER BY full_name"
+  );
+  const services = await runDBCommand(
+    "SELECT service_id, service_name, format, price FROM ServiceType ORDER BY service_name"
+  );
+  const topics = await runDBCommand(
+    "SELECT topic_id, topic_name, category FROM Topic ORDER BY category, topic_name"
+  );
+
+  return {
+    clients,
+    specialists,
+    services,
+    topics,
+    selectedClientId,
+    inactiveClientWarning,
+    formData: formData || {},
+    error: null,
+    errorField: null,
+  };
+}
+
+async function renderAddConsultationError(req, res, message, errorField = null) {
+  const formData = await getAddConsultationFormData(req, req.body || {});
+  return res.status(400).render("add_consultation", {
+    ...formData,
+    error: message,
+    errorField,
+  });
+}
+
+// Форма додавання консультації
+exports.showAddForm = async (req, res, next) => {
+  try {
+    const formData = await getAddConsultationFormData(req);
+    res.render("add_consultation", formData);
   } catch (err) {
     return next(err);
   }
@@ -290,7 +308,7 @@ exports.addConsultation = async (req, res, next) => {
   try {
     const validationError = validateConsultationInput(req.body);
     if (validationError) {
-      return sendValidationError(res, validationError, false);
+      return await renderAddConsultationError(req, res, validationError);
     }
 
     const {
@@ -300,17 +318,18 @@ exports.addConsultation = async (req, res, next) => {
     const topicIds = normalizeTopicIds(req.body.topic_ids);
     const reason = status === "Скасована" ? String(cancel_reason || "").trim() : null;
     if (status === "Скасована" && !reason) {
-      return sendValidationError(res, cancellationReasonMessage, false);
+      return await renderAddConsultationError(req, res, cancellationReasonMessage, "cancel_reason");
     }
 
     const timingError = validateConsultationTiming(consultation_date, status);
     if (timingError) {
-      return sendValidationError(res, timingError, false);
+      return await renderAddConsultationError(req, res, timingError, "consultation_date");
     }
 
     const participantError = await validateParticipantStatuses(client_id, specialist_id, null);
     if (participantError) {
-      return sendValidationError(res, participantError, false);
+      const errorField = participantError.includes("Психолог") ? "specialist_id" : "client_id";
+      return await renderAddConsultationError(req, res, participantError, errorField);
     }
 
     const scheduleError = await validateConsultationSchedule({
@@ -320,7 +339,7 @@ exports.addConsultation = async (req, res, next) => {
       consultationDate: consultation_date,
     });
     if (scheduleError) {
-      return sendValidationError(res, scheduleError, false);
+      return await renderAddConsultationError(req, res, scheduleError, "consultation_date");
     }
 
     await runDBTransaction(async (conn) => {
@@ -341,10 +360,10 @@ exports.addConsultation = async (req, res, next) => {
     res.redirect("/consultations");
   } catch (err) {
     if (err.code === "ER_DUP_ENTRY" && isActiveSlotDuplicateError(err)) {
-      return res.status(400).send(duplicateConsultationMessage);
+      return await renderAddConsultationError(req, res, duplicateConsultationMessage, "consultation_date");
     }
     if (err.code === "ER_CHECK_CONSTRAINT_VIOLATED") {
-      return res.status(400).send(invalidConsultationMessage);
+      return await renderAddConsultationError(req, res, invalidConsultationMessage);
     }
     return next(err);
   }
