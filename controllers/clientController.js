@@ -21,17 +21,24 @@ exports.getClients = async (req, res) => {
 
 // Форма додавання клієнта
 exports.showAddForm = (req, res) => {
-  res.render("add_client");
+  res.render("add_client", { registrationDate: toInputDate(new Date()) });
 };
 
 // Додавання клієнта
 exports.addClient = async (req, res) => {
   try {
-    const { full_name, birth_date, phone, email, contact_source, status } = req.body;
+    const {
+      full_name, birth_date, gender, phone, email, contact_source,
+      contact_method, registration_date, status,
+    } = req.body;
     await runDBCommand(
-      `INSERT INTO Client (full_name, birth_date, phone, email, contact_source, status)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [full_name, birth_date || null, phone, email || null, contact_source || null, status]
+      `INSERT INTO Client
+         (full_name, birth_date, gender, phone, email, contact_source, contact_method, registration_date, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        full_name, birth_date || null, gender || null, phone, email || null,
+        contact_source || null, contact_method, registration_date, status,
+      ]
     );
     res.redirect("/clients");
   } catch (err) {
@@ -75,7 +82,11 @@ exports.showEditForm = async (req, res) => {
       return res.status(404).send("Клієнта не знайдено");
     }
     const client = clients[0];
-    res.render("edit_client", { client, birth: toInputDate(client.birth_date) });
+    res.render("edit_client", {
+      client,
+      birth: toInputDate(client.birth_date),
+      registrationDate: toInputDate(client.registration_date),
+    });
   } catch (err) {
     console.error(err);
     res.status(500).send("Помилка бази даних: " + err.message);
@@ -85,12 +96,19 @@ exports.showEditForm = async (req, res) => {
 // Оновлення клієнта (запит PUT)
 exports.updateClient = async (req, res) => {
   try {
-    const { full_name, birth_date, phone, email, contact_source, status } = req.body;
+    const {
+      full_name, birth_date, gender, phone, email, contact_source,
+      contact_method, registration_date, status,
+    } = req.body;
     await runDBCommand(
       `UPDATE Client
-       SET full_name = ?, birth_date = ?, phone = ?, email = ?, contact_source = ?, status = ?
+       SET full_name = ?, birth_date = ?, gender = ?, phone = ?, email = ?, contact_source = ?,
+           contact_method = ?, registration_date = ?, status = ?
        WHERE client_id = ?`,
-      [full_name, birth_date || null, phone, email || null, contact_source || null, status, req.params.id]
+      [
+        full_name, birth_date || null, gender || null, phone, email || null,
+        contact_source || null, contact_method, registration_date, status, req.params.id,
+      ]
     );
     res.json({ redirect: "/clients" });
   } catch (err) {

@@ -1,4 +1,5 @@
 const { runDBCommand } = require("../db/connection");
+const duplicateServiceMessage = "Послуга з такою назвою та форматом уже існує";
 
 // Список послуг
 exports.getServices = async (req, res) => {
@@ -27,6 +28,9 @@ exports.addService = async (req, res) => {
     );
     res.redirect("/services");
   } catch (err) {
+    if (err.code === "ER_DUP_ENTRY") {
+      return res.status(400).send(duplicateServiceMessage);
+    }
     console.error(err);
     res.status(500).send("Помилка бази даних: " + err.message);
   }
@@ -60,6 +64,9 @@ exports.updateService = async (req, res) => {
     );
     res.json({ redirect: "/services" });
   } catch (err) {
+    if (err.code === "ER_DUP_ENTRY") {
+      return res.status(400).json({ error: duplicateServiceMessage });
+    }
     console.error(err);
     res.status(500).json({ error: err.message });
   }

@@ -10,6 +10,15 @@
     <input type="date" class="form-control" name="birth_date">
   </div>
   <div class="mb-3">
+    <label class="form-label">Стать</label>
+    <select class="form-select" name="gender">
+      <option value="">Не вказано</option>
+      <option value="Жінка">Жінка</option>
+      <option value="Чоловік">Чоловік</option>
+      <option value="Інше">Інше</option>
+    </select>
+  </div>
+  <div class="mb-3">
     <label class="form-label">Телефон</label>
     <input type="text" class="form-control" name="phone" required>
   </div>
@@ -18,8 +27,27 @@
     <input type="email" class="form-control" name="email">
   </div>
   <div class="mb-3">
+    <label class="form-label">Спосіб зв'язку</label>
+    <select class="form-select" name="contact_method" required>
+      <option value="Телефон">Телефон</option>
+      <option value="Telegram">Telegram</option>
+      <option value="Email">Email</option>
+    </select>
+  </div>
+  <div class="mb-3">
     <label class="form-label">Звідки дізнався</label>
-    <input type="text" class="form-control" name="contact_source">
+    <input type="text" class="form-control" name="contact_source" list="contactSources">
+    <datalist id="contactSources">
+      <option value="Instagram"></option>
+      <option value="Telegram"></option>
+      <option value="Facebook"></option>
+      <option value="Сайт"></option>
+      <option value="Рекомендація"></option>
+    </datalist>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">Дата реєстрації</label>
+    <input type="date" class="form-control" name="registration_date" value="<%= registrationDate %>" required>
   </div>
   <div class="mb-3">
     <label class="form-label">Статус</label>

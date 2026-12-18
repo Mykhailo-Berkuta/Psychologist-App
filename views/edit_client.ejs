@@ -10,6 +10,15 @@
     <input type="date" class="form-control" name="birth_date" value="<%= birth %>">
   </div>
   <div class="mb-3">
+    <label class="form-label">Стать</label>
+    <select class="form-select" name="gender">
+      <option value="" <%= !client.gender ? "selected" : "" %>>Не вказано</option>
+      <option value="Жінка" <%= client.gender === "Жінка" ? "selected" : "" %>>Жінка</option>
+      <option value="Чоловік" <%= client.gender === "Чоловік" ? "selected" : "" %>>Чоловік</option>
+      <option value="Інше" <%= client.gender === "Інше" ? "selected" : "" %>>Інше</option>
+    </select>
+  </div>
+  <div class="mb-3">
     <label class="form-label">Телефон</label>
     <input type="text" class="form-control" name="phone" value="<%= client.phone %>" required>
   </div>
@@ -18,8 +27,27 @@
     <input type="email" class="form-control" name="email" value="<%= client.email || '' %>">
   </div>
   <div class="mb-3">
+    <label class="form-label">Спосіб зв'язку</label>
+    <select class="form-select" name="contact_method" required>
+      <% ["Телефон", "Telegram", "Email"].forEach(function(method) { %>
+        <option value="<%= method %>" <%= client.contact_method === method ? "selected" : "" %>><%= method %></option>
+      <% }); %>
+    </select>
+  </div>
+  <div class="mb-3">
     <label class="form-label">Звідки дізнався</label>
-    <input type="text" class="form-control" name="contact_source" value="<%= client.contact_source || '' %>">
+    <input type="text" class="form-control" name="contact_source" value="<%= client.contact_source || '' %>" list="contactSources">
+    <datalist id="contactSources">
+      <option value="Instagram"></option>
+      <option value="Telegram"></option>
+      <option value="Facebook"></option>
+      <option value="Сайт"></option>
+      <option value="Рекомендація"></option>
+    </datalist>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">Дата реєстрації</label>
+    <input type="date" class="form-control" name="registration_date" value="<%= registrationDate %>" required>
   </div>
   <div class="mb-3">
     <label class="form-label">Статус</label>
