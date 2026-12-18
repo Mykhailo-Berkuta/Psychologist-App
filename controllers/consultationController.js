@@ -14,6 +14,15 @@ const duplicateConsultationMessage = "У цього психолога вже є
 const invalidConsultationMessage = "Дані порушують обмеження бази даних";
 const consultationStatuses = ["Запланована", "Проведена", "Скасована", "Перенесена"];
 
+function isActiveSlotDuplicateError(err) {
+  const constraintName = "uq_Consultation_specialist_active_slot";
+  return err && (
+    err.constraint === constraintName
+    || String(err.message || "").includes(constraintName)
+    || String(err.sqlMessage || "").includes(constraintName)
+  );
+}
+
 function validateConsultationInput(body) {
   body = body || {};
   return validateId(body.client_id, "Клієнт")
@@ -284,7 +293,7 @@ exports.addConsultation = async (req, res, next) => {
     });
     res.redirect("/consultations");
   } catch (err) {
-    if (err.code === "ER_DUP_ENTRY") {
+    if (err.code === "ER_DUP_ENTRY" && isActiveSlotDuplicateError(err)) {
       return res.status(400).send(duplicateConsultationMessage);
     }
     if (err.code === "ER_CHECK_CONSTRAINT_VIOLATED") {
@@ -298,7 +307,12 @@ exports.addConsultation = async (req, res, next) => {
 exports.showEditForm = async (req, res, next) => {
   try {
     const rows = await runDBCommand(
-      "SELECT * FROM Consultation WHERE consultation_id = ?", [req.params.id]
+      `SELECT consultation_id, client_id, specialist_id, service_id,
+              consultation_date, status, meeting_place, agreed_price,
+              cancel_reason, notes
+       FROM Consultation
+       WHERE consultation_id = ?`,
+      [req.params.id]
     );
     if (rows.length === 0) {
       return res.status(404).send("Консультацію не знайдено");
@@ -408,7 +422,7 @@ exports.updateConsultation = async (req, res) => {
     });
     res.json({ redirect: "/consultations" });
   } catch (err) {
-    if (err.code === "ER_DUP_ENTRY") {
+    if (err.code === "ER_DUP_ENTRY" && isActiveSlotDuplicateError(err)) {
       return res.status(400).json({ error: duplicateConsultationMessage });
     }
     if (err.code === "ER_CHECK_CONSTRAINT_VIOLATED") {

@@ -67,7 +67,13 @@ CREATE TABLE Consultation (
   agreed_price DECIMAL(8,2) NOT NULL,
   cancel_reason VARCHAR(255),
   notes VARCHAR(500),
-  CONSTRAINT uq_Consultation_specialist_date UNIQUE (specialist_id, consultation_date),
+  active_slot DATETIME GENERATED ALWAYS AS (
+    CASE
+      WHEN status IN ('Запланована', 'Проведена') THEN consultation_date
+      ELSE NULL
+    END
+  ) STORED COMMENT 'Слот, який займає час психолога; для скасованих і перенесених він NULL.',
+  CONSTRAINT uq_Consultation_specialist_active_slot UNIQUE (specialist_id, active_slot),
   CONSTRAINT chk_consultation_status
     CHECK (status IN ('Запланована', 'Проведена', 'Скасована', 'Перенесена')),
   CONSTRAINT chk_consultation_agreed_price CHECK (agreed_price >= 0),
