@@ -78,10 +78,11 @@
   }
 
   function runSearch() {
-    var text = q.value.trim().toLowerCase();
+    var text = q ? q.value.trim().toLowerCase() : "";
+    var hasSearch = text !== "";
     var found = 0;
     allRows().forEach(function (tr) {
-      var hit = false;
+      var hit = !hasSearch;
       searchCols.forEach(function (col) {
         var td = tr.cells[col];
         if (!originals.has(td)) originals.set(td, td.textContent);
@@ -96,11 +97,18 @@
           td.textContent = orig;
         }
       });
-      tr.classList.toggle("psf-found", hit);
-      if (hit && tr.style.display !== "none") found++;
+      tr.classList.toggle("psf-found", hasSearch && hit);
+      var visible = hit && matches(tr);
+      tr.style.display = visible ? "" : "none";
+      if (visible) found++;
     });
-    document.getElementById("psf-info").textContent =
-      text ? "Знайдено рядків: " + found + " з " + allRows().length : "";
+    var info = document.getElementById("psf-info");
+    var filtersActive = Object.keys(saved).length > 0;
+    if (info) {
+      info.textContent = hasSearch || filtersActive
+        ? "Знайдено рядків: " + found + " з " + allRows().length
+        : "";
+    }
   }
 
   // ================= ФІЛЬТРАЦІЯ =================
@@ -125,7 +133,12 @@
     }
     var anchor = document.getElementById("psf-info");
     if (anchor) anchor.insertAdjacentHTML("beforebegin", btns);
-    else bar.insertAdjacentHTML("beforeend", btns);
+    else {
+      bar.insertAdjacentHTML(
+        "beforeend",
+        btns + '<span id="psf-info" class="text-muted ms-2"></span>'
+      );
+    }
 
     document.getElementById("psf-apply").addEventListener("click", function () {
       buildDialog();          // діалог відкривається зі збереженими значеннями
@@ -168,6 +181,12 @@
             '" data-f="' + i + '" value="' + escapeHtml(v) + '"' + (chosen.indexOf(v) >= 0 ? " checked" : "") + ">" +
             '<label class="form-check-label" for="' + id + '">' + escapeHtml(v) + "</label></div>";
         });
+      } else if (f.type === "daterange") {
+        var dates = saved[i] || { from: "", to: "" };
+        h += '<div class="input-group"><span class="input-group-text">від</span>' +
+          '<input type="date" class="form-control" data-f="' + i + '" data-b="from" value="' + dates.from + '">' +
+          '<span class="input-group-text">до</span>' +
+          '<input type="date" class="form-control" data-f="' + i + '" data-b="to" value="' + dates.to + '"></div>';
       } else {                                        // нижня і верхня межі
         var b = bounds(f.col), s = saved[i] || { from: "", to: "" };
         h += '<div class="input-group"><span class="input-group-text">від</span>' +
@@ -197,6 +216,10 @@
           dlg.querySelectorAll('input[type=checkbox][data-f="' + i + '"]:checked'),
           function (c) { return c.value; });
         if (vals.length) saved[i] = vals;
+      } else if (f.type === "daterange") {
+        var dateFrom = dlg.querySelector('input[data-f="' + i + '"][data-b=from]').value;
+        var dateTo = dlg.querySelector('input[data-f="' + i + '"][data-b=to]').value;
+        if (dateFrom !== "" || dateTo !== "") saved[i] = { from: dateFrom, to: dateTo };
       } else {
         var from = dlg.querySelector('input[data-f="' + i + '"][data-b=from]').value;
         var to = dlg.querySelector('input[data-f="' + i + '"][data-b=to]').value;
@@ -211,6 +234,13 @@
       if (!s) return true;
       var v = cellValue(tr, f.col);
       if (f.type === "list") return s.indexOf(v) >= 0;
+      if (f.type === "daterange") {
+        var date = v.slice(0, 10);
+        if (!date && (s.from !== "" || s.to !== "")) return false;
+        if (s.from !== "" && date < s.from) return false;
+        if (s.to !== "" && date > s.to) return false;
+        return true;
+      }
       var n = parseFloat(v);
       if (isNaN(n)) return false;
       if (s.from !== "" && n < parseFloat(s.from)) return false;
@@ -220,7 +250,6 @@
   }
 
   function applyFilter() {
-    allRows().forEach(function (tr) { tr.style.display = matches(tr) ? "" : "none"; });
-    if (q) runSearch();
+    runSearch();
   }
 })();

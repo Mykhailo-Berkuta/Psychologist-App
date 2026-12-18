@@ -1,7 +1,19 @@
 <%- include('partials/header', {title: 'Оплати'}) %>
+<%
+function isoDateTimeValue(value) {
+  if (!value) return "";
+  if (typeof value === "string") {
+    const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(value);
+    if (match) return `${match[1]}T${match[2]}`;
+  }
+  const date = new Date(value);
+  const pad = (part) => String(part).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+%>
 <h1 class="my-4">Список оплат</h1>
 <div class="table-responsive">
-<table class="table table-striped" data-psf data-search="1,2" data-hint="номер квитанції або ПІБ клієнта (повністю чи частково)" data-filters='[{"col":7,"type":"list","label":"Тип"},{"col":6,"type":"list","label":"Спосіб"},{"col":5,"type":"range","label":"Сума (грн)"}]'>
+<table class="table table-striped" data-psf data-search="1,2" data-hint="номер квитанції або ПІБ клієнта (повністю чи частково)" data-filters='[{"col":7,"type":"list","label":"Тип"},{"col":6,"type":"list","label":"Спосіб"},{"col":5,"type":"range","label":"Сума (грн)"},{"col":4,"type":"daterange","label":"Дата оплати"}]'>
   <thead>
     <tr>
       <th data-sort="num">ID</th>
@@ -21,7 +33,7 @@
         <td><%= p.payment_id %></td>
         <td><%= p.receipt_number %></td>
         <td><%= p.client_name %></td>
-        <td data-v="<%= new Date(p.consultation_date).getTime() %>"><%= new Date(p.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %></td>
+        <td data-v="<%= isoDateTimeValue(p.consultation_date) %>"><%= new Date(p.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %></td>
         <td data-v="<%= p.payment_date %>"><%= new Date(p.payment_date + "T00:00:00").toLocaleDateString("uk-UA") %></td>
         <td data-v="<%= p.amount %>"><%= Number(p.amount).toFixed(2) %></td>
         <td><%= p.payment_method %></td>
