@@ -1,4 +1,5 @@
 const { runDBCommand } = require("../db/connection");
+const { isFkRestrict } = require("../db/errors");
 
 // Перетворює дату з БД у формат РРРР-ММ-ДД для поля <input type="date">
 function toInputDate(d) {
@@ -144,6 +145,20 @@ exports.deleteClient = async (req, res) => {
     await runDBCommand("DELETE FROM Client WHERE client_id = ?", [req.params.id]);
     res.json({ redirect: "/clients" });
   } catch (err) {
+    if (isFkRestrict(err)) {
+      try {
+        const rows = await runDBCommand(
+          "SELECT COUNT(*) AS consultation_count FROM Consultation WHERE client_id = ?",
+          [req.params.id]
+        );
+        return res.status(409).json({
+          error: `Неможливо видалити клієнта: у нього є консультації (${rows[0].consultation_count}). Щоб припинити роботу з клієнтом, змініть його статус на «Завершив терапію».`,
+        });
+      } catch (countError) {
+        console.error(countError);
+        return res.status(500).json({ error: countError.message });
+      }
+    }
     console.error(err);
     res.status(500).json({ error: err.message });
   }

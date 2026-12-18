@@ -44,7 +44,7 @@
         <td><%= c.notes || "—" %></td>
         <td class="text-nowrap">
           <a href="/edit_consultation/<%= c.consultation_id %>" class="btn btn-warning btn-sm">Оновити</a>
-          <button class="btn btn-danger btn-sm" data-id="<%= c.consultation_id %>" onclick="deleteConsultation(this.dataset.id)">Видалити</button>
+          <button class="btn btn-danger btn-sm" data-id="<%= c.consultation_id %>" data-reminders="<%= c.reminder_count %>" data-topics="<%= c.topic_count %>" onclick="deleteConsultation(this.dataset.id, this.dataset.reminders, this.dataset.topics)">Видалити</button>
         </td>
       </tr>
     <% }); %>
@@ -54,8 +54,13 @@
 <a href="/add_consultation" class="btn btn-success mb-4">Додати консультацію</a>
 
 <script>
-function deleteConsultation(id) {
-  if (confirm("Видалити консультацію?")) {
+function deleteConsultation(id, reminders, topics) {
+  const reminderCount = Number(reminders);
+  const topicCount = Number(topics);
+  const message = reminderCount === 0 && topicCount === 0
+    ? "Видалити консультацію?"
+    : `Видалити консультацію? Разом з нею буде видалено нагадування (${reminderCount}) і прив'язки до тем (${topicCount}).`;
+  if (confirm(message)) {
     sendRequest("/consultations/" + id, "DELETE");
   }
 }

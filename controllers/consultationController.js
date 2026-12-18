@@ -1,4 +1,5 @@
 const { runDBCommand, runDBTransaction } = require("../db/connection");
+const { isFkRestrict } = require("../db/errors");
 const cancellationReasonMessage = "Вкажіть причину скасування консультації";
 const duplicateConsultationMessage = "У цього психолога вже є консультація на цей час";
 const invalidConsultationMessage = "Дані порушують обмеження бази даних";
@@ -33,7 +34,9 @@ exports.getConsultations = async (req, res) => {
              c.meeting_place, c.cancel_reason, c.notes,
              COALESCE(pt.paid_amount, 0.00) AS paid_amount,
              c.agreed_price - COALESCE(pt.paid_amount, 0.00) AS balance,
-             topic_list.topic_names
+             topic_list.topic_names,
+             (SELECT COUNT(*) FROM Reminder r WHERE r.consultation_id = c.consultation_id) AS reminder_count,
+             (SELECT COUNT(*) FROM ConsultationTopic ct WHERE ct.consultation_id = c.consultation_id) AS topic_count
       FROM Consultation c
       JOIN Client cl ON c.client_id = cl.client_id
       JOIN Specialist sp ON c.specialist_id = sp.specialist_id
@@ -209,6 +212,20 @@ exports.deleteConsultation = async (req, res) => {
     await runDBCommand("DELETE FROM Consultation WHERE consultation_id = ?", [req.params.id]);
     res.json({ redirect: "/consultations" });
   } catch (err) {
+    if (isFkRestrict(err)) {
+      try {
+        const rows = await runDBCommand(
+          "SELECT COUNT(*) AS payment_count FROM Payment WHERE consultation_id = ?",
+          [req.params.id]
+        );
+        return res.status(409).json({
+          error: `Неможливо видалити консультацію: до неї прив'язано оплати (${rows[0].payment_count}). Спочатку видаліть оплати або змініть статус консультації на «Скасована».`,
+        });
+      } catch (countError) {
+        console.error(countError);
+        return res.status(500).json({ error: countError.message });
+      }
+    }
     console.error(err);
     res.status(500).json({ error: err.message });
   }

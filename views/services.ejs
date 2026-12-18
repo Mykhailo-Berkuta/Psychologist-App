@@ -5,7 +5,7 @@
   <thead>
     <tr>
       <th data-sort="num">ID</th><th data-sort="text">Назва</th><th data-sort="text">Формат</th>
-      <th data-sort="num">Тривалість (хв)</th><th data-sort="num">Ціна (грн)</th><th data-sort="text">Опис</th><th>Дії</th>
+      <th data-sort="num">Тривалість (хв)</th><th data-sort="num">Ціна (грн)</th><th data-sort="num">Консультацій</th><th data-sort="text">Опис</th><th>Дії</th>
     </tr>
   </thead>
   <tbody>
@@ -16,10 +16,11 @@
         <td><%= s.format %></td>
         <td><%= s.duration_min %></td>
         <td><%= s.price %></td>
+        <td data-v="<%= s.consultation_count %>"><%= s.consultation_count %></td>
         <td><%= s.description || "—" %></td>
         <td class="text-nowrap">
           <a href="/edit_service/<%= s.service_id %>" class="btn btn-warning btn-sm">Оновити</a>
-          <button class="btn btn-danger btn-sm" data-id="<%= s.service_id %>" onclick="deleteService(this.dataset.id)">Видалити</button>
+          <button class="btn btn-danger btn-sm" data-id="<%= s.service_id %>" data-consultations="<%= s.consultation_count %>" onclick="deleteService(this.dataset.id, this.dataset.consultations)">Видалити</button>
         </td>
       </tr>
     <% }); %>
@@ -29,8 +30,12 @@
 <a href="/add_service" class="btn btn-success mb-4">Додати послугу</a>
 
 <script>
-function deleteService(id) {
-  if (confirm("Видалити послугу? У консультаціях з цією послугою поле «Послуга» стане порожнім.")) {
+function deleteService(id, consultations) {
+  const count = Number(consultations);
+  const message = count > 0
+    ? `Видалити послугу? У ${count} консультацій вид послуги буде очищено (значення «Уточнюється»)`
+    : "Видалити послугу?";
+  if (confirm(message)) {
     sendRequest("/services/" + id, "DELETE");
   }
 }

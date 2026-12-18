@@ -45,7 +45,7 @@
 
 <script>
 function deleteClient(id) {
-  if (confirm("Видалити клієнта? Усі його консультації також будуть видалені.")) {
+  if (confirm("Видалити клієнта? Дію не можна скасувати.")) {
     sendRequest("/clients/" + id, "DELETE");
   }
 }

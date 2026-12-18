@@ -4,7 +4,11 @@ const duplicateServiceMessage = "Послуга з такою назвою та 
 // Список послуг
 exports.getServices = async (req, res) => {
   try {
-    const services = await runDBCommand("SELECT * FROM ServiceType");
+    const services = await runDBCommand(`
+      SELECT s.*,
+             (SELECT COUNT(*) FROM Consultation c WHERE c.service_id = s.service_id) AS consultation_count
+      FROM ServiceType s
+    `);
     res.render("services", { services });
   } catch (err) {
     console.error(err);
