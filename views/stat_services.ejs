@@ -1,0 +1,52 @@
+<%- include('partials/header', {title: 'Аналіз видів послуг'}) %>
+<h1 class="my-4">Аналіз видів послуг</h1>
+<p class="text-muted">Кількість консультацій, середня узгоджена ціна та частка скасувань за кожним видом послуги.</p>
+
+<% if (error) { %>
+  <div class="alert alert-danger" role="alert"><%= error %></div>
+<% } %>
+<form action="/stats/services" method="get" class="row g-3 mb-4">
+  <div class="col-md-4">
+    <label class="form-label" for="startDate">Період з</label>
+    <input type="date" class="form-control" id="startDate" name="startDate" value="<%= startDate %>" required>
+  </div>
+  <div class="col-md-4">
+    <label class="form-label" for="endDate">по</label>
+    <input type="date" class="form-control" id="endDate" name="endDate" value="<%= endDate %>" required>
+  </div>
+  <div class="col-12">
+    <button type="submit" class="btn btn-success">Сформувати</button>
+  </div>
+</form>
+<% if (stats && stats.length > 0) { %>
+  <p><b>Період:</b> з <%= startDate %> по <%= endDate %></p>
+  <div class="table-responsive">
+    <table class="table table-striped" data-psf>
+      <thead>
+        <tr>
+          <th data-sort="text">Вид послуги</th>
+          <th data-sort="text">Формат</th>
+          <th data-sort="num">Базова ціна (грн)</th>
+          <th data-sort="num">Консультацій</th>
+          <th data-sort="num">Середня узгоджена ціна (грн)</th>
+          <th data-sort="num">Скасовано (%)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% stats.forEach(function(s) { %>
+          <tr>
+            <td><%= s.service_name %></td>
+            <td><%= s.format || "—" %></td>
+            <td data-v="<%= s.base_price == null ? '' : Number(s.base_price).toFixed(2) %>"><%= s.base_price == null ? "—" : Number(s.base_price).toFixed(2) %></td>
+            <td data-v="<%= s.consultations_count %>"><%= s.consultations_count %></td>
+            <td data-v="<%= s.average_agreed_price == null ? '' : Number(s.average_agreed_price).toFixed(2) %>"><%= s.average_agreed_price == null ? "—" : Number(s.average_agreed_price).toFixed(2) %></td>
+            <td data-v="<%= s.cancelled_percent == null ? '' : Number(s.cancelled_percent).toFixed(1) %>"><%= s.cancelled_percent == null ? "—" : Number(s.cancelled_percent).toFixed(1) + "%" %></td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+  </div>
+<% } else if (stats) { %>
+  <p class="text-muted">За обраний період даних немає</p>
+<% } %>
+<%- include('partials/footer') %>

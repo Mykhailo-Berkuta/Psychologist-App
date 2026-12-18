@@ -1,0 +1,31 @@
+<%- include('partials/header', {title: 'Популярність тем'}) %>
+<h1 class="my-4">Популярність тем звернення</h1>
+<p class="text-muted">Кількість консультацій і різних клієнтів для кожної теми, включно з темами без використання.</p>
+
+<% if (stats.length > 0) { %>
+  <div class="table-responsive">
+    <table class="table table-striped" data-psf>
+      <thead>
+        <tr>
+          <th data-sort="text">Тема</th>
+          <th data-sort="text">Категорія</th>
+          <th data-sort="num">Консультацій</th>
+          <th data-sort="num">Різних клієнтів</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% stats.forEach(function(s) { %>
+          <tr>
+            <td><%= s.topic_name %></td>
+            <td><%= s.category || "—" %></td>
+            <td data-v="<%= s.consultations_count %>"><%= s.consultations_count %></td>
+            <td data-v="<%= s.clients_count %>"><%= s.clients_count %></td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+  </div>
+<% } else { %>
+  <p class="text-muted">За обраний період даних немає</p>
+<% } %>
+<%- include('partials/footer') %>

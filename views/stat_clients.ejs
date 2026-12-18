@@ -1,26 +1,33 @@
-<%- include('partials/header', {title: 'Статистика клієнтів'}) %>
-<h1 class="my-4">Статистика клієнтів</h1>
-<p class="text-muted">Кількість консультацій кожного клієнта та сума оплачених консультацій.</p>
-<div class="table-responsive">
-<table class="table table-striped">
-  <thead>
-    <tr>
-      <th>Клієнт</th><th>Статус</th><th>Усього консультацій</th>
-      <th>Проведено</th><th>Скасовано</th><th>Сплачено (грн)</th>
-    </tr>
-  </thead>
-  <tbody>
-    <% stats.forEach(function(s) { %>
-      <tr>
-        <td><%= s.full_name %></td>
-        <td><%= s.status %></td>
-        <td><%= s.total %></td>
-        <td><%= s.held %></td>
-        <td><%= s.cancelled %></td>
-        <td><%= Number(s.paid).toFixed(2) %></td>
-      </tr>
-    <% }); %>
-  </tbody>
-</table>
-</div>
+<%- include('partials/header', {title: 'Активність клієнтів'}) %>
+<h1 class="my-4">Активність клієнтів</h1>
+<p class="text-muted">Кількість консультацій, дата останньої проведеної зустрічі та нетто-сума оплат кожного клієнта.</p>
+
+<% if (stats.length > 0) { %>
+  <div class="table-responsive">
+    <table class="table table-striped" data-psf>
+      <thead>
+        <tr>
+          <th data-sort="text">Клієнт</th>
+          <th data-sort="text">Статус</th>
+          <th data-sort="num">Консультацій</th>
+          <th data-sort="date">Остання проведена консультація</th>
+          <th data-sort="num">Сплачено нетто (грн)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% stats.forEach(function(s) { %>
+          <tr class="<%= Number(s.consultations_count) === 0 ? 'table-warning' : '' %>">
+            <td><%= s.full_name %></td>
+            <td><%= s.status %></td>
+            <td data-v="<%= s.consultations_count %>"><%= s.consultations_count %></td>
+            <td data-v="<%= s.last_completed_iso || '' %>"><%= s.last_completed_display || "—" %></td>
+            <td data-v="<%= Number(s.net_paid).toFixed(2) %>"><%= Number(s.net_paid).toFixed(2) %></td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+  </div>
+<% } else { %>
+  <p class="text-muted">За обраний період даних немає</p>
+<% } %>
 <%- include('partials/footer') %>

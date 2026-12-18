@@ -1,0 +1,64 @@
+<%- include('partials/header', {title: 'Завантаження психологів'}) %>
+<h1 class="my-4">Завантаження психологів</h1>
+<p class="text-muted">Кількість і тривалість консультацій психологів та нетто-дохід за обраний період.</p>
+
+<% if (error) { %>
+  <div class="alert alert-danger" role="alert"><%= error %></div>
+<% } %>
+<form action="/stats/specialists" method="get" class="row g-3 mb-4">
+  <div class="col-md-4">
+    <label class="form-label" for="startDate">Період з</label>
+    <input type="date" class="form-control" id="startDate" name="startDate" value="<%= startDate %>" required>
+  </div>
+  <div class="col-md-4">
+    <label class="form-label" for="endDate">по</label>
+    <input type="date" class="form-control" id="endDate" name="endDate" value="<%= endDate %>" required>
+  </div>
+  <div class="col-12">
+    <button type="submit" class="btn btn-success">Сформувати</button>
+  </div>
+</form>
+<% if (stats && stats.length > 0) { %>
+  <p><b>Період:</b> з <%= startDate %> по <%= endDate %></p>
+  <div class="table-responsive">
+    <table class="table table-striped" data-psf>
+      <thead>
+        <tr>
+          <th data-sort="text">Психолог</th>
+          <th data-sort="text">Статус</th>
+          <th data-sort="num">Консультацій усього</th>
+          <th data-sort="num">Проведено</th>
+          <th data-sort="num">Скасовано</th>
+          <th data-sort="num">Тривалість проведених</th>
+          <th data-sort="num">Отриманий дохід (грн)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% stats.forEach(function(s) { %>
+          <tr>
+            <td><%= s.full_name %></td>
+            <td><%= s.status %></td>
+            <td data-v="<%= s.consultations_total %>"><%= s.consultations_total %></td>
+            <td data-v="<%= s.consultations_held %>"><%= s.consultations_held %></td>
+            <td data-v="<%= s.consultations_cancelled %>"><%= s.consultations_cancelled %></td>
+            <td data-v="<%= s.duration_minutes %>"><%= s.duration_display %></td>
+            <td data-v="<%= Number(s.income).toFixed(2) %>"><%= Number(s.income).toFixed(2) %></td>
+          </tr>
+        <% }); %>
+      </tbody>
+      <tfoot>
+        <tr class="table-secondary fw-bold">
+          <td colspan="2">Разом</td>
+          <td data-v="<%= summary.consultations_total %>"><%= summary.consultations_total %></td>
+          <td data-v="<%= summary.consultations_held %>"><%= summary.consultations_held %></td>
+          <td data-v="<%= summary.consultations_cancelled %>"><%= summary.consultations_cancelled %></td>
+          <td><%= summary.duration_display %></td>
+          <td data-v="<%= Number(summary.income).toFixed(2) %>"><%= Number(summary.income).toFixed(2) %></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+<% } else if (stats) { %>
+  <p class="text-muted">За обраний період даних немає</p>
+<% } %>
+<%- include('partials/footer') %>
