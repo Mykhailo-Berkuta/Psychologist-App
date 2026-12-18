@@ -14,6 +14,7 @@ app.use("/", require("./routes/clients"));
 app.use("/", require("./routes/services"));
 app.use("/", require("./routes/specialists"));
 app.use("/", require("./routes/consultations"));
+app.use("/", require("./routes/payments"));
 app.use("/", require("./routes/stats"));
 
 app.listen(3000, () => {

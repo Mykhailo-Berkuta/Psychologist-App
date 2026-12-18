@@ -16,11 +16,23 @@ exports.getConsultations = async (req, res) => {
     const consultations = await runDBCommand(`
       SELECT c.consultation_id, cl.full_name AS client_name, sp.full_name AS specialist_name,
              st.service_name, st.format, c.agreed_price, c.consultation_date, c.status,
-             c.meeting_place, c.cancel_reason, c.notes
+             c.meeting_place, c.cancel_reason, c.notes,
+             COALESCE(pt.paid_amount, 0.00) AS paid_amount,
+             c.agreed_price - COALESCE(pt.paid_amount, 0.00) AS balance
       FROM Consultation c
       JOIN Client cl ON c.client_id = cl.client_id
       JOIN Specialist sp ON c.specialist_id = sp.specialist_id
       LEFT JOIN ServiceType st ON c.service_id = st.service_id
+      LEFT JOIN (
+        SELECT consultation_id,
+               SUM(CASE
+                 WHEN payment_type IN ('Передоплата', 'Оплата') THEN amount
+                 WHEN payment_type = 'Повернення' THEN -amount
+                 ELSE 0
+               END) AS paid_amount
+        FROM Payment
+        GROUP BY consultation_id
+      ) pt ON pt.consultation_id = c.consultation_id
       ORDER BY c.consultation_date
     `);
     res.render("consultations", { consultations });

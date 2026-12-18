@@ -1,7 +1,7 @@
 <%- include('partials/header', {title: 'Консультації'}) %>
 <h1 class="my-4">Консультації</h1>
 <div class="table-responsive">
-<table class="table table-striped" data-psf data-search="1,2,9" data-hint="клієнт, психолог або нотатки (повністю чи частково)" data-filters='[{"col":6,"type":"list","label":"Статус"},{"col":2,"type":"list","label":"Психолог"},{"col":4,"type":"range","label":"Узгоджена ціна (грн)"}]'>
+<table class="table table-striped" data-psf data-search="1,2,11" data-hint="клієнт, психолог або нотатки (повністю чи частково)" data-filters='[{"col":8,"type":"list","label":"Статус"},{"col":2,"type":"list","label":"Психолог"},{"col":4,"type":"range","label":"Узгоджена ціна (грн)"},{"col":6,"type":"range","label":"Залишок (грн)"}]'>
   <thead>
     <tr>
       <th data-sort="num">ID</th>
@@ -9,6 +9,8 @@
       <th data-sort="text">Психолог</th>
       <th data-sort="text">Послуга</th>
       <th data-sort="num">Узгоджена ціна (грн)</th>
+      <th data-sort="num">Сплачено (грн)</th>
+      <th data-sort="num">Залишок (грн)</th>
       <th data-sort="date">Дата і час</th>
       <th data-sort="text">Статус</th>
       <th data-sort="text">Місце проведення</th>
@@ -25,6 +27,14 @@
         <td><%= c.specialist_name %></td>
         <td><%= c.service_name ? c.service_name + " (" + c.format + ")" : "—" %></td>
         <td data-v="<%= c.agreed_price %>"><%= c.agreed_price %></td>
+        <td data-v="<%= Number(c.paid_amount).toFixed(2) %>"><%= Number(c.paid_amount).toFixed(2) %></td>
+        <td data-v="<%= Number(c.balance).toFixed(2) %>">
+          <% if (c.status === "Скасована" && Number(c.balance) < 0) { %>
+            <span class="text-primary">Повернення: <%= Math.abs(Number(c.balance)).toFixed(2) %> грн</span>
+          <% } else { %>
+            <span class="<%= Number(c.balance) > 0 ? 'text-danger' : '' %>"><%= Number(c.balance).toFixed(2) %></span>
+          <% } %>
+        </td>
         <td data-v="<%= new Date(c.consultation_date).getTime() %>"><%= new Date(c.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %></td>
         <td><%= c.status %></td>
         <td><%= c.meeting_place || "—" %></td>

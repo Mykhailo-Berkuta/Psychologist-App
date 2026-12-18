@@ -1,0 +1,51 @@
+<%- include('partials/header', {title: 'Редагувати оплату'}) %>
+<h1 class="my-4">Редагувати оплату</h1>
+<form id="editForm">
+  <div class="mb-3">
+    <label class="form-label">Консультація</label>
+    <select class="form-select" name="consultation_id" required>
+      <% consultations.forEach(function(c) { %>
+        <option value="<%= c.consultation_id %>" <%= c.consultation_id === payment.consultation_id ? "selected" : "" %>><%= c.client_name %> — <%= new Date(c.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %> — <%= Number(c.agreed_price).toFixed(2) %> грн</option>
+      <% }); %>
+    </select>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">Дата оплати</label>
+    <input type="date" class="form-control" name="payment_date" value="<%= paymentDate %>" required>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">Сума (грн)</label>
+    <input type="number" class="form-control" name="amount" step="0.01" min="0.01" value="<%= payment.amount %>" required>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">Спосіб оплати</label>
+    <select class="form-select" name="payment_method" required>
+      <% ["Готівка", "Картка", "Переказ"].forEach(function(method) { %>
+        <option value="<%= method %>" <%= payment.payment_method === method ? "selected" : "" %>><%= method %></option>
+      <% }); %>
+    </select>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">Тип оплати</label>
+    <select class="form-select" name="payment_type" required>
+      <% ["Передоплата", "Оплата", "Повернення"].forEach(function(type) { %>
+        <option value="<%= type %>" <%= payment.payment_type === type ? "selected" : "" %>><%= type %></option>
+      <% }); %>
+    </select>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">№ квитанції</label>
+    <input type="text" class="form-control" name="receipt_number" value="<%= payment.receipt_number %>" required>
+  </div>
+  <button type="submit" class="btn btn-success mb-4">Зберегти зміни</button>
+  <a href="/payments" class="btn btn-secondary mb-4">Скасувати</a>
+</form>
+
+<script>
+document.getElementById("editForm").addEventListener("submit", function (e) {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  sendRequest("/payments/<%= payment.payment_id %>", "PUT", data);
+});
+</script>
+<%- include('partials/footer') %>

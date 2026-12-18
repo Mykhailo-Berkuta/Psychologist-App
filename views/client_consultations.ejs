@@ -10,7 +10,8 @@
   <thead>
     <tr>
       <th>ID</th><th>Дата і час</th><th>Психолог</th><th>Послуга</th>
-      <th>Узгоджена ціна (грн)</th><th>Статус</th><th>Нотатки</th>
+      <th>Узгоджена ціна (грн)</th><th>Сплачено (грн)</th><th>Залишок (грн)</th>
+      <th>Статус</th><th>Нотатки</th>
     </tr>
   </thead>
   <tbody>
@@ -21,6 +22,14 @@
         <td><%= c.specialist_name %></td>
         <td><%= c.service_name ? c.service_name + " (" + c.format + ")" : "—" %></td>
         <td><%= c.agreed_price %></td>
+        <td><%= Number(c.paid_amount).toFixed(2) %></td>
+        <td>
+          <% if (c.status === "Скасована" && Number(c.balance) < 0) { %>
+            <span class="text-primary">Повернення: <%= Math.abs(Number(c.balance)).toFixed(2) %> грн</span>
+          <% } else { %>
+            <span class="<%= Number(c.balance) > 0 ? 'text-danger' : '' %>"><%= Number(c.balance).toFixed(2) %></span>
+          <% } %>
+        </td>
         <td><%= c.status %></td>
         <td><%= c.notes || "—" %></td>
       </tr>

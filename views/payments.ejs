@@ -1,0 +1,47 @@
+<%- include('partials/header', {title: 'Оплати'}) %>
+<h1 class="my-4">Список оплат</h1>
+<div class="table-responsive">
+<table class="table table-striped" data-psf data-search="1,2" data-hint="номер квитанції або ПІБ клієнта (повністю чи частково)" data-filters='[{"col":7,"type":"list","label":"Тип"},{"col":6,"type":"list","label":"Спосіб"},{"col":5,"type":"range","label":"Сума (грн)"}]'>
+  <thead>
+    <tr>
+      <th data-sort="num">ID</th>
+      <th data-sort="text">№ квитанції</th>
+      <th data-sort="text">Клієнт</th>
+      <th data-sort="date">Консультація</th>
+      <th data-sort="date">Дата оплати</th>
+      <th data-sort="num">Сума (грн)</th>
+      <th data-sort="text">Спосіб</th>
+      <th data-sort="text">Тип</th>
+      <th>Дії</th>
+    </tr>
+  </thead>
+  <tbody>
+    <% payments.forEach(function(p) { %>
+      <tr>
+        <td><%= p.payment_id %></td>
+        <td><%= p.receipt_number %></td>
+        <td><%= p.client_name %></td>
+        <td data-v="<%= new Date(p.consultation_date).getTime() %>"><%= new Date(p.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %></td>
+        <td data-v="<%= p.payment_date %>"><%= new Date(p.payment_date + "T00:00:00").toLocaleDateString("uk-UA") %></td>
+        <td data-v="<%= p.amount %>"><%= Number(p.amount).toFixed(2) %></td>
+        <td><%= p.payment_method %></td>
+        <td><%= p.payment_type %></td>
+        <td class="text-nowrap">
+          <a href="/edit_payment/<%= p.payment_id %>" class="btn btn-warning btn-sm">Оновити</a>
+          <button class="btn btn-danger btn-sm" data-id="<%= p.payment_id %>" onclick="deletePayment(this.dataset.id)">Видалити</button>
+        </td>
+      </tr>
+    <% }); %>
+  </tbody>
+</table>
+</div>
+<a href="/add_payment" class="btn btn-success mb-4">Додати оплату</a>
+
+<script>
+function deletePayment(id) {
+  if (confirm("Видалити оплату?")) {
+    sendRequest("/payments/" + id, "DELETE");
+  }
+}
+</script>
+<%- include('partials/footer') %>
