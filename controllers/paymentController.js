@@ -125,7 +125,52 @@ exports.showAddForm = async (req, res, next) => {
       [`RCPT-${today.slice(0, 4)}-%`]
     );
     const receiptNumber = `RCPT-${today.slice(0, 4)}-${String(Number(rows[0].last_number) + 1).padStart(4, "0")}`;
-    res.render("add_payment", { consultations, paymentDate: today, receiptNumber });
+    let selectedConsultationId = null;
+    let amount = "";
+    let paymentType = "Оплата";
+    const requestedConsultationId = req.query.consultation_id;
+    if (
+      typeof requestedConsultationId === "string"
+      && /^\d+$/.test(requestedConsultationId)
+    ) {
+      const consultationId = Number(requestedConsultationId);
+      if (Number.isSafeInteger(consultationId) && consultationId > 0) {
+        const selectedRows = await runDBCommand(
+          `SELECT c.consultation_id, c.agreed_price,
+                  DATE(c.consultation_date) > CURDATE() AS is_future,
+                  COALESCE(SUM(
+                    CASE
+                      WHEN p.payment_type IN ('Передоплата', 'Оплата') THEN p.amount
+                      WHEN p.payment_type = 'Повернення' THEN -p.amount
+                      ELSE 0
+                    END
+                  ), 0) AS paid_amount
+           FROM Consultation c
+           LEFT JOIN Payment p ON p.consultation_id = c.consultation_id
+           WHERE c.consultation_id = ?
+           GROUP BY c.consultation_id, c.agreed_price, DATE(c.consultation_date)`,
+          [consultationId]
+        );
+        if (selectedRows.length > 0) {
+          const consultation = selectedRows[0];
+          selectedConsultationId = Number(consultation.consultation_id);
+          paymentType = Number(consultation.is_future) ? "Передоплата" : "Оплата";
+          const remainingCents =
+            toCents(consultation.agreed_price) - toCents(consultation.paid_amount);
+          if (remainingCents > 0) {
+            amount = formatCents(remainingCents);
+          }
+        }
+      }
+    }
+    res.render("add_payment", {
+      consultations,
+      paymentDate: today,
+      receiptNumber,
+      selectedConsultationId,
+      amount,
+      paymentType,
+    });
   } catch (err) {
     return next(err);
   }

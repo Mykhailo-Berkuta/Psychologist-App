@@ -76,13 +76,14 @@
     <% } else { %>
       <div class="table-responsive">
         <table class="table table-striped">
-          <thead><tr><th>Клієнт</th><th>Дата</th><th>Залишок (грн)</th></tr></thead>
+          <thead><tr><th>Клієнт</th><th>Дата</th><th>Залишок (грн)</th><th>Дії</th></tr></thead>
           <tbody>
             <% debts.forEach(function(debt) { %>
               <tr>
                 <td><a href="/client/<%= debt.client_id %>/consultations"><%= debt.client_name %></a></td>
                 <td data-v="<%= debt.consultation_date_iso %>"><a href="/client/<%= debt.client_id %>/consultations"><%= debt.consultation_date %></a></td>
                 <td><%= Number(debt.balance).toFixed(2) %></td>
+                <td><a href="/add_payment?consultation_id=<%= debt.consultation_id %>" class="btn btn-sm btn-outline-success">Додати оплату</a></td>
               </tr>
             <% }); %>
           </tbody>

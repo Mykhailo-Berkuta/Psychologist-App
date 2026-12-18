@@ -224,6 +224,25 @@ exports.showAddForm = async (req, res, next) => {
     const clients = await runDBCommand(
       "SELECT client_id, full_name FROM Client WHERE status = 'Активний' ORDER BY full_name"
     );
+    let selectedClientId = null;
+    let inactiveClientWarning = false;
+    const requestedClientId = req.query.client_id;
+    if (typeof requestedClientId === "string" && /^\d+$/.test(requestedClientId)) {
+      const clientId = Number(requestedClientId);
+      if (Number.isSafeInteger(clientId) && clientId > 0) {
+        const requestedClients = await runDBCommand(
+          "SELECT client_id, status FROM Client WHERE client_id = ?",
+          [clientId]
+        );
+        if (requestedClients.length > 0) {
+          if (requestedClients[0].status === "Активний") {
+            selectedClientId = Number(requestedClients[0].client_id);
+          } else {
+            inactiveClientWarning = true;
+          }
+        }
+      }
+    }
     const specialists = await runDBCommand(
       "SELECT specialist_id, full_name FROM Specialist WHERE status = 'Працює' ORDER BY full_name"
     );
@@ -233,7 +252,14 @@ exports.showAddForm = async (req, res, next) => {
     const topics = await runDBCommand(
       "SELECT topic_id, topic_name, category FROM Topic ORDER BY category, topic_name"
     );
-    res.render("add_consultation", { clients, specialists, services, topics });
+    res.render("add_consultation", {
+      clients,
+      specialists,
+      services,
+      topics,
+      selectedClientId,
+      inactiveClientWarning,
+    });
   } catch (err) {
     return next(err);
   }

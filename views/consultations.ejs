@@ -57,6 +57,9 @@ function isoDateTimeValue(value) {
         <td><%= c.cancel_reason || "—" %></td>
         <td><%= c.notes || "—" %></td>
         <td class="text-nowrap">
+          <% if (Number(c.balance) > 0) { %>
+            <a href="/add_payment?consultation_id=<%= c.consultation_id %>" class="btn btn-sm btn-outline-success">Оплата</a>
+          <% } %>
           <a href="/edit_consultation/<%= c.consultation_id %>" class="btn btn-warning btn-sm">Оновити</a>
           <button class="btn btn-danger btn-sm" data-id="<%= c.consultation_id %>" data-reminders="<%= c.reminder_count %>" data-topics="<%= c.topic_count %>" onclick="deleteConsultation(this.dataset.id, this.dataset.reminders, this.dataset.topics)">Видалити</button>
         </td>

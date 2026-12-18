@@ -1,6 +1,7 @@
 <%- include('partials/header', {title: 'Консультації клієнта'}) %>
 <h1 class="my-4">Консультації: <%= client.full_name %></h1>
 <a href="/reports/client/<%= client.client_id %>" class="btn btn-info mb-3" target="_blank">Картка (PDF)</a>
+<a href="/add_consultation?client_id=<%= client.client_id %>" class="btn btn-sm btn-outline-primary mb-3">Додати консультацію</a>
 <div class="card mb-3">
   <div class="card-body">
     <h5 class="card-title"><%= client.full_name %></h5>

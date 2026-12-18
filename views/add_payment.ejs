@@ -5,7 +5,7 @@
     <label class="form-label">Консультація</label>
     <select class="form-select" name="consultation_id" required>
       <% consultations.forEach(function(c) { %>
-        <option value="<%= c.consultation_id %>"><%= c.client_name %> — <%= new Date(c.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %> — <%= Number(c.agreed_price).toFixed(2) %> грн</option>
+        <option value="<%= c.consultation_id %>" <%= Number(c.consultation_id) === Number(selectedConsultationId) ? "selected" : "" %>><%= c.client_name %> — <%= new Date(c.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %> — <%= Number(c.agreed_price).toFixed(2) %> грн</option>
       <% }); %>
     </select>
   </div>
@@ -15,7 +15,7 @@
   </div>
   <div class="mb-3">
     <label class="form-label">Сума (грн)</label>
-    <input type="number" class="form-control" name="amount" step="0.01" min="0.01" required>
+    <input type="number" class="form-control" name="amount" step="0.01" min="0.01" value="<%= amount %>" required>
   </div>
   <div class="mb-3">
     <label class="form-label">Спосіб оплати</label>
@@ -28,8 +28,8 @@
   <div class="mb-3">
     <label class="form-label">Тип оплати</label>
     <select class="form-select" name="payment_type" required>
-      <option value="Передоплата">Передоплата</option>
-      <option value="Оплата">Оплата</option>
+      <option value="Передоплата" <%= paymentType === "Передоплата" ? "selected" : "" %>>Передоплата</option>
+      <option value="Оплата" <%= paymentType === "Оплата" ? "selected" : "" %>>Оплата</option>
       <option value="Повернення">Повернення</option>
     </select>
   </div>

@@ -1,11 +1,14 @@
 <%- include('partials/header', {title: 'Додати консультацію'}) %>
 <h1 class="my-4">Додати консультацію</h1>
+<% if (inactiveClientWarning) { %>
+  <div class="alert alert-warning" role="alert">Клієнт неактивний, обрати його неможливо</div>
+<% } %>
 <form action="/add_consultation" method="post">
   <div class="mb-3">
     <label class="form-label">Клієнт</label>
     <select class="form-select" name="client_id" required>
       <% clients.forEach(function(c) { %>
-        <option value="<%= c.client_id %>"><%= c.full_name %></option>
+        <option value="<%= c.client_id %>" <%= Number(c.client_id) === Number(selectedClientId) ? "selected" : "" %>><%= c.full_name %></option>
       <% }); %>
     </select>
   </div>
