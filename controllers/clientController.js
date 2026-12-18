@@ -1,5 +1,6 @@
-const { runDBCommand } = require("../db/connection");
+const { runDBCommand, runDBTransaction } = require("../db/connection");
 const { isFkRestrict } = require("../db/errors");
+const { syncRemindersForClient } = require("../services/reminderService");
 const {
   validateRequiredText,
   validateOptionalText,
@@ -200,19 +201,37 @@ exports.updateClient = async (req, res) => {
       full_name, birth_date, gender, phone, email, contact_source,
       contact_method, registration_date, status,
     } = req.body;
-    await runDBCommand(
-      `UPDATE Client
-       SET full_name = ?, birth_date = ?, gender = ?, phone = ?, email = ?, contact_source = ?,
-           contact_method = ?, registration_date = ?, status = ?
-       WHERE client_id = ?`,
-      [
-         full_name.trim(), birth_date && birth_date.trim() ? birth_date.trim() : null,
-         gender || null, phone.trim(),
-         email && email.trim() ? email.trim() : null,
-         contact_source && contact_source.trim() ? contact_source.trim() : null,
-         contact_method, registration_date.trim(), status, req.params.id,
-      ]
-    );
+    const updatedPhone = phone.trim();
+    const updatedEmail = email && email.trim() ? email.trim() : null;
+    await runDBTransaction(async (conn) => {
+      const existingClients = await conn.query(
+        `SELECT phone, email, contact_method
+         FROM Client
+         WHERE client_id = ?`,
+        [req.params.id]
+      );
+      await conn.query(
+        `UPDATE Client
+         SET full_name = ?, birth_date = ?, gender = ?, phone = ?, email = ?, contact_source = ?,
+             contact_method = ?, registration_date = ?, status = ?
+         WHERE client_id = ?`,
+        [
+          full_name.trim(), birth_date && birth_date.trim() ? birth_date.trim() : null,
+          gender || null, updatedPhone, updatedEmail,
+          contact_source && contact_source.trim() ? contact_source.trim() : null,
+          contact_method, registration_date.trim(), status, req.params.id,
+        ]
+      );
+
+      const oldClient = existingClients[0];
+      if (oldClient && (
+        oldClient.phone !== updatedPhone
+        || oldClient.email !== updatedEmail
+        || oldClient.contact_method !== contact_method
+      )) {
+        await syncRemindersForClient(conn, req.params.id);
+      }
+    });
     res.json({ redirect: "/clients" });
   } catch (err) {
     console.error(err);

@@ -1,4 +1,5 @@
-const { runDBCommand } = require("../db/connection");
+const { runDBCommand, runDBTransaction } = require("../db/connection");
+const { syncRemindersForSpecialist } = require("../services/reminderService");
 
 const allowedStatuses = ["Працює", "У відпустці", "Не працює"];
 const invalidExperienceMessage = "Стаж має бути цілим числом не менше 0";
@@ -99,16 +100,26 @@ exports.updateSpecialist = async (req, res) => {
       return res.status(400).json({ error: validationError });
     }
 
-    await runDBCommand(
-      `UPDATE Specialist
-       SET full_name = ?, specialization = ?, education = ?, experience_years = ?,
-           phone = ?, email = ?, status = ?
-       WHERE specialist_id = ?`,
-      [
-        full_name, specialization, education, Number(experience_years),
-        phone, email || null, status, req.params.id,
-      ]
-    );
+    await runDBTransaction(async (conn) => {
+      const existingSpecialists = await conn.query(
+        "SELECT full_name FROM Specialist WHERE specialist_id = ?",
+        [req.params.id]
+      );
+      await conn.query(
+        `UPDATE Specialist
+         SET full_name = ?, specialization = ?, education = ?, experience_years = ?,
+             phone = ?, email = ?, status = ?
+         WHERE specialist_id = ?`,
+        [
+          full_name, specialization, education, Number(experience_years),
+          phone, email || null, status, req.params.id,
+        ]
+      );
+
+      if (existingSpecialists[0] && existingSpecialists[0].full_name !== full_name) {
+        await syncRemindersForSpecialist(conn, req.params.id);
+      }
+    });
     res.json({ redirect: "/specialists" });
   } catch (err) {
     if (err.code === "ER_CHECK_CONSTRAINT_VIOLATED") {

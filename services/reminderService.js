@@ -132,6 +132,34 @@ async function syncRemindersForConsultation(conn, consultationId) {
   return reminders;
 }
 
+async function syncRemindersForClient(conn, clientId) {
+  const consultations = await conn.query(
+    `SELECT consultation_id
+     FROM Consultation
+     WHERE client_id = ?
+       AND status = 'Запланована'
+       AND consultation_date > NOW()`,
+    [clientId]
+  );
+  for (const consultation of consultations) {
+    await syncRemindersForConsultation(conn, consultation.consultation_id);
+  }
+}
+
+async function syncRemindersForSpecialist(conn, specialistId) {
+  const consultations = await conn.query(
+    `SELECT consultation_id
+     FROM Consultation
+     WHERE specialist_id = ?
+       AND status = 'Запланована'
+       AND consultation_date > NOW()`,
+    [specialistId]
+  );
+  for (const consultation of consultations) {
+    await syncRemindersForConsultation(conn, consultation.consultation_id);
+  }
+}
+
 async function sendReminder(reminderId, allowedStatuses) {
   if (!Array.isArray(allowedStatuses) || allowedStatuses.length === 0) {
     throw new Error("Для відправлення потрібно вказати дозволені статуси");
@@ -198,4 +226,10 @@ async function sendReminder(reminderId, allowedStatuses) {
   };
 }
 
-module.exports = { buildReminders, sendReminder, syncRemindersForConsultation };
+module.exports = {
+  buildReminders,
+  sendReminder,
+  syncRemindersForClient,
+  syncRemindersForConsultation,
+  syncRemindersForSpecialist,
+};
