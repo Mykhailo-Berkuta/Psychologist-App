@@ -9,7 +9,7 @@
 <table class="table table-striped">
   <thead>
     <tr>
-      <th>ID</th><th>Дата і час</th><th>Психолог</th><th>Послуга</th>
+      <th>ID</th><th>Дата і час</th><th>Психолог</th><th>Послуга</th><th>Теми</th>
       <th>Узгоджена ціна (грн)</th><th>Сплачено (грн)</th><th>Залишок (грн)</th>
       <th>Статус</th><th>Нотатки</th>
     </tr>
@@ -21,6 +21,7 @@
         <td><%= new Date(c.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %></td>
         <td><%= c.specialist_name %></td>
         <td><%= c.service_name ? c.service_name + " (" + c.format + ")" : "—" %></td>
+        <td><%= c.topic_names || "—" %></td>
         <td><%= c.agreed_price %></td>
         <td><%= Number(c.paid_amount).toFixed(2) %></td>
         <td>

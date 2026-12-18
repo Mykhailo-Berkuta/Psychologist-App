@@ -1,0 +1,32 @@
+<%- include('partials/header', {title: 'Редагувати тему'}) %>
+<h1 class="my-4">Редагувати тему</h1>
+<form id="editForm">
+  <div class="mb-3">
+    <label class="form-label">Назва</label>
+    <input type="text" class="form-control" name="topic_name" value="<%= topic.topic_name %>" required>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">Категорія</label>
+    <input type="text" class="form-control" name="category" value="<%= topic.category || '' %>" list="topicCategories">
+    <datalist id="topicCategories">
+      <% categories.forEach(function(category) { %>
+        <option value="<%= category %>"></option>
+      <% }); %>
+    </datalist>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">Опис</label>
+    <textarea class="form-control" name="description" rows="3"><%= topic.description || '' %></textarea>
+  </div>
+  <button type="submit" class="btn btn-success mb-4">Зберегти зміни</button>
+  <a href="/topics" class="btn btn-secondary mb-4">Скасувати</a>
+</form>
+
+<script>
+document.getElementById("editForm").addEventListener("submit", function (e) {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  sendRequest("/topics/<%= topic.topic_id %>", "PUT", data);
+});
+</script>
+<%- include('partials/footer') %>

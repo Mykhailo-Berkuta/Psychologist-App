@@ -15,4 +15,35 @@ async function runDBCommand(sql, params = []) {
   return rows;
 }
 
-module.exports = { runDBCommand };
+async function runDBTransaction(callback) {
+  const connection = await pool.getConnection();
+  let transactionStarted = false;
+  const conn = {
+    query: async (sql, params = []) => {
+      const [rows] = await connection.query(sql, params);
+      return rows;
+    },
+  };
+
+  try {
+    await connection.beginTransaction();
+    transactionStarted = true;
+    const result = await callback(conn);
+    await connection.commit();
+    transactionStarted = false;
+    return result;
+  } catch (err) {
+    if (transactionStarted) {
+      try {
+        await connection.rollback();
+      } catch (rollbackError) {
+        console.error("Не вдалося відкотити транзакцію:", rollbackError);
+      }
+    }
+    throw err;
+  } finally {
+    connection.release();
+  }
+}
+
+module.exports = { runDBCommand, runDBTransaction };

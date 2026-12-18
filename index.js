@@ -13,6 +13,7 @@ app.get("/", (req, res) => res.redirect("/clients"));
 app.use("/", require("./routes/clients"));
 app.use("/", require("./routes/services"));
 app.use("/", require("./routes/specialists"));
+app.use("/", require("./routes/topics"));
 app.use("/", require("./routes/consultations"));
 app.use("/", require("./routes/payments"));
 app.use("/", require("./routes/stats"));

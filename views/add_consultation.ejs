@@ -26,6 +26,17 @@
       <% }); %>
     </select>
   </div>
+  <fieldset class="mb-3">
+    <legend class="form-label">Теми звернення</legend>
+    <% topics.forEach(function(topic) { %>
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" name="topic_ids" value="<%= topic.topic_id %>" id="topic-<%= topic.topic_id %>">
+        <label class="form-check-label" for="topic-<%= topic.topic_id %>">
+          <%= topic.topic_name %> <small class="text-muted">(<%= topic.category || "Без категорії" %>)</small>
+        </label>
+      </div>
+    <% }); %>
+  </fieldset>
   <div class="mb-3">
     <label class="form-label">Дата і час</label>
     <input type="datetime-local" class="form-control" name="consultation_date" required>

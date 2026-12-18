@@ -1,0 +1,24 @@
+<%- include('partials/header', {title: 'Додати тему'}) %>
+<h1 class="my-4">Додати тему</h1>
+<form action="/add_topic" method="post">
+  <div class="mb-3">
+    <label class="form-label">Назва</label>
+    <input type="text" class="form-control" name="topic_name" required>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">Категорія</label>
+    <input type="text" class="form-control" name="category" list="topicCategories">
+    <datalist id="topicCategories">
+      <% categories.forEach(function(category) { %>
+        <option value="<%= category %>"></option>
+      <% }); %>
+    </datalist>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">Опис</label>
+    <textarea class="form-control" name="description" rows="3"></textarea>
+  </div>
+  <button type="submit" class="btn btn-success mb-4">Зберегти</button>
+  <a href="/topics" class="btn btn-secondary mb-4">Скасувати</a>
+</form>
+<%- include('partials/footer') %>

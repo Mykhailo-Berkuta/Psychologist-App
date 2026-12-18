@@ -60,7 +60,8 @@ exports.getClientConsultations = async (req, res) => {
       `SELECT c.consultation_id, c.consultation_date, c.status, c.notes, c.agreed_price,
               COALESCE(pt.paid_amount, 0.00) AS paid_amount,
               c.agreed_price - COALESCE(pt.paid_amount, 0.00) AS balance,
-              sp.full_name AS specialist_name, st.service_name, st.format
+              sp.full_name AS specialist_name, st.service_name, st.format,
+              topic_list.topic_names
        FROM Consultation c
        JOIN Specialist sp ON c.specialist_id = sp.specialist_id
        LEFT JOIN ServiceType st ON c.service_id = st.service_id
@@ -74,6 +75,13 @@ exports.getClientConsultations = async (req, res) => {
          FROM Payment
          GROUP BY consultation_id
        ) pt ON pt.consultation_id = c.consultation_id
+       LEFT JOIN (
+         SELECT ct.consultation_id,
+                GROUP_CONCAT(t.topic_name ORDER BY t.topic_name SEPARATOR ', ') AS topic_names
+         FROM ConsultationTopic ct
+         JOIN Topic t ON t.topic_id = ct.topic_id
+         GROUP BY ct.consultation_id
+       ) topic_list ON topic_list.consultation_id = c.consultation_id
        WHERE c.client_id = ?
        ORDER BY c.consultation_date`,
       [req.params.id]

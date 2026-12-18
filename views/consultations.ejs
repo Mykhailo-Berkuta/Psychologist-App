@@ -1,13 +1,14 @@
 <%- include('partials/header', {title: 'Консультації'}) %>
 <h1 class="my-4">Консультації</h1>
 <div class="table-responsive">
-<table class="table table-striped" data-psf data-search="1,2,11" data-hint="клієнт, психолог або нотатки (повністю чи частково)" data-filters='[{"col":8,"type":"list","label":"Статус"},{"col":2,"type":"list","label":"Психолог"},{"col":4,"type":"range","label":"Узгоджена ціна (грн)"},{"col":6,"type":"range","label":"Залишок (грн)"}]'>
+<table class="table table-striped" data-psf data-search="1,2,4,12" data-hint="клієнт, психолог, тема або нотатки (повністю чи частково)" data-filters='[{"col":9,"type":"list","label":"Статус"},{"col":2,"type":"list","label":"Психолог"},{"col":5,"type":"range","label":"Узгоджена ціна (грн)"},{"col":7,"type":"range","label":"Залишок (грн)"}]'>
   <thead>
     <tr>
       <th data-sort="num">ID</th>
       <th data-sort="text">Клієнт</th>
       <th data-sort="text">Психолог</th>
       <th data-sort="text">Послуга</th>
+      <th data-sort="text">Теми</th>
       <th data-sort="num">Узгоджена ціна (грн)</th>
       <th data-sort="num">Сплачено (грн)</th>
       <th data-sort="num">Залишок (грн)</th>
@@ -26,6 +27,7 @@
         <td><%= c.client_name %></td>
         <td><%= c.specialist_name %></td>
         <td><%= c.service_name ? c.service_name + " (" + c.format + ")" : "—" %></td>
+        <td><%= c.topic_names || "—" %></td>
         <td data-v="<%= c.agreed_price %>"><%= c.agreed_price %></td>
         <td data-v="<%= Number(c.paid_amount).toFixed(2) %>"><%= Number(c.paid_amount).toFixed(2) %></td>
         <td data-v="<%= Number(c.balance).toFixed(2) %>">

@@ -1,4 +1,4 @@
-const { runDBCommand } = require("../db/connection");
+const { runDBCommand, runDBTransaction } = require("../db/connection");
 const cancellationReasonMessage = "Вкажіть причину скасування консультації";
 const duplicateConsultationMessage = "У цього психолога вже є консультація на цей час";
 const invalidConsultationMessage = "Дані порушують обмеження бази даних";
@@ -10,6 +10,20 @@ function toInputDateTime(d) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+function normalizeTopicIds(topicIds) {
+  const values = Array.isArray(topicIds) ? topicIds : topicIds == null ? [] : [topicIds];
+  return [...new Set(values.map(Number).filter((id) => Number.isInteger(id) && id > 0))];
+}
+
+async function insertConsultationTopics(conn, consultationId, topicIds) {
+  for (const topicId of topicIds) {
+    await conn.query(
+      "INSERT INTO ConsultationTopic (consultation_id, topic_id) VALUES (?, ?)",
+      [consultationId, topicId]
+    );
+  }
+}
+
 // Список консультацій із клієнтами, психологами та послугами
 exports.getConsultations = async (req, res) => {
   try {
@@ -18,7 +32,8 @@ exports.getConsultations = async (req, res) => {
              st.service_name, st.format, c.agreed_price, c.consultation_date, c.status,
              c.meeting_place, c.cancel_reason, c.notes,
              COALESCE(pt.paid_amount, 0.00) AS paid_amount,
-             c.agreed_price - COALESCE(pt.paid_amount, 0.00) AS balance
+             c.agreed_price - COALESCE(pt.paid_amount, 0.00) AS balance,
+             topic_list.topic_names
       FROM Consultation c
       JOIN Client cl ON c.client_id = cl.client_id
       JOIN Specialist sp ON c.specialist_id = sp.specialist_id
@@ -33,6 +48,13 @@ exports.getConsultations = async (req, res) => {
         FROM Payment
         GROUP BY consultation_id
       ) pt ON pt.consultation_id = c.consultation_id
+      LEFT JOIN (
+        SELECT ct.consultation_id,
+               GROUP_CONCAT(t.topic_name ORDER BY t.topic_name SEPARATOR ', ') AS topic_names
+        FROM ConsultationTopic ct
+        JOIN Topic t ON t.topic_id = ct.topic_id
+        GROUP BY ct.consultation_id
+      ) topic_list ON topic_list.consultation_id = c.consultation_id
       ORDER BY c.consultation_date
     `);
     res.render("consultations", { consultations });
@@ -54,7 +76,10 @@ exports.showAddForm = async (req, res) => {
     const services = await runDBCommand(
       "SELECT service_id, service_name, format, price FROM ServiceType ORDER BY service_name"
     );
-    res.render("add_consultation", { clients, specialists, services });
+    const topics = await runDBCommand(
+      "SELECT topic_id, topic_name, category FROM Topic ORDER BY category, topic_name"
+    );
+    res.render("add_consultation", { clients, specialists, services, topics });
   } catch (err) {
     console.error(err);
     res.status(500).send("Помилка бази даних: " + err.message);
@@ -68,20 +93,24 @@ exports.addConsultation = async (req, res) => {
       client_id, specialist_id, service_id, consultation_date, status,
       meeting_place, agreed_price, cancel_reason, notes,
     } = req.body;
+    const topicIds = normalizeTopicIds(req.body.topic_ids);
     const reason = status === "Скасована" ? String(cancel_reason || "").trim() : null;
     if (status === "Скасована" && !reason) {
       return res.status(400).send(cancellationReasonMessage);
     }
 
-    await runDBCommand(
-      `INSERT INTO Consultation
-         (client_id, specialist_id, service_id, consultation_date, status, meeting_place, agreed_price, cancel_reason, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        client_id, specialist_id, service_id || null, consultation_date.replace("T", " "),
-        status, meeting_place || null, agreed_price, reason, notes || null,
-      ]
-    );
+    await runDBTransaction(async (conn) => {
+      const result = await conn.query(
+        `INSERT INTO Consultation
+           (client_id, specialist_id, service_id, consultation_date, status, meeting_place, agreed_price, cancel_reason, notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          client_id, specialist_id, service_id || null, consultation_date.replace("T", " "),
+          status, meeting_place || null, agreed_price, reason, notes || null,
+        ]
+      );
+      await insertConsultationTopics(conn, result.insertId, topicIds);
+    });
     res.redirect("/consultations");
   } catch (err) {
     if (err.code === "ER_DUP_ENTRY") {
@@ -109,12 +138,21 @@ exports.showEditForm = async (req, res) => {
     const services = await runDBCommand(
       "SELECT service_id, service_name, format, price FROM ServiceType ORDER BY service_name"
     );
+    const topicRows = await runDBCommand(
+      "SELECT topic_id FROM ConsultationTopic WHERE consultation_id = ?",
+      [req.params.id]
+    );
+    const topics = await runDBCommand(
+      "SELECT topic_id, topic_name, category FROM Topic ORDER BY category, topic_name"
+    );
     res.render("edit_consultation", {
       consultation: rows[0],
       dateValue: toInputDateTime(rows[0].consultation_date),
       clients,
       specialists,
       services,
+      topics,
+      selectedTopicIds: topicRows.map((row) => Number(row.topic_id)),
     });
   } catch (err) {
     console.error(err);
@@ -129,21 +167,29 @@ exports.updateConsultation = async (req, res) => {
       client_id, specialist_id, service_id, consultation_date, status,
       meeting_place, agreed_price, cancel_reason, notes,
     } = req.body;
+    const topicIds = normalizeTopicIds(req.body.topic_ids);
     const reason = status === "Скасована" ? String(cancel_reason || "").trim() : null;
     if (status === "Скасована" && !reason) {
       return res.status(400).json({ error: cancellationReasonMessage });
     }
 
-    await runDBCommand(
-      `UPDATE Consultation
-       SET client_id = ?, specialist_id = ?, service_id = ?, consultation_date = ?, status = ?,
-           meeting_place = ?, agreed_price = ?, cancel_reason = ?, notes = ?
-       WHERE consultation_id = ?`,
-      [
-        client_id, specialist_id, service_id || null, consultation_date.replace("T", " "),
-        status, meeting_place || null, agreed_price, reason, notes || null, req.params.id,
-      ]
-    );
+    await runDBTransaction(async (conn) => {
+      await conn.query(
+        `UPDATE Consultation
+         SET client_id = ?, specialist_id = ?, service_id = ?, consultation_date = ?, status = ?,
+             meeting_place = ?, agreed_price = ?, cancel_reason = ?, notes = ?
+         WHERE consultation_id = ?`,
+        [
+          client_id, specialist_id, service_id || null, consultation_date.replace("T", " "),
+          status, meeting_place || null, agreed_price, reason, notes || null, req.params.id,
+        ]
+      );
+      await conn.query(
+        "DELETE FROM ConsultationTopic WHERE consultation_id = ?",
+        [req.params.id]
+      );
+      await insertConsultationTopics(conn, req.params.id, topicIds);
+    });
     res.json({ redirect: "/consultations" });
   } catch (err) {
     if (err.code === "ER_DUP_ENTRY") {
