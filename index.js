@@ -21,4 +21,7 @@ app.use("/", require("./routes/reports"));
 
 app.listen(3000, () => {
   console.log("Сервер запущено на порту 3000");
+  if ((process.env.REMINDER_JOB || "on").trim().toLowerCase() !== "off") {
+    require("./jobs/reminderJob").startReminderJob();
+  }
 });

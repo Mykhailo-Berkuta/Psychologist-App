@@ -1,5 +1,6 @@
 const { runDBCommand, runDBTransaction } = require("../db/connection");
 const { isFkRestrict } = require("../db/errors");
+const { syncRemindersForConsultation } = require("../services/reminderService");
 const {
   validateEnum,
   validateNumber,
@@ -281,6 +282,7 @@ exports.addConsultation = async (req, res) => {
         ]
       );
       await insertConsultationTopics(conn, result.insertId, topicIds);
+      await syncRemindersForConsultation(conn, result.insertId);
     });
     res.redirect("/consultations");
   } catch (err) {
@@ -406,6 +408,7 @@ exports.updateConsultation = async (req, res) => {
         [req.params.id]
       );
       await insertConsultationTopics(conn, req.params.id, topicIds);
+      await syncRemindersForConsultation(conn, req.params.id);
     });
     res.json({ redirect: "/consultations" });
   } catch (err) {
