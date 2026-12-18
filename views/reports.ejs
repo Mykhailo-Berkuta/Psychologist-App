@@ -1,0 +1,23 @@
+<%- include('partials/header', {title: 'Звіти'}) %>
+<h1 class="my-4">Звіти</h1>
+<div class="card mb-4">
+  <div class="card-body">
+    <h5 class="card-title">Фінансовий звіт за період</h5>
+    <form action="/reports/financial" method="get" target="_blank">
+      <div class="row g-3 align-items-end">
+        <div class="col-md-4">
+          <label for="from" class="form-label">Період з</label>
+          <input type="date" class="form-control" id="from" name="from" value="<%= from %>" required>
+        </div>
+        <div class="col-md-4">
+          <label for="to" class="form-label">по</label>
+          <input type="date" class="form-control" id="to" name="to" value="<%= to %>" required>
+        </div>
+        <div class="col-md-4">
+          <button type="submit" class="btn btn-primary">Сформувати PDF</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+<%- include('partials/footer') %>

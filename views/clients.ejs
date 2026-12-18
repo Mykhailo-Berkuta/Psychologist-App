@@ -63,6 +63,7 @@ function isoDateValue(value) {
         </td>
         <td><a href="/client/<%= c.client_id %>/consultations" class="btn btn-primary btn-sm">Переглянути</a></td>
         <td class="text-nowrap">
+          <a href="/reports/client/<%= c.client_id %>" class="btn btn-info btn-sm" target="_blank">Картка (PDF)</a>
           <a href="/edit_client/<%= c.client_id %>" class="btn btn-warning btn-sm">Оновити</a>
           <button class="btn btn-danger btn-sm" data-id="<%= c.client_id %>" onclick="deleteClient(this.dataset.id)">Видалити</button>
         </td>

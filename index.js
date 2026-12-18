@@ -17,6 +17,7 @@ app.use("/", require("./routes/topics"));
 app.use("/", require("./routes/consultations"));
 app.use("/", require("./routes/payments"));
 app.use("/", require("./routes/stats"));
+app.use("/", require("./routes/reports"));
 
 app.listen(3000, () => {
   console.log("Сервер запущено на порту 3000");
