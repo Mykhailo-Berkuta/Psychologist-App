@@ -1,4 +1,5 @@
 const { runDBCommand } = require("../db/connection");
+const { serverError } = require("../utils/respond");
 
 const duplicateTopicMessage = "Тема з такою назвою вже існує";
 const suggestedCategories = [
@@ -93,8 +94,7 @@ exports.updateTopic = async (req, res) => {
     if (err.code === "ER_DUP_ENTRY") {
       return res.status(400).json({ error: duplicateTopicMessage });
     }
-    console.error(err);
-    res.status(500).json({ error: err.message });
+    serverError(res, err, "Оновлення теми", true);
   }
 };
 
@@ -104,7 +104,6 @@ exports.deleteTopic = async (req, res) => {
     await runDBCommand("DELETE FROM Topic WHERE topic_id = ?", [req.params.id]);
     res.json({ redirect: "/topics" });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: err.message });
+    serverError(res, err, "Видалення теми", true);
   }
 };

@@ -1,4 +1,5 @@
 const { runDBCommand } = require("../db/connection");
+const { serverError } = require("../utils/respond");
 const {
   addReportHeader,
   addReportText,
@@ -244,10 +245,7 @@ exports.getClientReport = async (req, res) => {
     const doc = buildClientDocument(clients[0], consultations);
     sendPdf(res, doc, `client-card-${clientId}.pdf`);
   } catch (err) {
-    console.error(err);
-    if (!res.headersSent) {
-      res.status(500).send("Не вдалося сформувати PDF-звіт");
-    }
+    serverError(res, err, "Формування картки клієнта у PDF", false);
   }
 };
 
@@ -281,10 +279,7 @@ exports.getFinancialReport = async (req, res) => {
       `financial-report-${from}_${to}.pdf`
     );
   } catch (err) {
-    console.error(err);
-    if (!res.headersSent) {
-      res.status(500).send("Не вдалося сформувати PDF-звіт");
-    }
+    serverError(res, err, "Формування фінансового PDF-звіту", false);
   }
 };
 

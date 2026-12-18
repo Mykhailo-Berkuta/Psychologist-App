@@ -1,4 +1,5 @@
 const { runDBCommand } = require("../db/connection");
+const { serverError } = require("../utils/respond");
 const duplicateServiceMessage = "Послуга з такою назвою та форматом уже існує";
 const {
   validateRequiredText,
@@ -99,8 +100,7 @@ exports.updateService = async (req, res) => {
     if (err.code === "ER_DUP_ENTRY") {
       return res.status(400).json({ error: duplicateServiceMessage });
     }
-    console.error(err);
-    res.status(500).json({ error: err.message });
+    serverError(res, err, "Оновлення послуги", true);
   }
 };
 
@@ -110,7 +110,6 @@ exports.deleteService = async (req, res) => {
     await runDBCommand("DELETE FROM ServiceType WHERE service_id = ?", [req.params.id]);
     res.json({ redirect: "/services" });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: err.message });
+    serverError(res, err, "Видалення послуги", true);
   }
 };

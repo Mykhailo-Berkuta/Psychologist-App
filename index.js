@@ -1,10 +1,15 @@
 const express = require("express");
+const path = require("path");
 
 const app = express();
 app.set("view engine", "ejs");
 app.use(express.urlencoded({ extended: true })); // дані з HTML-форм
 app.use(express.json());                         // дані у форматі JSON (для PUT і DELETE)
 app.use(express.static("public"));
+app.use(
+  "/vendor/bootstrap",
+  express.static(path.join(__dirname, "node_modules/bootstrap/dist"))
+);
 
 // Головна сторінка з оглядом консультацій і показників
 app.use("/", require("./routes/dashboard"));
@@ -28,17 +33,19 @@ app.use((req, res) => {
 });
 
 app.use((err, req, res, next) => {
-  console.error(err);
+  console.error("Помилка Express:", err);
   if (res.headersSent) return next(err);
 
   const acceptsJson = String(req.get("Accept") || "").includes("application/json");
   if (req.xhr || acceptsJson || req.method !== "GET") {
-    return res.status(500).json({ error: "Внутрішня помилка сервера" });
+    return res.status(500).json({
+      error: "Внутрішня помилка сервера. Спробуйте пізніше.",
+    });
   }
 
   res.status(500).render("error", {
     title: "Внутрішня помилка сервера",
-    message: "Не вдалося виконати запит. Спробуйте пізніше.",
+    message: "Внутрішня помилка сервера. Спробуйте пізніше.",
   });
 });
 

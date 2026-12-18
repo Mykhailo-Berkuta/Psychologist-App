@@ -1,4 +1,5 @@
 const { runDBCommand } = require("../db/connection");
+const { serverError } = require("../utils/respond");
 
 const invalidAmountMessage = "Сума має бути більшою за 0";
 const invalidDateMessage = "Дата оплати не може бути пізніше за сьогодні";
@@ -205,8 +206,7 @@ exports.updatePayment = async (req, res) => {
     if (err.code === "ER_CHECK_CONSTRAINT_VIOLATED") {
       return res.status(400).json({ error: invalidDataMessage });
     }
-    console.error(err);
-    res.status(500).json({ error: err.message });
+    serverError(res, err, "Оновлення оплати", true);
   }
 };
 
@@ -216,7 +216,6 @@ exports.deletePayment = async (req, res) => {
     await runDBCommand("DELETE FROM Payment WHERE payment_id = ?", [req.params.id]);
     res.json({ redirect: "/payments" });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: err.message });
+    serverError(res, err, "Видалення оплати", true);
   }
 };

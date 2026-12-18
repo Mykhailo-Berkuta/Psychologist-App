@@ -1,5 +1,6 @@
 const { runDBCommand } = require("../db/connection");
 const { sendReminder } = require("../services/reminderService");
+const { serverError } = require("../utils/respond");
 
 exports.getReminders = async (req, res, next) => {
   try {
@@ -69,7 +70,6 @@ exports.retryReminder = async (req, res) => {
     const result = await sendReminder(reminderId, ["Помилка"]);
     res.json({ ok: result.ok, message: result.message });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Не вдалося повторно надіслати нагадування" });
+    serverError(res, err, "Повторне надсилання нагадування", true);
   }
 };

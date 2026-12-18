@@ -1,6 +1,7 @@
 const { runDBCommand, runDBTransaction } = require("../db/connection");
 const { isFkRestrict } = require("../db/errors");
 const { syncRemindersForClient } = require("../services/reminderService");
+const { serverError } = require("../utils/respond");
 const {
   validateRequiredText,
   validateOptionalText,
@@ -234,8 +235,7 @@ exports.updateClient = async (req, res) => {
     });
     res.json({ redirect: "/clients" });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: err.message });
+    serverError(res, err, "Оновлення клієнта", true);
   }
 };
 
@@ -255,11 +255,9 @@ exports.deleteClient = async (req, res) => {
           error: `Неможливо видалити клієнта: у нього є консультації (${rows[0].consultation_count}). Щоб припинити роботу з клієнтом, змініть його статус на «Завершив терапію».`,
         });
       } catch (countError) {
-        console.error(countError);
-        return res.status(500).json({ error: countError.message });
+        return serverError(res, countError, "Підрахунок консультацій клієнта", true);
       }
     }
-    console.error(err);
-    res.status(500).json({ error: err.message });
+    serverError(res, err, "Видалення клієнта", true);
   }
 };

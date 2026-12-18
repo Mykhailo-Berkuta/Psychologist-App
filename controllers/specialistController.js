@@ -1,5 +1,6 @@
 const { runDBCommand, runDBTransaction } = require("../db/connection");
 const { syncRemindersForSpecialist } = require("../services/reminderService");
+const { serverError } = require("../utils/respond");
 
 const allowedStatuses = ["Працює", "У відпустці", "Не працює"];
 const invalidExperienceMessage = "Стаж має бути цілим числом не менше 0";
@@ -125,8 +126,7 @@ exports.updateSpecialist = async (req, res) => {
     if (err.code === "ER_CHECK_CONSTRAINT_VIOLATED") {
       return res.status(400).json({ error: invalidDataMessage });
     }
-    console.error(err);
-    res.status(500).json({ error: err.message });
+    serverError(res, err, "Оновлення психолога", true);
   }
 };
 
@@ -139,7 +139,6 @@ exports.deleteSpecialist = async (req, res) => {
     if (err.code === "ER_ROW_IS_REFERENCED_2") {
       return res.status(409).json({ error: referencedSpecialistMessage });
     }
-    console.error(err);
-    res.status(500).json({ error: err.message });
+    serverError(res, err, "Видалення психолога", true);
   }
 };

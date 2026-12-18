@@ -1,6 +1,7 @@
 const { runDBCommand, runDBTransaction } = require("../db/connection");
 const { isFkRestrict } = require("../db/errors");
 const { syncRemindersForConsultation } = require("../services/reminderService");
+const { serverError } = require("../utils/respond");
 const {
   validateEnum,
   validateNumber,
@@ -428,8 +429,7 @@ exports.updateConsultation = async (req, res) => {
     if (err.code === "ER_CHECK_CONSTRAINT_VIOLATED") {
       return res.status(400).json({ error: invalidConsultationMessage });
     }
-    console.error(err);
-    res.status(500).json({ error: err.message });
+    serverError(res, err, "Оновлення консультації", true);
   }
 };
 
@@ -449,11 +449,9 @@ exports.deleteConsultation = async (req, res) => {
           error: `Неможливо видалити консультацію: до неї прив'язано оплати (${rows[0].payment_count}). Спочатку видаліть оплати або змініть статус консультації на «Скасована».`,
         });
       } catch (countError) {
-        console.error(countError);
-        return res.status(500).json({ error: countError.message });
+        return serverError(res, countError, "Підрахунок оплат консультації", true);
       }
     }
-    console.error(err);
-    res.status(500).json({ error: err.message });
+    serverError(res, err, "Видалення консультації", true);
   }
 };
