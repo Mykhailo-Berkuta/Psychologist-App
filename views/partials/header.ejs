@@ -7,6 +7,7 @@
   <link href="/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
 </head>
 <body>
+<% if (typeof hideNav === "undefined" || !hideNav) { %>
 <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
   <div class="container-fluid">
     <a class="navbar-brand" href="/">Приватний психолог</a>
@@ -33,8 +34,17 @@
           </ul>
         </li>
         <li class="nav-item"><a class="nav-link" href="/reports">Звіти</a></li>
+        <% if (typeof currentUser !== "undefined" && currentUser) { %>
+          <li class="nav-item d-flex align-items-center ms-lg-3">
+            <span class="navbar-text me-2"><%= currentUser.login %></span>
+            <form method="post" action="/logout" class="d-inline">
+              <button type="submit" class="btn btn-outline-light btn-sm">Вийти</button>
+            </form>
+          </li>
+        <% } %>
       </ul>
     </div>
   </div>
 </nav>
+<% } %>
 <div class="container-fluid px-4">

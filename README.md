@@ -39,9 +39,17 @@
 
    У Windows PowerShell можна виконати `Copy-Item .env.example .env`. Налаштуйте `DB_HOST`, `DB_USER`, `DB_PASSWORD` і `DB_NAME`. Не додавайте справжні облікові дані до репозиторію.
 
-4. Створіть базу та таблиці, виконавши `database/schema.sql` у MySQL.
+4. Налаштуйте вхід адміністратора у `.env`:
 
-5. Запустіть застосунок:
+   - залиште або змініть `ADMIN_LOGIN`;
+   - згенеруйте хеш пароля командою `npm run hash-password` і вставте отриманий рядок у `ADMIN_PASSWORD_HASH`;
+   - замініть `SESSION_SECRET=change-me` на довгий випадковий секрет.
+
+   Без `ADMIN_PASSWORD_HASH` або `SESSION_SECRET` сервер відмовиться запускатися. Не зберігайте пароль у `.env` або в репозиторії — там має бути лише його хеш.
+
+5. Створіть базу та таблиці, виконавши `database/schema.sql` у MySQL.
+
+6. Запустіть застосунок:
 
    ```sh
    npm start

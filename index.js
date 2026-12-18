@@ -1,15 +1,48 @@
+require("dotenv").config();
 const express = require("express");
 const path = require("path");
+const session = require("express-session");
+const { requireAuth } = require("./utils/auth");
+
+if (require.main === module) {
+  const missingSettings = [];
+  if (!process.env.ADMIN_PASSWORD_HASH) missingSettings.push("ADMIN_PASSWORD_HASH");
+  if (!process.env.SESSION_SECRET) missingSettings.push("SESSION_SECRET");
+  if (missingSettings.length > 0) {
+    console.error(
+      `Запуск неможливий: задайте в .env обов'язкові параметри ${missingSettings.join(" і ")}.`
+    );
+    process.exit(1);
+  }
+}
 
 const app = express();
 app.set("view engine", "ejs");
 app.use(express.urlencoded({ extended: true })); // дані з HTML-форм
 app.use(express.json());                         // дані у форматі JSON (для PUT і DELETE)
+app.use(session({
+  secret: process.env.SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    httpOnly: true,
+    sameSite: "lax",
+    maxAge: 8 * 60 * 60 * 1000,
+    secure: process.env.NODE_ENV === "production",
+  },
+}));
 app.use(express.static("public"));
 app.use(
   "/vendor/bootstrap",
   express.static(path.join(__dirname, "node_modules/bootstrap/dist"))
 );
+
+app.use("/", require("./routes/auth"));
+app.use(requireAuth);
+app.use((req, res, next) => {
+  res.locals.currentUser = req.session.user;
+  next();
+});
 
 // Головна сторінка з оглядом консультацій і показників
 app.use("/", require("./routes/dashboard"));
@@ -56,6 +89,7 @@ if (require.main === module) {
   }
   app.listen(port, () => {
     console.log(`Сервер запущено на порту ${port}`);
+    // Для навчального проєкту достатньо стандартного сховища сесій у пам'яті процесу.
     if ((process.env.REMINDER_JOB || "on").trim().toLowerCase() !== "off") {
       require("./jobs/reminderJob").startReminderJob();
     }
