@@ -1,5 +1,24 @@
 <%- include('partials/header', {title: 'Консультації клієнта'}) %>
 <h1 class="my-4">Консультації: <%= client.full_name %></h1>
+<div class="card mb-3">
+  <div class="card-body">
+    <h5 class="card-title"><%= client.full_name %></h5>
+    <p class="card-text mb-1">Вік: <%= client.age == null ? "—" : client.age %></p>
+    <p class="card-text mb-1">Кількість консультацій: <%= client.consultations_count %></p>
+    <p class="card-text mb-1">Загальна вартість: <%= Number(client.total_cost).toFixed(2) %> грн</p>
+    <p class="card-text mb-0">До найближчої консультації:
+      <% if (client.days_to_next == null) { %>
+        —
+      <% } else if (Number(client.days_to_next) === 0) { %>
+        сьогодні
+      <% } else if (Number(client.days_to_next) === 1) { %>
+        завтра
+      <% } else { %>
+        через <%= client.days_to_next %> дн.
+      <% } %>
+    </p>
+  </div>
+</div>
 <p class="text-muted">
   Телефон: <%= client.phone %> · Статус: <%= client.status %>
 </p>
@@ -9,7 +28,7 @@
 <table class="table table-striped">
   <thead>
     <tr>
-      <th>ID</th><th>Дата і час</th><th>Психолог</th><th>Послуга</th><th>Теми</th>
+      <th>ID</th><th>Дата і час</th><th>Закінчення</th><th>Психолог</th><th>Послуга</th><th>Теми</th>
       <th>Узгоджена ціна (грн)</th><th>Сплачено (грн)</th><th>Залишок (грн)</th>
       <th>Статус</th><th>Нотатки</th>
     </tr>
@@ -19,6 +38,7 @@
       <tr>
         <td><%= c.consultation_id %></td>
         <td><%= new Date(c.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %></td>
+        <td data-v="<%= c.end_time ? new Date(c.end_time).getTime() : '' %>"><%= c.end_time ? new Date(c.end_time).toLocaleTimeString("uk-UA", {hour: "2-digit", minute: "2-digit"}) : "—" %></td>
         <td><%= c.specialist_name %></td>
         <td><%= c.service_name ? c.service_name + " (" + c.format + ")" : "—" %></td>
         <td><%= c.topic_names || "—" %></td>

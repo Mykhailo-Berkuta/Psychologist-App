@@ -12,7 +12,26 @@ function toInputDate(d) {
 // Список клієнтів
 exports.getClients = async (req, res) => {
   try {
-    const clients = await runDBCommand("SELECT * FROM Client");
+    const clients = await runDBCommand(`
+      SELECT cl.*,
+             TIMESTAMPDIFF(YEAR, cl.birth_date, CURDATE()) AS age,
+             (SELECT COUNT(*)
+              FROM Consultation c
+              WHERE c.client_id = cl.client_id) AS consultations_count,
+             COALESCE(
+               (SELECT SUM(c.agreed_price)
+                FROM Consultation c
+                WHERE c.client_id = cl.client_id
+                  AND c.status NOT IN ('Скасована', 'Перенесена')),
+               0
+             ) AS total_cost,
+             (SELECT DATEDIFF(DATE(MIN(c.consultation_date)), CURDATE())
+              FROM Consultation c
+              WHERE c.client_id = cl.client_id
+                AND c.status = 'Запланована'
+                AND DATE(c.consultation_date) >= CURDATE()) AS days_to_next
+      FROM Client cl
+    `);
     res.render("clients", { clients });
   } catch (err) {
     console.error(err);
@@ -52,13 +71,34 @@ exports.addClient = async (req, res) => {
 exports.getClientConsultations = async (req, res) => {
   try {
     const clients = await runDBCommand(
-      "SELECT * FROM Client WHERE client_id = ?", [req.params.id]
+      `SELECT cl.*,
+              TIMESTAMPDIFF(YEAR, cl.birth_date, CURDATE()) AS age,
+              (SELECT COUNT(*)
+               FROM Consultation c
+               WHERE c.client_id = cl.client_id) AS consultations_count,
+              COALESCE(
+                (SELECT SUM(c.agreed_price)
+                 FROM Consultation c
+                 WHERE c.client_id = cl.client_id
+                   AND c.status NOT IN ('Скасована', 'Перенесена')),
+                0
+              ) AS total_cost,
+              (SELECT DATEDIFF(DATE(MIN(c.consultation_date)), CURDATE())
+               FROM Consultation c
+               WHERE c.client_id = cl.client_id
+                 AND c.status = 'Запланована'
+                 AND DATE(c.consultation_date) >= CURDATE()) AS days_to_next
+       FROM Client cl
+       WHERE cl.client_id = ?`,
+      [req.params.id]
     );
     if (clients.length === 0) {
       return res.status(404).send("Клієнта не знайдено");
     }
     const consultations = await runDBCommand(
-      `SELECT c.consultation_id, c.consultation_date, c.status, c.notes, c.agreed_price,
+      `SELECT c.consultation_id, c.consultation_date,
+             DATE_ADD(c.consultation_date, INTERVAL st.duration_min MINUTE) AS end_time,
+             c.status, c.notes, c.agreed_price,
               COALESCE(pt.paid_amount, 0.00) AS paid_amount,
               c.agreed_price - COALESCE(pt.paid_amount, 0.00) AS balance,
               sp.full_name AS specialist_name, st.service_name, st.format,

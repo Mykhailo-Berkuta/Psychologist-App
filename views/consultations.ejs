@@ -1,7 +1,7 @@
 <%- include('partials/header', {title: 'Консультації'}) %>
 <h1 class="my-4">Консультації</h1>
 <div class="table-responsive">
-<table class="table table-striped" data-psf data-search="1,2,4,12" data-hint="клієнт, психолог, тема або нотатки (повністю чи частково)" data-filters='[{"col":9,"type":"list","label":"Статус"},{"col":2,"type":"list","label":"Психолог"},{"col":5,"type":"range","label":"Узгоджена ціна (грн)"},{"col":7,"type":"range","label":"Залишок (грн)"}]'>
+<table class="table table-striped" data-psf data-search="1,2,4,13" data-hint="клієнт, психолог, тема або нотатки (повністю чи частково)" data-filters='[{"col":10,"type":"list","label":"Статус"},{"col":2,"type":"list","label":"Психолог"},{"col":5,"type":"range","label":"Узгоджена ціна (грн)"},{"col":7,"type":"range","label":"Залишок (грн)"}]'>
   <thead>
     <tr>
       <th data-sort="num">ID</th>
@@ -13,6 +13,7 @@
       <th data-sort="num">Сплачено (грн)</th>
       <th data-sort="num">Залишок (грн)</th>
       <th data-sort="date">Дата і час</th>
+      <th data-sort="date">Закінчення</th>
       <th data-sort="text">Статус</th>
       <th data-sort="text">Місце проведення</th>
       <th data-sort="text">Причина скасування</th>
@@ -38,6 +39,7 @@
           <% } %>
         </td>
         <td data-v="<%= new Date(c.consultation_date).getTime() %>"><%= new Date(c.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %></td>
+        <td data-v="<%= c.end_time ? new Date(c.end_time).getTime() : '' %>"><%= c.end_time ? new Date(c.end_time).toLocaleTimeString("uk-UA", {hour: "2-digit", minute: "2-digit"}) : "—" %></td>
         <td><%= c.status %></td>
         <td><%= c.meeting_place || "—" %></td>
         <td><%= c.cancel_reason || "—" %></td>

@@ -30,7 +30,9 @@ exports.getConsultations = async (req, res) => {
   try {
     const consultations = await runDBCommand(`
       SELECT c.consultation_id, cl.full_name AS client_name, sp.full_name AS specialist_name,
-             st.service_name, st.format, c.agreed_price, c.consultation_date, c.status,
+             st.service_name, st.format, c.agreed_price, c.consultation_date,
+             DATE_ADD(c.consultation_date, INTERVAL st.duration_min MINUTE) AS end_time,
+             c.status,
              c.meeting_place, c.cancel_reason, c.notes,
              COALESCE(pt.paid_amount, 0.00) AS paid_amount,
              c.agreed_price - COALESCE(pt.paid_amount, 0.00) AS balance,

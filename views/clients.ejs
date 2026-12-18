@@ -1,12 +1,13 @@
 <%- include('partials/header', {title: 'Клієнти'}) %>
 <h1 class="my-4">Список клієнтів</h1>
 <div class="table-responsive">
-<table class="table table-striped" data-psf data-search="1,4" data-hint="ПІБ або телефон (повністю чи частково)">
+<table class="table table-striped" data-psf data-search="1,5" data-hint="ПІБ або телефон (повністю чи частково)">
   <thead>
     <tr>
       <th data-sort="num">ID</th>
       <th data-sort="text">ПІБ</th>
       <th data-sort="date">Дата народження</th>
+      <th data-sort="num">Вік</th>
       <th data-sort="text">Стать</th>
       <th data-sort="text">Телефон</th>
       <th data-sort="text">Спосіб зв'язку</th>
@@ -14,6 +15,9 @@
       <th data-sort="text">Джерело</th>
       <th data-sort="date">Дата реєстрації</th>
       <th data-sort="text">Статус</th>
+      <th data-sort="num">Консультацій</th>
+      <th data-sort="num">Загальна вартість (грн)</th>
+      <th data-sort="num">До найближчої консультації</th>
       <th>Консультації</th>
       <th>Дії</th>
     </tr>
@@ -24,6 +28,7 @@
         <td><%= c.client_id %></td>
         <td><%= c.full_name %></td>
         <td data-v="<%= c.birth_date ? new Date(c.birth_date).toISOString().slice(0, 10) : '' %>"><%= c.birth_date ? new Date(c.birth_date).toLocaleDateString("uk-UA") : "—" %></td>
+        <td data-v="<%= c.age == null ? '' : c.age %>"><%= c.age == null ? "—" : c.age %></td>
         <td><%= c.gender || "—" %></td>
         <td><%= c.phone %></td>
         <td><%= c.contact_method %></td>
@@ -31,6 +36,19 @@
         <td><%= c.contact_source || "—" %></td>
         <td data-v="<%= c.registration_date ? new Date(c.registration_date).toISOString().slice(0, 10) : '' %>"><%= c.registration_date ? new Date(c.registration_date).toLocaleDateString("uk-UA") : "—" %></td>
         <td><%= c.status %></td>
+        <td data-v="<%= c.consultations_count %>"><%= c.consultations_count %></td>
+        <td data-v="<%= Number(c.total_cost).toFixed(2) %>"><%= Number(c.total_cost).toFixed(2) %></td>
+        <td data-v="<%= c.days_to_next == null ? '' : c.days_to_next %>">
+          <% if (c.days_to_next == null) { %>
+            —
+          <% } else if (Number(c.days_to_next) === 0) { %>
+            сьогодні
+          <% } else if (Number(c.days_to_next) === 1) { %>
+            завтра
+          <% } else { %>
+            через <%= c.days_to_next %> дн.
+          <% } %>
+        </td>
         <td><a href="/client/<%= c.client_id %>/consultations" class="btn btn-primary btn-sm">Переглянути</a></td>
         <td class="text-nowrap">
           <a href="/edit_client/<%= c.client_id %>" class="btn btn-warning btn-sm">Оновити</a>
