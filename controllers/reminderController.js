@@ -1,7 +1,7 @@
 const { runDBCommand } = require("../db/connection");
 const { sendReminder } = require("../services/reminderService");
 
-exports.getReminders = async (req, res) => {
+exports.getReminders = async (req, res, next) => {
   try {
     const reminders = await runDBCommand(
       `SELECT r.reminder_id, r.reminder_type, r.channel,
@@ -28,8 +28,7 @@ exports.getReminders = async (req, res) => {
     });
     res.render("reminders", { reminders, summary });
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 

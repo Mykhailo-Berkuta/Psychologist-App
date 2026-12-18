@@ -166,7 +166,7 @@ async function insertConsultationTopics(conn, consultationId, topicIds) {
 }
 
 // Список консультацій із клієнтами, психологами та послугами
-exports.getConsultations = async (req, res) => {
+exports.getConsultations = async (req, res, next) => {
   try {
     const consultations = await runDBCommand(`
       SELECT c.consultation_id, cl.full_name AS client_name, sp.full_name AS specialist_name,
@@ -204,13 +204,12 @@ exports.getConsultations = async (req, res) => {
     `);
     res.render("consultations", { consultations });
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 
 // Форма додавання консультації
-exports.showAddForm = async (req, res) => {
+exports.showAddForm = async (req, res, next) => {
   try {
     const clients = await runDBCommand(
       "SELECT client_id, full_name FROM Client WHERE status = 'Активний' ORDER BY full_name"
@@ -226,13 +225,12 @@ exports.showAddForm = async (req, res) => {
     );
     res.render("add_consultation", { clients, specialists, services, topics });
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 
 // Додавання консультації
-exports.addConsultation = async (req, res) => {
+exports.addConsultation = async (req, res, next) => {
   try {
     const validationError = validateConsultationInput(req.body);
     if (validationError) {
@@ -292,13 +290,12 @@ exports.addConsultation = async (req, res) => {
     if (err.code === "ER_CHECK_CONSTRAINT_VIOLATED") {
       return res.status(400).send(invalidConsultationMessage);
     }
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 
 // Форма редагування консультації
-exports.showEditForm = async (req, res) => {
+exports.showEditForm = async (req, res, next) => {
   try {
     const rows = await runDBCommand(
       "SELECT * FROM Consultation WHERE consultation_id = ?", [req.params.id]
@@ -328,8 +325,7 @@ exports.showEditForm = async (req, res) => {
       selectedTopicIds: topicRows.map((row) => Number(row.topic_id)),
     });
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 

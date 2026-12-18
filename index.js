@@ -6,8 +6,8 @@ app.use(express.urlencoded({ extended: true })); // дані з HTML-форм
 app.use(express.json());                         // дані у форматі JSON (для PUT і DELETE)
 app.use(express.static("public"));
 
-// Головна сторінка веде на список клієнтів
-app.get("/", (req, res) => res.redirect("/clients"));
+// Головна сторінка з оглядом консультацій і показників
+app.use("/", require("./routes/dashboard"));
 
 // Підключення файлів з маршрутами
 app.use("/", require("./routes/clients"));
@@ -20,9 +20,39 @@ app.use("/", require("./routes/reminders"));
 app.use("/", require("./routes/stats"));
 app.use("/", require("./routes/reports"));
 
-app.listen(3000, () => {
-  console.log("Сервер запущено на порту 3000");
-  if ((process.env.REMINDER_JOB || "on").trim().toLowerCase() !== "off") {
-    require("./jobs/reminderJob").startReminderJob();
-  }
+app.use((req, res) => {
+  res.status(404).render("error", {
+    title: "Сторінку не знайдено",
+    message: "Такої сторінки немає або її адресу змінено.",
+  });
 });
+
+app.use((err, req, res, next) => {
+  console.error(err);
+  if (res.headersSent) return next(err);
+
+  const acceptsJson = String(req.get("Accept") || "").includes("application/json");
+  if (req.xhr || acceptsJson || req.method !== "GET") {
+    return res.status(500).json({ error: "Внутрішня помилка сервера" });
+  }
+
+  res.status(500).render("error", {
+    title: "Внутрішня помилка сервера",
+    message: "Не вдалося виконати запит. Спробуйте пізніше.",
+  });
+});
+
+if (require.main === module) {
+  const port = process.env.PORT ? Number(process.env.PORT) : 3000;
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error("PORT має бути цілим числом від 0 до 65535");
+  }
+  app.listen(port, () => {
+    console.log(`Сервер запущено на порту ${port}`);
+    if ((process.env.REMINDER_JOB || "on").trim().toLowerCase() !== "off") {
+      require("./jobs/reminderJob").startReminderJob();
+    }
+  });
+}
+
+module.exports = app;

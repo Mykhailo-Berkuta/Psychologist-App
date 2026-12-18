@@ -37,7 +37,7 @@ function validateClientInput(body) {
 }
 
 // Список клієнтів
-exports.getClients = async (req, res) => {
+exports.getClients = async (req, res, next) => {
   try {
     const clients = await runDBCommand(`
       SELECT cl.*,
@@ -61,8 +61,7 @@ exports.getClients = async (req, res) => {
     `);
     res.render("clients", { clients });
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 
@@ -73,7 +72,7 @@ exports.showAddForm = (req, res) => {
 };
 
 // Додавання клієнта
-exports.addClient = async (req, res) => {
+exports.addClient = async (req, res, next) => {
   try {
     const validationError = validateClientInput(req.body);
     if (validationError) {
@@ -98,13 +97,12 @@ exports.addClient = async (req, res) => {
     );
     res.redirect("/clients");
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 
 // Консультації конкретного клієнта
-exports.getClientConsultations = async (req, res) => {
+exports.getClientConsultations = async (req, res, next) => {
   try {
     const clients = await runDBCommand(
       `SELECT cl.*,
@@ -165,13 +163,12 @@ exports.getClientConsultations = async (req, res) => {
     );
     res.render("client_consultations", { client: clients[0], consultations });
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 
 // Форма редагування клієнта
-exports.showEditForm = async (req, res) => {
+exports.showEditForm = async (req, res, next) => {
   try {
     const clients = await runDBCommand(
       "SELECT * FROM Client WHERE client_id = ?", [req.params.id]
@@ -187,8 +184,7 @@ exports.showEditForm = async (req, res) => {
       todayDate: toInputDate(new Date()),
     });
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 

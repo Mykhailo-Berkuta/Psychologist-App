@@ -95,7 +95,7 @@ async function getConsultationOptions() {
 }
 
 // Список оплат
-exports.getPayments = async (req, res) => {
+exports.getPayments = async (req, res, next) => {
   try {
     const payments = await runDBCommand(`
       SELECT p.payment_id, p.receipt_number, cl.full_name AS client_name,
@@ -108,13 +108,12 @@ exports.getPayments = async (req, res) => {
     `);
     res.render("payments", { payments });
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 
 // Форма додавання оплати
-exports.showAddForm = async (req, res) => {
+exports.showAddForm = async (req, res, next) => {
   try {
     const consultations = await getConsultationOptions();
     const today = todayAsInputDate();
@@ -127,13 +126,12 @@ exports.showAddForm = async (req, res) => {
     const receiptNumber = `RCPT-${today.slice(0, 4)}-${String(Number(rows[0].last_number) + 1).padStart(4, "0")}`;
     res.render("add_payment", { consultations, paymentDate: today, receiptNumber });
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 
 // Додавання оплати
-exports.addPayment = async (req, res) => {
+exports.addPayment = async (req, res, next) => {
   try {
     const {
       consultation_id, payment_date, amount, payment_method, payment_type, receipt_number,
@@ -157,13 +155,12 @@ exports.addPayment = async (req, res) => {
     if (err.code === "ER_CHECK_CONSTRAINT_VIOLATED") {
       return res.status(400).send(invalidDataMessage);
     }
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 
 // Форма редагування оплати
-exports.showEditForm = async (req, res) => {
+exports.showEditForm = async (req, res, next) => {
   try {
     const rows = await runDBCommand(
       "SELECT * FROM Payment WHERE payment_id = ?", [req.params.id]
@@ -178,8 +175,7 @@ exports.showEditForm = async (req, res) => {
       consultations,
     });
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 

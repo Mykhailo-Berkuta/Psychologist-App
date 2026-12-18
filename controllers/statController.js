@@ -75,7 +75,7 @@ function renderPeriodError(res, view, period) {
 }
 
 // Звіт з навантаження психологів за період; підзапит платежів згортає суми до одного рядка на консультацію.
-exports.getSpecialistsStat = async (req, res) => {
+exports.getSpecialistsStat = async (req, res, next) => {
   const period = getPeriod(req.query);
   if (period.error) {
     return renderPeriodError(res, "stat_specialists", period);
@@ -126,13 +126,12 @@ exports.getSpecialistsStat = async (req, res) => {
       error: null,
     });
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 
 // Звіт про активність клієнтів, оплату та останню проведену консультацію.
-exports.getClientsStat = async (req, res) => {
+exports.getClientsStat = async (req, res, next) => {
   try {
     // Згорнутий підзапит платежів уникає множення консультацій на кількість оплат.
     const stats = await runDBCommand(`
@@ -160,13 +159,12 @@ exports.getClientsStat = async (req, res) => {
     `);
     res.render("stat_clients", { stats });
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 
 // Аналіз кількості, узгодженої ціни та частки скасувань за кожним видом послуги за період.
-exports.getServicesStat = async (req, res) => {
+exports.getServicesStat = async (req, res, next) => {
   const period = getPeriod(req.query);
   if (period.error) {
     return renderPeriodError(res, "stat_services", period);
@@ -224,13 +222,12 @@ exports.getServicesStat = async (req, res) => {
       error: null,
     });
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 
 // Звіт про частоту використання тем і кількість різних клієнтів.
-exports.getTopicsStat = async (req, res) => {
+exports.getTopicsStat = async (req, res, next) => {
   try {
     // LEFT JOIN залишає в результаті теми, до яких ще не прив'язано консультацій.
     const stats = await runDBCommand(`
@@ -245,7 +242,6 @@ exports.getTopicsStat = async (req, res) => {
     `);
     res.render("stat_topics", { stats });
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };

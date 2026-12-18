@@ -18,7 +18,7 @@ async function getCategories() {
 }
 
 // Список тем із кількістю консультацій
-exports.getTopics = async (req, res) => {
+exports.getTopics = async (req, res, next) => {
   try {
     const topics = await runDBCommand(`
       SELECT t.topic_id, t.topic_name, t.category, t.description,
@@ -30,24 +30,22 @@ exports.getTopics = async (req, res) => {
     `);
     res.render("topics", { topics });
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 
 // Форма додавання теми
-exports.showAddForm = async (req, res) => {
+exports.showAddForm = async (req, res, next) => {
   try {
     const categories = await getCategories();
     res.render("add_topic", { categories });
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 
 // Додавання теми
-exports.addTopic = async (req, res) => {
+exports.addTopic = async (req, res, next) => {
   try {
     const { topic_name, category, description } = req.body;
     await runDBCommand(
@@ -60,13 +58,12 @@ exports.addTopic = async (req, res) => {
     if (err.code === "ER_DUP_ENTRY") {
       return res.status(400).send(duplicateTopicMessage);
     }
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 
 // Форма редагування теми
-exports.showEditForm = async (req, res) => {
+exports.showEditForm = async (req, res, next) => {
   try {
     const rows = await runDBCommand(
       "SELECT * FROM Topic WHERE topic_id = ?", [req.params.id]
@@ -77,8 +74,7 @@ exports.showEditForm = async (req, res) => {
     const categories = await getCategories();
     res.render("edit_topic", { topic: rows[0], categories });
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 

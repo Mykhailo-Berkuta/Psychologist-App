@@ -17,7 +17,7 @@ function validateServiceInput(body) {
 }
 
 // Список послуг
-exports.getServices = async (req, res) => {
+exports.getServices = async (req, res, next) => {
   try {
     const services = await runDBCommand(`
       SELECT s.*,
@@ -26,8 +26,7 @@ exports.getServices = async (req, res) => {
     `);
     res.render("services", { services });
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 
@@ -37,7 +36,7 @@ exports.showAddForm = (req, res) => {
 };
 
 // Додавання послуги
-exports.addService = async (req, res) => {
+exports.addService = async (req, res, next) => {
   try {
     const validationError = validateServiceInput(req.body);
     if (validationError) {
@@ -58,13 +57,12 @@ exports.addService = async (req, res) => {
     if (err.code === "ER_DUP_ENTRY") {
       return res.status(400).send(duplicateServiceMessage);
     }
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 
 // Форма редагування послуги
-exports.showEditForm = async (req, res) => {
+exports.showEditForm = async (req, res, next) => {
   try {
     const services = await runDBCommand(
       "SELECT * FROM ServiceType WHERE service_id = ?", [req.params.id]
@@ -74,8 +72,7 @@ exports.showEditForm = async (req, res) => {
     }
     res.render("edit_service", { service: services[0] });
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 

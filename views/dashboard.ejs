@@ -1,0 +1,94 @@
+<%- include('partials/header', {title: 'Головна'}) %>
+<h1 class="my-4">Головна</h1>
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl">
+    <div class="card h-100"><div class="card-body">
+      <h2 class="h6 card-title">Активні клієнти</h2>
+      <p class="display-6 mb-0"><%= counters.activeClients %></p>
+    </div></div>
+  </div>
+  <div class="col-sm-6 col-xl">
+    <div class="card h-100"><div class="card-body">
+      <h2 class="h6 card-title">Консультацій сьогодні</h2>
+      <p class="display-6 mb-0"><%= counters.consultationsToday %></p>
+    </div></div>
+  </div>
+  <div class="col-sm-6 col-xl">
+    <div class="card h-100"><div class="card-body">
+      <h2 class="h6 card-title">Найближчі 7 днів</h2>
+      <p class="display-6 mb-0"><%= counters.consultationsNextWeek %></p>
+    </div></div>
+  </div>
+  <div class="col-sm-6 col-xl">
+    <a href="/reminders" class="text-decoration-none">
+      <div class="card h-100"><div class="card-body">
+        <h2 class="h6 card-title">Нагадувань з помилкою</h2>
+        <p class="display-6 mb-0"><%= counters.failedReminders %></p>
+      </div></div>
+    </a>
+  </div>
+  <div class="col-sm-6 col-xl">
+    <div class="card h-100"><div class="card-body">
+      <h2 class="h6 card-title">Дохід за місяць (грн)</h2>
+      <p class="h3 mb-0"><%= Number(counters.monthlyIncome).toFixed(2) %></p>
+    </div></div>
+  </div>
+</div>
+
+<div class="d-flex flex-wrap gap-2 mb-4">
+  <a href="/add_consultation" class="btn btn-primary">Нова консультація</a>
+  <a href="/add_client" class="btn btn-success">Новий клієнт</a>
+  <a href="/add_payment" class="btn btn-outline-primary">Нова оплата</a>
+</div>
+
+<div class="row g-4">
+  <section class="col-xl-7">
+    <h2 class="h4">Найближчі консультації</h2>
+    <% if (upcomingConsultations.length === 0) { %>
+      <p class="text-muted">Немає записів</p>
+    <% } else { %>
+      <div class="table-responsive">
+        <table class="table table-striped">
+          <thead><tr><th>Дата й час</th><th>Клієнт</th><th>Психолог</th><th>Послуга</th><th>Статус</th></tr></thead>
+          <tbody>
+            <% upcomingConsultations.forEach(function(consultation) { %>
+              <tr>
+                <td data-v="<%= consultation.consultation_date_iso %>">
+                  <a href="/client/<%= consultation.client_id %>/consultations"><%= consultation.consultation_date %></a>
+                </td>
+                <td><a href="/client/<%= consultation.client_id %>/consultations"><%= consultation.client_name %></a></td>
+                <td><%= consultation.specialist_name %></td>
+                <td><%= consultation.service_name %></td>
+                <td><%= consultation.status %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </section>
+
+  <section class="col-xl-5">
+    <h2 class="h4">Заборгованості</h2>
+    <% if (debts.length === 0) { %>
+      <p class="text-muted">Немає записів</p>
+    <% } else { %>
+      <div class="table-responsive">
+        <table class="table table-striped">
+          <thead><tr><th>Клієнт</th><th>Дата</th><th>Залишок (грн)</th></tr></thead>
+          <tbody>
+            <% debts.forEach(function(debt) { %>
+              <tr>
+                <td><a href="/client/<%= debt.client_id %>/consultations"><%= debt.client_name %></a></td>
+                <td data-v="<%= debt.consultation_date_iso %>"><a href="/client/<%= debt.client_id %>/consultations"><%= debt.consultation_date %></a></td>
+                <td><%= Number(debt.balance).toFixed(2) %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </section>
+</div>
+<%- include('partials/footer') %>

@@ -24,7 +24,7 @@ function validateSpecialist(experienceYears, status) {
 }
 
 // Список психологів із кількістю консультацій
-exports.getSpecialists = async (req, res) => {
+exports.getSpecialists = async (req, res, next) => {
   try {
     const specialists = await runDBCommand(`
       SELECT s.specialist_id, s.full_name, s.specialization, s.education,
@@ -38,8 +38,7 @@ exports.getSpecialists = async (req, res) => {
     `);
     res.render("specialists", { specialists });
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 
@@ -49,7 +48,7 @@ exports.showAddForm = (req, res) => {
 };
 
 // Додавання психолога
-exports.addSpecialist = async (req, res) => {
+exports.addSpecialist = async (req, res, next) => {
   try {
     const {
       full_name, specialization, education, experience_years, phone, email, status,
@@ -70,13 +69,12 @@ exports.addSpecialist = async (req, res) => {
     if (err.code === "ER_CHECK_CONSTRAINT_VIOLATED") {
       return res.status(400).send(invalidDataMessage);
     }
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 
 // Форма редагування психолога
-exports.showEditForm = async (req, res) => {
+exports.showEditForm = async (req, res, next) => {
   try {
     const specialists = await runDBCommand(
       "SELECT * FROM Specialist WHERE specialist_id = ?", [req.params.id]
@@ -86,8 +84,7 @@ exports.showEditForm = async (req, res) => {
     }
     res.render("edit_specialist", { specialist: specialists[0] });
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Помилка бази даних: " + err.message);
+    return next(err);
   }
 };
 
