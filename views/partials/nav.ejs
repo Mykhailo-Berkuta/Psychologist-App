@@ -1,0 +1,73 @@
+<%
+  const activePath = typeof currentPath === "string" ? currentPath : "";
+  const menuId = typeof navId === "string" ? navId : "menu";
+  const routeIsActive = (path) => activePath === path || activePath.startsWith(`${path}/`);
+  const clientIsActive = activePath === "/clients" || activePath.startsWith("/clients/") || activePath.startsWith("/client/");
+  const statisticsIsActive = activePath === "/stats" || activePath.startsWith("/stats/");
+  const statisticsId = `appStatistics-${menuId}`;
+  const userLogin = currentUser && currentUser.login ? currentUser.login : "";
+%>
+<nav class="app-nav" aria-label="Основна навігація">
+  <a class="app-brand" href="/">
+    <i class="bi bi-heart-pulse" aria-hidden="true"></i>
+    <span>Приватний психолог</span>
+  </a>
+
+  <div class="app-nav-scroll">
+    <a class="app-nav-link<%= activePath === '/' ? ' active' : '' %>" href="/" <%= activePath === '/' ? 'aria-current="page"' : '' %>>
+      <i class="bi bi-speedometer2" aria-hidden="true"></i><span>Головна</span>
+    </a>
+
+    <div class="app-nav-group-label">ПРАКТИКА</div>
+    <a class="app-nav-link<%= routeIsActive('/consultations') ? ' active' : '' %>" href="/consultations" <%= routeIsActive('/consultations') ? 'aria-current="page"' : '' %>>
+      <i class="bi bi-calendar-check" aria-hidden="true"></i><span>Консультації</span>
+    </a>
+    <a class="app-nav-link<%= routeIsActive('/reminders') ? ' active' : '' %>" href="/reminders" <%= routeIsActive('/reminders') ? 'aria-current="page"' : '' %>>
+      <i class="bi bi-bell" aria-hidden="true"></i><span>Нагадування</span>
+    </a>
+    <a class="app-nav-link<%= routeIsActive('/payments') ? ' active' : '' %>" href="/payments" <%= routeIsActive('/payments') ? 'aria-current="page"' : '' %>>
+      <i class="bi bi-cash-coin" aria-hidden="true"></i><span>Оплати</span>
+    </a>
+
+    <div class="app-nav-group-label">ЛЮДИ</div>
+    <a class="app-nav-link<%= clientIsActive ? ' active' : '' %>" href="/clients" <%= clientIsActive ? 'aria-current="page"' : '' %>>
+      <i class="bi bi-people" aria-hidden="true"></i><span>Клієнти</span>
+    </a>
+    <a class="app-nav-link<%= routeIsActive('/specialists') ? ' active' : '' %>" href="/specialists" <%= routeIsActive('/specialists') ? 'aria-current="page"' : '' %>>
+      <i class="bi bi-person-badge" aria-hidden="true"></i><span>Психологи</span>
+    </a>
+
+    <div class="app-nav-group-label">ДОВІДНИКИ</div>
+    <a class="app-nav-link<%= routeIsActive('/services') ? ' active' : '' %>" href="/services" <%= routeIsActive('/services') ? 'aria-current="page"' : '' %>>
+      <i class="bi bi-journal-medical" aria-hidden="true"></i><span>Послуги</span>
+    </a>
+    <a class="app-nav-link<%= routeIsActive('/topics') ? ' active' : '' %>" href="/topics" <%= routeIsActive('/topics') ? 'aria-current="page"' : '' %>>
+      <i class="bi bi-tags" aria-hidden="true"></i><span>Теми</span>
+    </a>
+
+    <div class="app-nav-group-label">АНАЛІТИКА</div>
+    <button class="app-nav-link app-nav-toggle<%= statisticsIsActive ? ' active' : '' %>" type="button" data-bs-toggle="collapse" data-bs-target="#<%= statisticsId %>" aria-controls="<%= statisticsId %>" aria-expanded="<%= statisticsIsActive %>">
+      <i class="bi bi-bar-chart-line" aria-hidden="true"></i><span>Статистика</span>
+      <i class="bi bi-chevron-down app-nav-chevron" aria-hidden="true"></i>
+    </button>
+    <div class="collapse<%= statisticsIsActive ? ' show' : '' %>" id="<%= statisticsId %>">
+      <a class="app-nav-sublink<%= routeIsActive('/stats/specialists') ? ' active' : '' %>" href="/stats/specialists">Завантаження психологів</a>
+      <a class="app-nav-sublink<%= routeIsActive('/stats/clients') ? ' active' : '' %>" href="/stats/clients">Активність клієнтів</a>
+      <a class="app-nav-sublink<%= routeIsActive('/stats/services') ? ' active' : '' %>" href="/stats/services">Аналіз видів послуг</a>
+      <a class="app-nav-sublink<%= routeIsActive('/stats/topics') ? ' active' : '' %>" href="/stats/topics">Популярність тем</a>
+    </div>
+    <a class="app-nav-link<%= routeIsActive('/reports') ? ' active' : '' %>" href="/reports" <%= routeIsActive('/reports') ? 'aria-current="page"' : '' %>>
+      <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i><span>Звіти</span>
+    </a>
+  </div>
+
+  <div class="app-nav-user">
+    <div class="app-user-avatar" aria-hidden="true"><%= userLogin.charAt(0).toUpperCase() || '?' %></div>
+    <span class="app-user-login"><%= userLogin %></span>
+    <form method="post" action="/logout">
+      <button type="submit" class="app-logout-btn" title="Вийти" aria-label="Вийти">
+        <i class="bi bi-box-arrow-right" aria-hidden="true"></i><span>Вийти</span>
+      </button>
+    </form>
+  </div>
+</nav>

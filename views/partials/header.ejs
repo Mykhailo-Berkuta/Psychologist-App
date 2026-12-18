@@ -3,48 +3,36 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= title %></title>
+  <title>Приватний психолог</title>
   <link href="/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+  <link href="/vendor/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="/vendor/inter/index.css" rel="stylesheet">
+  <link href="/css/app.css" rel="stylesheet">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 </head>
-<body>
-<% if (typeof hideNav === "undefined" || !hideNav) { %>
-<nav class="navbar navbar-expand-lg navbar-dark bg-dark">
-  <div class="container-fluid">
-    <a class="navbar-brand" href="/">Приватний психолог</a>
-    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
-      <span class="navbar-toggler-icon"></span>
-    </button>
-    <div class="collapse navbar-collapse" id="navbarNav">
-      <ul class="navbar-nav ms-auto">
-        <li class="nav-item"><a class="nav-link" href="/">Головна</a></li>
-        <li class="nav-item"><a class="nav-link" href="/clients">Клієнти</a></li>
-        <li class="nav-item"><a class="nav-link" href="/services">Послуги</a></li>
-        <li class="nav-item"><a class="nav-link" href="/specialists">Психологи</a></li>
-        <li class="nav-item"><a class="nav-link" href="/topics">Теми</a></li>
-        <li class="nav-item"><a class="nav-link" href="/consultations">Консультації</a></li>
-        <li class="nav-item"><a class="nav-link" href="/reminders">Нагадування</a></li>
-        <li class="nav-item"><a class="nav-link" href="/payments">Оплати</a></li>
-        <li class="nav-item dropdown">
-          <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Статистика</a>
-          <ul class="dropdown-menu dropdown-menu-end">
-            <li><a class="dropdown-item" href="/stats/specialists">Завантаження психологів</a></li>
-            <li><a class="dropdown-item" href="/stats/clients">Активність клієнтів</a></li>
-            <li><a class="dropdown-item" href="/stats/services">Аналіз видів послуг</a></li>
-            <li><a class="dropdown-item" href="/stats/topics">Популярність тем</a></li>
-          </ul>
-        </li>
-        <li class="nav-item"><a class="nav-link" href="/reports">Звіти</a></li>
-        <% if (typeof currentUser !== "undefined" && currentUser) { %>
-          <li class="nav-item d-flex align-items-center ms-lg-3">
-            <span class="navbar-text me-2"><%= currentUser.login %></span>
-            <form method="post" action="/logout" class="d-inline">
-              <button type="submit" class="btn btn-outline-light btn-sm">Вийти</button>
-            </form>
-          </li>
-        <% } %>
-      </ul>
+<body class="<%= typeof hideNav !== 'undefined' && hideNav ? 'app-auth-page' : '' %>">
+<div class="app-layout">
+  <% if (typeof hideNav === "undefined" || !hideNav) { %>
+    <div class="offcanvas offcanvas-start app-mobile-nav d-lg-none" tabindex="-1" id="appMobileNav" aria-labelledby="appMobileNavLabel">
+      <div class="offcanvas-header">
+        <h2 class="offcanvas-title" id="appMobileNavLabel">Меню</h2>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Закрити"></button>
+      </div>
+      <div class="offcanvas-body p-0">
+        <%- include('nav', {navId: 'mobile'}) %>
+      </div>
     </div>
-  </div>
-</nav>
-<% } %>
-<div class="container-fluid px-4">
+    <aside class="app-sidebar d-none d-lg-flex">
+      <%- include('nav', {navId: 'desktop'}) %>
+    </aside>
+  <% } %>
+  <div class="app-main<%= typeof hideNav !== 'undefined' && hideNav ? ' app-main-auth' : '' %>">
+    <% if (typeof hideNav === "undefined" || !hideNav) { %>
+      <div class="app-mobile-topbar d-lg-none">
+        <button class="app-menu-toggle" type="button" data-bs-toggle="offcanvas" data-bs-target="#appMobileNav" aria-controls="appMobileNav" aria-label="Відкрити меню">
+          <i class="bi bi-list" aria-hidden="true"></i>
+        </button>
+        <a href="/" class="app-mobile-title">Приватний психолог</a>
+      </div>
+    <% } %>
+    <main class="app-content<%= typeof hideNav !== 'undefined' && hideNav ? ' app-auth-content' : '' %>">

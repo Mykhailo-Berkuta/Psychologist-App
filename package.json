@@ -14,7 +14,9 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
     "bootstrap": "^5.2.3",
+    "bootstrap-icons": "^1.13.2",
     "dejavu-fonts-ttf": "^2.37.3",
     "dotenv": "^18.0.6",
     "ejs": "^7.0.1",

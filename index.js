@@ -36,11 +36,20 @@ app.use(
   "/vendor/bootstrap",
   express.static(path.join(__dirname, "node_modules/bootstrap/dist"))
 );
+app.use(
+  "/vendor/bootstrap-icons",
+  express.static(path.join(__dirname, "node_modules/bootstrap-icons/font"))
+);
+app.use(
+  "/vendor/inter",
+  express.static(path.join(__dirname, "node_modules/@fontsource-variable/inter"))
+);
 
 app.use("/", require("./routes/auth"));
 app.use(requireAuth);
 app.use((req, res, next) => {
   res.locals.currentUser = req.session.user;
+  res.locals.currentPath = req.path;
   next();
 });
 
