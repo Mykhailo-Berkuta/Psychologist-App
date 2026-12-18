@@ -1,0 +1,49 @@
+<%- include('partials/header', {title: 'Психологи'}) %>
+<h1 class="my-4">Список психологів</h1>
+<div class="table-responsive">
+<table class="table table-striped" data-psf data-search="1,2" data-hint="ПІБ або спеціалізація (повністю чи частково)" data-filters='[{"col":7,"type":"list","label":"Статус"},{"col":4,"type":"range","label":"Стаж (років)"}]'>
+  <thead>
+    <tr>
+      <th data-sort="num">ID</th>
+      <th data-sort="text">ПІБ</th>
+      <th data-sort="text">Спеціалізація</th>
+      <th data-sort="text">Освіта</th>
+      <th data-sort="num">Стаж (років)</th>
+      <th data-sort="text">Телефон</th>
+      <th data-sort="text">Email</th>
+      <th data-sort="text">Статус</th>
+      <th data-sort="num">Консультацій</th>
+      <th>Дії</th>
+    </tr>
+  </thead>
+  <tbody>
+    <% specialists.forEach(function(s) { %>
+      <tr>
+        <td><%= s.specialist_id %></td>
+        <td><%= s.full_name %></td>
+        <td><%= s.specialization %></td>
+        <td><%= s.education %></td>
+        <td data-v="<%= s.experience_years %>"><%= s.experience_years %></td>
+        <td><%= s.phone %></td>
+        <td><%= s.email || "—" %></td>
+        <td><%= s.status %></td>
+        <td data-v="<%= s.consultation_count %>"><%= s.consultation_count %></td>
+        <td class="text-nowrap">
+          <a href="/edit_specialist/<%= s.specialist_id %>" class="btn btn-warning btn-sm">Оновити</a>
+          <button class="btn btn-danger btn-sm" data-id="<%= s.specialist_id %>" onclick="deleteSpecialist(this.dataset.id)">Видалити</button>
+        </td>
+      </tr>
+    <% }); %>
+  </tbody>
+</table>
+</div>
+<a href="/add_specialist" class="btn btn-success mb-4">Додати психолога</a>
+
+<script>
+function deleteSpecialist(id) {
+  if (confirm("Видалити психолога?")) {
+    sendRequest("/specialists/" + id, "DELETE");
+  }
+}
+</script>
+<%- include('partials/footer') %>

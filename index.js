@@ -12,6 +12,7 @@ app.get("/", (req, res) => res.redirect("/clients"));
 // Підключення файлів з маршрутами
 app.use("/", require("./routes/clients"));
 app.use("/", require("./routes/services"));
+app.use("/", require("./routes/specialists"));
 app.use("/", require("./routes/consultations"));
 app.use("/", require("./routes/stats"));
 
