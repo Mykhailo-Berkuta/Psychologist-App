@@ -16,6 +16,7 @@ app.use("/", require("./routes/specialists"));
 app.use("/", require("./routes/topics"));
 app.use("/", require("./routes/consultations"));
 app.use("/", require("./routes/payments"));
+app.use("/", require("./routes/reminders"));
 app.use("/", require("./routes/stats"));
 app.use("/", require("./routes/reports"));
 

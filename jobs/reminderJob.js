@@ -1,6 +1,6 @@
 const cron = require("node-cron");
 const { runDBCommand } = require("../db/connection");
-const senderStub = require("../services/senderStub");
+const { sendReminder } = require("../services/reminderService");
 
 let isRunning = false;
 
@@ -32,39 +32,17 @@ async function checkReminders() {
 
     for (const reminder of reminders) {
       try {
-        await senderStub.send(reminder);
-      } catch (sendError) {
-        console.error(
-          `Не вдалося надіслати нагадування ${reminder.reminder_id}:`,
-          sendError.message
-        );
-        try {
-          await runDBCommand(
-            `UPDATE Reminder
-             SET delivery_status = 'Помилка'
-             WHERE reminder_id = ? AND delivery_status = 'Очікує'`,
-            [reminder.reminder_id]
-          );
-        } catch (updateError) {
+        const result = await sendReminder(reminder.reminder_id, ["Очікує"]);
+        if (!result.ok) {
           console.error(
-            `Не вдалося оновити статус нагадування ${reminder.reminder_id}:`,
-            updateError
+            `Не вдалося надіслати нагадування ${reminder.reminder_id}:`,
+            result.message
           );
         }
-        continue;
-      }
-
-      try {
-        await runDBCommand(
-          `UPDATE Reminder
-           SET delivery_status = 'Надіслано', sent_time = NOW()
-           WHERE reminder_id = ? AND delivery_status = 'Очікує'`,
-          [reminder.reminder_id]
-        );
-      } catch (updateError) {
+      } catch (err) {
         console.error(
-          `Не вдалося оновити статус нагадування ${reminder.reminder_id}:`,
-          updateError
+          `Помилка обробки нагадування ${reminder.reminder_id}:`,
+          err
         );
       }
     }

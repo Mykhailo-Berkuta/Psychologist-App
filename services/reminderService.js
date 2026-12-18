@@ -3,6 +3,8 @@ const CHANNEL_BY_CONTACT_METHOD = {
   Telegram: "Telegram",
   Email: "Email",
 };
+const senderStub = require("./senderStub");
+const { runDBCommand } = require("../db/connection");
 
 function parseDateTime(value) {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
@@ -130,4 +132,70 @@ async function syncRemindersForConsultation(conn, consultationId) {
   return reminders;
 }
 
-module.exports = { buildReminders, syncRemindersForConsultation };
+async function sendReminder(reminderId, allowedStatuses) {
+  if (!Array.isArray(allowedStatuses) || allowedStatuses.length === 0) {
+    throw new Error("Для відправлення потрібно вказати дозволені статуси");
+  }
+
+  const reminders = await runDBCommand(
+    `SELECT r.reminder_id, r.channel, r.message_text, r.delivery_status,
+            c.status AS consultation_status, c.consultation_date,
+            cl.phone, cl.email
+     FROM Reminder r
+     JOIN Consultation c ON c.consultation_id = r.consultation_id
+     JOIN Client cl ON cl.client_id = c.client_id
+     WHERE r.reminder_id = ?`,
+    [reminderId]
+  );
+  if (reminders.length === 0) {
+    return { ok: false, status: null, message: "Нагадування не знайдено" };
+  }
+
+  const reminder = reminders[0];
+  if (!allowedStatuses.includes(reminder.delivery_status)) {
+    return {
+      ok: false,
+      status: reminder.delivery_status,
+      message: "Статус нагадування змінився, відправлення не виконано",
+    };
+  }
+
+  const statusPlaceholders = allowedStatuses.map(() => "?").join(", ");
+  try {
+    await senderStub.send(reminder);
+  } catch (sendError) {
+    await runDBCommand(
+      `UPDATE Reminder
+       SET delivery_status = 'Помилка'
+       WHERE reminder_id = ? AND delivery_status IN (${statusPlaceholders})`,
+      [reminderId, ...allowedStatuses]
+    );
+    return {
+      ok: false,
+      status: "Помилка",
+      message: `Не вдалося відправити: ${sendError.message}`,
+    };
+  }
+
+  const updateResult = await runDBCommand(
+    `UPDATE Reminder
+     SET delivery_status = 'Надіслано', sent_time = NOW()
+     WHERE reminder_id = ? AND delivery_status IN (${statusPlaceholders})`,
+    [reminderId, ...allowedStatuses]
+  );
+  if (updateResult.affectedRows === 0) {
+    return {
+      ok: false,
+      status: reminder.delivery_status,
+      message: "Нагадування вже оброблено, повторне оновлення не виконано",
+    };
+  }
+
+  return {
+    ok: true,
+    status: "Надіслано",
+    message: "Нагадування надіслано",
+  };
+}
+
+module.exports = { buildReminders, sendReminder, syncRemindersForConsultation };

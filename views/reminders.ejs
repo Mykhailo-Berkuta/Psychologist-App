@@ -1,0 +1,83 @@
+<%- include('partials/header', {title: 'Нагадування'}) %>
+<%
+function displayDateTime(value) {
+  const match = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+  return match ? `${match[3]}.${match[2]}.${match[1]} ${match[4]}:${match[5]}` : "—";
+}
+%>
+<h1 class="my-4">Журнал нагадувань</h1>
+<div class="d-flex flex-wrap gap-3 mb-3">
+  <span class="badge bg-warning text-dark">Очікує: <%= summary["Очікує"] %></span>
+  <span class="badge bg-success">Надіслано: <%= summary["Надіслано"] %></span>
+  <span class="badge bg-danger">Помилка: <%= summary["Помилка"] %></span>
+</div>
+<div class="table-responsive">
+  <table class="table table-striped" data-psf data-search="1,7" data-hint="ПІБ клієнта або текст нагадування" data-filters='[{"col":6,"type":"list","label":"Статус"},{"col":4,"type":"list","label":"Канал"},{"col":3,"type":"list","label":"Тип"},{"col":2,"type":"daterange","label":"Дата консультації"}]'>
+    <thead>
+      <tr>
+        <th data-sort="num">ID</th>
+        <th data-sort="text">Клієнт</th>
+        <th data-sort="date">Консультація (дата й час)</th>
+        <th data-sort="text">Тип</th>
+        <th data-sort="text">Канал</th>
+        <th data-sort="date">Час відправки</th>
+        <th data-sort="text">Статус</th>
+        <th data-sort="text">Текст</th>
+        <th>Дії</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% reminders.forEach(function(reminder) { %>
+        <tr>
+          <td><%= reminder.reminder_id %></td>
+          <td><%= reminder.client_name %></td>
+          <td data-v="<%= reminder.consultation_date_iso %>"><%= displayDateTime(reminder.consultation_date) %></td>
+          <td><%= reminder.reminder_type %></td>
+          <td><%= reminder.channel %></td>
+          <td data-v="<%= reminder.sent_time_iso %>"><%= displayDateTime(reminder.sent_time) %></td>
+          <td>
+            <% if (reminder.delivery_status === "Очікує") { %>
+              <span class="badge bg-warning text-dark">Очікує</span>
+            <% } else if (reminder.delivery_status === "Надіслано") { %>
+              <span class="badge bg-success">Надіслано</span>
+            <% } else { %>
+              <span class="badge bg-danger">Помилка</span>
+            <% } %>
+          </td>
+          <td><%= reminder.message_text %></td>
+          <td class="text-nowrap">
+            <% if (reminder.delivery_status === "Помилка") { %>
+              <button type="button" class="btn btn-primary btn-sm" data-reminder-id="<%= reminder.reminder_id %>" onclick="retryReminder(this)">Повторити відправку</button>
+            <% } %>
+          </td>
+        </tr>
+      <% }); %>
+    </tbody>
+  </table>
+</div>
+
+<script>
+async function retryReminder(button) {
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    const response = await fetch("/reminders/" + encodeURIComponent(button.dataset.reminderId) + "/retry", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      alert(result.error || "Не вдалося повторити відправку");
+      button.disabled = false;
+      return;
+    }
+    alert(result.message);
+    window.location.reload();
+  } catch (error) {
+    console.error(error);
+    alert("Не вдалося з'єднатися із сервером");
+    button.disabled = false;
+  }
+}
+</script>
+<%- include('partials/footer') %>
