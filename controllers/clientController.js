@@ -57,10 +57,11 @@ exports.getClientConsultations = async (req, res) => {
       return res.status(404).send("Клієнта не знайдено");
     }
     const consultations = await runDBCommand(
-      `SELECT c.consultation_id, c.consultation_date, c.status, c.payment_status, c.notes,
-              s.service_name, s.format, s.price
+      `SELECT c.consultation_id, c.consultation_date, c.status, c.notes, c.agreed_price,
+              sp.full_name AS specialist_name, st.service_name, st.format
        FROM Consultation c
-       LEFT JOIN ServiceType s ON c.service_id = s.service_id
+       JOIN Specialist sp ON c.specialist_id = sp.specialist_id
+       LEFT JOIN ServiceType st ON c.service_id = st.service_id
        WHERE c.client_id = ?
        ORDER BY c.consultation_date`,
       [req.params.id]

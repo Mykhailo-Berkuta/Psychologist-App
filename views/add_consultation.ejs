@@ -10,11 +10,19 @@
     </select>
   </div>
   <div class="mb-3">
+    <label class="form-label">Психолог</label>
+    <select class="form-select" name="specialist_id" required>
+      <% specialists.forEach(function(s) { %>
+        <option value="<%= s.specialist_id %>"><%= s.full_name %></option>
+      <% }); %>
+    </select>
+  </div>
+  <div class="mb-3">
     <label class="form-label">Послуга</label>
-    <select class="form-select" name="service_id">
-      <option value="">— не обрано —</option>
+    <select class="form-select" id="serviceSelect" name="service_id">
+      <option value="">Уточнюється</option>
       <% services.forEach(function(s) { %>
-        <option value="<%= s.service_id %>"><%= s.service_name %> (<%= s.format %>)</option>
+        <option value="<%= s.service_id %>" data-price="<%= s.price %>"><%= s.service_name %> (<%= s.format %>)</option>
       <% }); %>
     </select>
   </div>
@@ -24,26 +32,51 @@
   </div>
   <div class="mb-3">
     <label class="form-label">Статус</label>
-    <select class="form-select" name="status" required>
-      <option>Запланована</option>
-      <option>Проведена</option>
-      <option>Скасована</option>
-      <option>Перенесена</option>
+    <select class="form-select" id="statusSelect" name="status" required>
+      <option value="Запланована">Запланована</option>
+      <option value="Проведена">Проведена</option>
+      <option value="Скасована">Скасована</option>
+      <option value="Перенесена">Перенесена</option>
     </select>
   </div>
   <div class="mb-3">
-    <label class="form-label">Оплата</label>
-    <select class="form-select" name="payment_status">
-      <option>Очікує оплати</option>
-      <option>Передоплата</option>
-      <option>Оплачено</option>
-    </select>
+    <label class="form-label">Місце проведення</label>
+    <input type="text" class="form-control" name="meeting_place">
+  </div>
+  <div class="mb-3">
+    <label class="form-label">Узгоджена ціна (грн)</label>
+    <input type="number" class="form-control" id="agreedPrice" name="agreed_price" step="0.01" min="0" required>
+  </div>
+  <div class="mb-3" id="cancelReasonGroup" hidden>
+    <label class="form-label">Причина скасування</label>
+    <textarea class="form-control" id="cancelReason" name="cancel_reason" rows="3"></textarea>
   </div>
   <div class="mb-3">
     <label class="form-label">Нотатки</label>
-    <input type="text" class="form-control" name="notes">
+    <textarea class="form-control" name="notes" rows="3"></textarea>
   </div>
   <button type="submit" class="btn btn-success mb-4">Зберегти</button>
   <a href="/consultations" class="btn btn-secondary mb-4">Скасувати</a>
 </form>
+
+<script>
+const serviceSelect = document.getElementById("serviceSelect");
+const agreedPrice = document.getElementById("agreedPrice");
+serviceSelect.addEventListener("change", function () {
+  const price = this.options[this.selectedIndex].dataset.price;
+  if (price !== undefined) agreedPrice.value = price;
+});
+
+const statusSelect = document.getElementById("statusSelect");
+const cancelReasonGroup = document.getElementById("cancelReasonGroup");
+const cancelReason = document.getElementById("cancelReason");
+function updateCancelReason() {
+  const isCancelled = statusSelect.value === "Скасована";
+  cancelReasonGroup.hidden = !isCancelled;
+  cancelReason.required = isCancelled;
+  if (!isCancelled) cancelReason.value = "";
+}
+statusSelect.addEventListener("change", updateCancelReason);
+updateCancelReason();
+</script>
 <%- include('partials/footer') %>

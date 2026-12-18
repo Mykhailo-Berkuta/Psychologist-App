@@ -1,23 +1,34 @@
 <%- include('partials/header', {title: 'Консультації'}) %>
 <h1 class="my-4">Консультації</h1>
 <div class="table-responsive">
-<table class="table table-striped" data-psf data-search="1,7" data-hint="клієнт або нотатки (повністю чи частково)" data-filters='[{"col":5,"type":"list","label":"Статус"},{"col":6,"type":"list","label":"Оплата"},{"col":3,"type":"range","label":"Ціна послуги (грн)"}]'>
+<table class="table table-striped" data-psf data-search="1,2,9" data-hint="клієнт, психолог або нотатки (повністю чи частково)" data-filters='[{"col":6,"type":"list","label":"Статус"},{"col":2,"type":"list","label":"Психолог"},{"col":4,"type":"range","label":"Узгоджена ціна (грн)"}]'>
   <thead>
     <tr>
-      <th data-sort="num">ID</th><th data-sort="text">Клієнт</th><th data-sort="text">Послуга</th><th data-sort="num">Ціна (грн)</th><th data-sort="date">Дата і час</th>
-      <th data-sort="text">Статус</th><th data-sort="text">Оплата</th><th data-sort="text">Нотатки</th><th>Дії</th>
+      <th data-sort="num">ID</th>
+      <th data-sort="text">Клієнт</th>
+      <th data-sort="text">Психолог</th>
+      <th data-sort="text">Послуга</th>
+      <th data-sort="num">Узгоджена ціна (грн)</th>
+      <th data-sort="date">Дата і час</th>
+      <th data-sort="text">Статус</th>
+      <th data-sort="text">Місце проведення</th>
+      <th data-sort="text">Причина скасування</th>
+      <th data-sort="text">Нотатки</th>
+      <th>Дії</th>
     </tr>
   </thead>
   <tbody>
     <% consultations.forEach(function(c) { %>
       <tr>
         <td><%= c.consultation_id %></td>
-        <td><%= c.full_name %></td>
+        <td><%= c.client_name %></td>
+        <td><%= c.specialist_name %></td>
         <td><%= c.service_name ? c.service_name + " (" + c.format + ")" : "—" %></td>
-        <td data-v="<%= c.price !== null && c.price !== undefined ? c.price : '' %>"><%= c.price !== null && c.price !== undefined ? c.price : "—" %></td>
+        <td data-v="<%= c.agreed_price %>"><%= c.agreed_price %></td>
         <td data-v="<%= new Date(c.consultation_date).getTime() %>"><%= new Date(c.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %></td>
         <td><%= c.status %></td>
-        <td><%= c.payment_status || "—" %></td>
+        <td><%= c.meeting_place || "—" %></td>
+        <td><%= c.cancel_reason || "—" %></td>
         <td><%= c.notes || "—" %></td>
         <td class="text-nowrap">
           <a href="/edit_consultation/<%= c.consultation_id %>" class="btn btn-warning btn-sm">Оновити</a>

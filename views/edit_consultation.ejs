@@ -10,11 +10,19 @@
     </select>
   </div>
   <div class="mb-3">
+    <label class="form-label">Психолог</label>
+    <select class="form-select" name="specialist_id" required>
+      <% specialists.forEach(function(s) { %>
+        <option value="<%= s.specialist_id %>" <%= s.specialist_id === consultation.specialist_id ? "selected" : "" %>><%= s.full_name %></option>
+      <% }); %>
+    </select>
+  </div>
+  <div class="mb-3">
     <label class="form-label">Послуга</label>
-    <select class="form-select" name="service_id">
-      <option value="">— не обрано —</option>
+    <select class="form-select" id="serviceSelect" name="service_id">
+      <option value="" <%= consultation.service_id == null ? "selected" : "" %>>Уточнюється</option>
       <% services.forEach(function(s) { %>
-        <option value="<%= s.service_id %>" <%= s.service_id === consultation.service_id ? "selected" : "" %>><%= s.service_name %> (<%= s.format %>)</option>
+        <option value="<%= s.service_id %>" data-price="<%= s.price %>" <%= s.service_id === consultation.service_id ? "selected" : "" %>><%= s.service_name %> (<%= s.format %>)</option>
       <% }); %>
     </select>
   </div>
@@ -24,29 +32,52 @@
   </div>
   <div class="mb-3">
     <label class="form-label">Статус</label>
-    <select class="form-select" name="status" required>
+    <select class="form-select" id="statusSelect" name="status" required>
       <% ["Запланована", "Проведена", "Скасована", "Перенесена"].forEach(function(s) { %>
-        <option <%= consultation.status === s ? "selected" : "" %>><%= s %></option>
+        <option value="<%= s %>" <%= consultation.status === s ? "selected" : "" %>><%= s %></option>
       <% }); %>
     </select>
   </div>
   <div class="mb-3">
-    <label class="form-label">Оплата</label>
-    <select class="form-select" name="payment_status">
-      <% ["Очікує оплати", "Передоплата", "Оплачено"].forEach(function(s) { %>
-        <option <%= consultation.payment_status === s ? "selected" : "" %>><%= s %></option>
-      <% }); %>
-    </select>
+    <label class="form-label">Місце проведення</label>
+    <input type="text" class="form-control" name="meeting_place" value="<%= consultation.meeting_place || '' %>">
+  </div>
+  <div class="mb-3">
+    <label class="form-label">Узгоджена ціна (грн)</label>
+    <input type="number" class="form-control" id="agreedPrice" name="agreed_price" step="0.01" min="0" value="<%= consultation.agreed_price %>" required>
+  </div>
+  <div class="mb-3" id="cancelReasonGroup" <%= consultation.status === "Скасована" ? "" : "hidden" %>>
+    <label class="form-label">Причина скасування</label>
+    <textarea class="form-control" id="cancelReason" name="cancel_reason" rows="3" <%= consultation.status === "Скасована" ? "required" : "" %>><%= consultation.status === "Скасована" ? (consultation.cancel_reason || "") : "" %></textarea>
   </div>
   <div class="mb-3">
     <label class="form-label">Нотатки</label>
-    <input type="text" class="form-control" name="notes" value="<%= consultation.notes || '' %>">
+    <textarea class="form-control" name="notes" rows="3"><%= consultation.notes || '' %></textarea>
   </div>
   <button type="submit" class="btn btn-success mb-4">Зберегти зміни</button>
   <a href="/consultations" class="btn btn-secondary mb-4">Скасувати</a>
 </form>
 
 <script>
+const serviceSelect = document.getElementById("serviceSelect");
+const agreedPrice = document.getElementById("agreedPrice");
+serviceSelect.addEventListener("change", function () {
+  const price = this.options[this.selectedIndex].dataset.price;
+  if (price !== undefined) agreedPrice.value = price;
+});
+
+const statusSelect = document.getElementById("statusSelect");
+const cancelReasonGroup = document.getElementById("cancelReasonGroup");
+const cancelReason = document.getElementById("cancelReason");
+function updateCancelReason() {
+  const isCancelled = statusSelect.value === "Скасована";
+  cancelReasonGroup.hidden = !isCancelled;
+  cancelReason.required = isCancelled;
+  if (!isCancelled) cancelReason.value = "";
+}
+statusSelect.addEventListener("change", updateCancelReason);
+updateCancelReason();
+
 document.getElementById("editForm").addEventListener("submit", function (e) {
   e.preventDefault();
   const data = Object.fromEntries(new FormData(e.target));
