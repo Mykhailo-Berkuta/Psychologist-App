@@ -40,6 +40,9 @@
   <div class="mb-3">
     <label class="form-label">Дата і час</label>
     <input type="datetime-local" class="form-control" name="consultation_date" value="<%= dateValue %>" required>
+    <% if (consultation.status === "Запланована") { %>
+      <div class="form-text">Щоб зберегти історію, використовуйте кнопку «Перенести» у списку</div>
+    <% } %>
   </div>
   <div class="mb-3">
     <label class="form-label">Статус</label>

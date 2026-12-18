@@ -45,14 +45,15 @@ function sendValidationError(res, message, isUpdate) {
     : res.status(400).send(message);
 }
 
-async function validateParticipantStatuses(clientId, specialistId, existingConsultation) {
+async function validateParticipantStatuses(clientId, specialistId, existingConsultation, conn) {
+  const query = conn ? conn.query.bind(conn) : runDBCommand;
   const checkClient = !existingConsultation
     || String(clientId) !== String(existingConsultation.client_id);
   const checkSpecialist = !existingConsultation
     || String(specialistId) !== String(existingConsultation.specialist_id);
 
   if (checkSpecialist) {
-    const specialists = await runDBCommand(
+    const specialists = await query(
       "SELECT status FROM Specialist WHERE specialist_id = ?",
       [specialistId]
     );
@@ -65,7 +66,7 @@ async function validateParticipantStatuses(clientId, specialistId, existingConsu
   }
 
   if (checkClient) {
-    const clients = await runDBCommand(
+    const clients = await query(
       "SELECT status FROM Client WHERE client_id = ?",
       [clientId]
     );
@@ -80,11 +81,12 @@ async function validateParticipantStatuses(clientId, specialistId, existingConsu
   return null;
 }
 
-async function getConsultationDuration(serviceId) {
+async function getConsultationDuration(serviceId, conn) {
   if (!serviceId) {
     return { duration: 60 };
   }
-  const services = await runDBCommand(
+  const query = conn ? conn.query.bind(conn) : runDBCommand;
+  const services = await query(
     "SELECT duration_min FROM ServiceType WHERE service_id = ?",
     [serviceId]
   );
@@ -94,7 +96,8 @@ async function getConsultationDuration(serviceId) {
   return { duration: Number(services[0].duration_min) };
 }
 
-async function findScheduleConflict(ownerType, ownerId, start, duration, exceptId) {
+async function findScheduleConflict(ownerType, ownerId, start, duration, exceptId, conn) {
+  const query = conn ? conn.query.bind(conn) : runDBCommand;
   const ownerColumn = ownerType === "specialist" ? "specialist_id" : "client_id";
   const exclusion = exceptId == null ? "" : "AND c.consultation_id <> ?";
   const params = [ownerId, start, start, duration];
@@ -102,7 +105,7 @@ async function findScheduleConflict(ownerType, ownerId, start, duration, exceptI
     params.push(exceptId);
   }
 
-  const conflicts = await runDBCommand(
+  const conflicts = await query(
     `SELECT cl.full_name AS client_name,
             DATE_FORMAT(c.consultation_date, '%H:%i') AS start_time,
             DATE_FORMAT(
@@ -130,22 +133,22 @@ async function validateConsultationSchedule({
   serviceId,
   consultationDate,
   exceptId,
-}) {
-  const durationResult = await getConsultationDuration(serviceId);
+}, conn) {
+  const durationResult = await getConsultationDuration(serviceId, conn);
   if (durationResult.error) {
     return durationResult.error;
   }
 
   const start = consultationDate.trim().replace("T", " ");
   const specialistConflict = await findScheduleConflict(
-    "specialist", specialistId, start, durationResult.duration, exceptId
+    "specialist", specialistId, start, durationResult.duration, exceptId, conn
   );
   if (specialistConflict) {
     return `Психолог зайнятий: у нього консультація з ${specialistConflict.client_name} ${specialistConflict.start_time}–${specialistConflict.end_time}`;
   }
 
   const clientConflict = await findScheduleConflict(
-    "client", clientId, start, durationResult.duration, exceptId
+    "client", clientId, start, durationResult.duration, exceptId, conn
   );
   if (clientConflict) {
     return `У клієнта вже є консультація в цей час (${clientConflict.start_time}–${clientConflict.end_time})`;
@@ -159,6 +162,23 @@ function toInputDateTime(d) {
   if (!d) return "";
   const p = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function formatHistoryDateTime(value) {
+  const dateTime = value instanceof Date
+    ? toInputDateTime(value)
+    : String(value || "").replace(" ", "T");
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(dateTime);
+  if (!match) {
+    throw new Error("Не вдалося визначити дату консультації для запису історії");
+  }
+  return `${match[3]}.${match[2]}.${match[1]} ${match[4]}:${match[5]}`;
+}
+
+function rescheduleFailure(status, message) {
+  const error = new Error(message);
+  error.rescheduleStatus = status;
+  return error;
 }
 
 function normalizeTopicIds(topicIds) {
@@ -367,6 +387,180 @@ exports.showEditForm = async (req, res, next) => {
     });
   } catch (err) {
     return next(err);
+  }
+};
+
+exports.showRescheduleForm = async (req, res, next) => {
+  try {
+    const consultations = await runDBCommand(
+      `SELECT c.consultation_id, c.status, c.consultation_date,
+              DATE_FORMAT(c.consultation_date, '%Y-%m-%dT%H:%i') AS consultation_datetime,
+              (c.consultation_date > NOW()) AS consultation_is_future,
+              c.agreed_price, cl.full_name AS client_name,
+              sp.full_name AS specialist_name,
+              COALESCE(st.service_name, 'Уточнюється') AS service_name,
+              st.format
+       FROM Consultation c
+       JOIN Client cl ON cl.client_id = c.client_id
+       JOIN Specialist sp ON sp.specialist_id = c.specialist_id
+       LEFT JOIN ServiceType st ON st.service_id = c.service_id
+       WHERE c.consultation_id = ?`,
+      [req.params.id]
+    );
+    if (consultations.length === 0) {
+      return res.status(404).send("Консультацію не знайдено");
+    }
+
+    const consultation = consultations[0];
+    if (
+      consultation.status !== "Запланована"
+      || !Number(consultation.consultation_is_future)
+    ) {
+      return res.status(409).render("error", {
+        title: "Неможливо перенести консультацію",
+        message: "Перенести можна лише заплановану консультацію, що ще не почалась",
+      });
+    }
+
+    res.render("reschedule_consultation", {
+      consultation,
+      currentDateTime: consultation.consultation_datetime,
+    });
+  } catch (err) {
+    return next(err);
+  }
+};
+
+exports.rescheduleConsultation = async (req, res) => {
+  const newDateTime = String(req.body.new_consultation_date || "").trim();
+  const reason = String(req.body.reason || "").trim();
+  const dateError = validateDateTime(newDateTime, "Нова дата й час");
+  if (dateError) {
+    return res.status(400).send(dateError);
+  }
+  const reasonError = validateOptionalText(reason, "Причина переносу", 255);
+  if (reasonError) {
+    return res.status(400).send(reasonError);
+  }
+  const timingError = validateConsultationTiming(newDateTime, "Запланована");
+  if (timingError || new Date(newDateTime).getTime() <= Date.now()) {
+    return res.status(400).send(
+      timingError || "Нова дата й час консультації мають бути в майбутньому"
+    );
+  }
+
+  try {
+    await runDBTransaction(async (conn) => {
+      const currentRows = await conn.query(
+        `SELECT c.consultation_id, c.client_id, c.specialist_id, c.service_id,
+                c.consultation_date, c.status, c.meeting_place, c.agreed_price,
+                c.cancel_reason, c.notes,
+                DATE_FORMAT(c.consultation_date, '%Y-%m-%dT%H:%i') AS consultation_datetime,
+                (c.consultation_date > NOW()) AS consultation_is_future
+         FROM Consultation c
+         WHERE c.consultation_id = ?
+         FOR UPDATE`,
+        [req.params.id]
+      );
+      if (currentRows.length === 0) {
+        throw rescheduleFailure(404, "Консультацію не знайдено");
+      }
+
+      const current = currentRows[0];
+      if (
+        current.status !== "Запланована"
+        || !Number(current.consultation_is_future)
+      ) {
+        throw rescheduleFailure(
+          409,
+          "Перенести можна лише заплановану консультацію, що ще не почалась"
+        );
+      }
+      if (newDateTime === current.consultation_datetime) {
+        throw rescheduleFailure(
+          400,
+          "Нова дата й час мають відрізнятися від поточної дати й часу"
+        );
+      }
+
+      const participantError = await validateParticipantStatuses(
+        current.client_id,
+        current.specialist_id,
+        null,
+        conn
+      );
+      if (participantError) {
+        throw rescheduleFailure(400, participantError);
+      }
+
+      const scheduleError = await validateConsultationSchedule({
+        clientId: current.client_id,
+        specialistId: current.specialist_id,
+        serviceId: current.service_id,
+        consultationDate: newDateTime,
+        exceptId: current.consultation_id,
+      }, conn);
+      if (scheduleError) {
+        throw rescheduleFailure(400, scheduleError);
+      }
+
+      const newDateDisplay = formatHistoryDateTime(newDateTime);
+      const currentDateDisplay = formatHistoryDateTime(current.consultation_date);
+      const reasonNote = reason ? `; причина: ${reason}` : "";
+      const oldHistoryLine = `Перенесено на ${newDateDisplay}${reasonNote}`;
+      const previousNotes = current.notes ? String(current.notes) : "";
+      const availablePreviousLength = Math.max(0, 500 - oldHistoryLine.length - 1);
+      const updatedOldNotes = previousNotes
+        ? `${previousNotes.slice(0, availablePreviousLength)}\n${oldHistoryLine}`
+        : oldHistoryLine;
+      const newNotes = `Перенесено з ${currentDateDisplay}${reasonNote}`.slice(0, 500);
+      const newDateForSql = newDateTime.replace("T", " ");
+
+      await conn.query(
+        `UPDATE Consultation
+         SET status = 'Перенесена', notes = ?
+         WHERE consultation_id = ?`,
+        [updatedOldNotes, current.consultation_id]
+      );
+      const inserted = await conn.query(
+        `INSERT INTO Consultation
+           (client_id, specialist_id, service_id, consultation_date, status,
+            meeting_place, agreed_price, cancel_reason, notes)
+         VALUES (?, ?, ?, ?, 'Запланована', ?, ?, NULL, ?)`,
+        [
+          current.client_id,
+          current.specialist_id,
+          current.service_id,
+          newDateForSql,
+          current.meeting_place,
+          current.agreed_price,
+          newNotes,
+        ]
+      );
+      const newConsultationId = inserted.insertId;
+      await conn.query(
+        `INSERT INTO ConsultationTopic (consultation_id, topic_id)
+         SELECT ?, topic_id
+         FROM ConsultationTopic
+         WHERE consultation_id = ?`,
+        [newConsultationId, current.consultation_id]
+      );
+      await conn.query(
+        "UPDATE Payment SET consultation_id = ? WHERE consultation_id = ?",
+        [newConsultationId, current.consultation_id]
+      );
+      await syncRemindersForConsultation(conn, current.consultation_id);
+      await syncRemindersForConsultation(conn, newConsultationId);
+    });
+    res.redirect("/consultations");
+  } catch (err) {
+    if (err.rescheduleStatus) {
+      return res.status(err.rescheduleStatus).send(err.message);
+    }
+    if (err.code === "ER_DUP_ENTRY" && isActiveSlotDuplicateError(err)) {
+      return res.status(400).send(duplicateConsultationMessage);
+    }
+    serverError(res, err, "Перенесення консультації", false);
   }
 };
 

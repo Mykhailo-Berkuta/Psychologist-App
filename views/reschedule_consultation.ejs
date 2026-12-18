@@ -1,0 +1,33 @@
+<%- include('partials/header', {title: 'Перенести консультацію'}) %>
+<h1 class="my-4">Перенести консультацію</h1>
+
+<div class="card mb-4">
+  <div class="card-body">
+    <dl class="row mb-0">
+      <dt class="col-sm-3">Клієнт</dt>
+      <dd class="col-sm-9"><%= consultation.client_name %></dd>
+      <dt class="col-sm-3">Психолог</dt>
+      <dd class="col-sm-9"><%= consultation.specialist_name %></dd>
+      <dt class="col-sm-3">Послуга</dt>
+      <dd class="col-sm-9"><%= consultation.service_name %><%= consultation.format ? ` (${consultation.format})` : "" %></dd>
+      <dt class="col-sm-3">Поточна дата й час</dt>
+      <dd class="col-sm-9"><%= new Date(consultation.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %></dd>
+      <dt class="col-sm-3">Ціна</dt>
+      <dd class="col-sm-9"><%= Number(consultation.agreed_price).toFixed(2) %> грн</dd>
+    </dl>
+  </div>
+</div>
+
+<form action="/consultations/<%= consultation.consultation_id %>/reschedule" method="post">
+  <div class="mb-3">
+    <label for="newConsultationDate" class="form-label">Нова дата й час</label>
+    <input type="datetime-local" class="form-control" id="newConsultationDate" name="new_consultation_date" required>
+  </div>
+  <div class="mb-3">
+    <label for="reason" class="form-label">Причина переносу</label>
+    <textarea class="form-control" id="reason" name="reason" rows="3" maxlength="255"></textarea>
+  </div>
+  <button type="submit" class="btn btn-primary mb-4">Перенести консультацію</button>
+  <a href="/consultations" class="btn btn-secondary mb-4">Скасувати</a>
+</form>
+<%- include('partials/footer') %>
