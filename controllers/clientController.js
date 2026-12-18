@@ -1,5 +1,13 @@
 const { runDBCommand } = require("../db/connection");
 const { isFkRestrict } = require("../db/errors");
+const {
+  validateRequiredText,
+  validateOptionalText,
+  validatePhone,
+  validateEmail,
+  validateEnum,
+  validateDate,
+} = require("../utils/validation");
 
 // Перетворює дату з БД у формат РРРР-ММ-ДД для поля <input type="date">
 function toInputDate(d) {
@@ -7,6 +15,25 @@ function toInputDate(d) {
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${d.getFullYear()}-${m}-${day}`;
+}
+
+function validateClientInput(body) {
+  body = body || {};
+  return validateRequiredText(body.full_name, "ПІБ", 150)
+    || validatePhone(body.phone)
+    || validateEmail(body.email)
+    || validateDate(body.birth_date, "Дата народження", {
+      minDate: "1900-01-01",
+      maxToday: true,
+    })
+    || validateDate(body.registration_date, "Дата реєстрації", {
+      required: true,
+      maxToday: true,
+    })
+    || validateEnum(body.gender, ["Жінка", "Чоловік", "Інше"], "Стать", true)
+    || validateEnum(body.contact_method, ["Телефон", "Telegram", "Email"], "Спосіб зв'язку")
+    || validateEnum(body.status, ["Активний", "На паузі", "Завершив терапію"], "Статус")
+    || validateOptionalText(body.contact_source, "Джерело", 100);
 }
 
 // Список клієнтів
@@ -41,12 +68,18 @@ exports.getClients = async (req, res) => {
 
 // Форма додавання клієнта
 exports.showAddForm = (req, res) => {
-  res.render("add_client", { registrationDate: toInputDate(new Date()) });
+  const todayDate = toInputDate(new Date());
+  res.render("add_client", { registrationDate: todayDate, todayDate });
 };
 
 // Додавання клієнта
 exports.addClient = async (req, res) => {
   try {
+    const validationError = validateClientInput(req.body);
+    if (validationError) {
+      return res.status(400).send(validationError);
+    }
+
     const {
       full_name, birth_date, gender, phone, email, contact_source,
       contact_method, registration_date, status,
@@ -56,8 +89,11 @@ exports.addClient = async (req, res) => {
          (full_name, birth_date, gender, phone, email, contact_source, contact_method, registration_date, status)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        full_name, birth_date || null, gender || null, phone, email || null,
-        contact_source || null, contact_method, registration_date, status,
+        full_name.trim(), birth_date && birth_date.trim() ? birth_date.trim() : null,
+        gender || null, phone.trim(),
+        email && email.trim() ? email.trim() : null,
+        contact_source && contact_source.trim() ? contact_source.trim() : null,
+        contact_method, registration_date.trim(), status,
       ]
     );
     res.redirect("/clients");
@@ -148,6 +184,7 @@ exports.showEditForm = async (req, res) => {
       client,
       birth: toInputDate(client.birth_date),
       registrationDate: toInputDate(client.registration_date),
+      todayDate: toInputDate(new Date()),
     });
   } catch (err) {
     console.error(err);
@@ -158,6 +195,11 @@ exports.showEditForm = async (req, res) => {
 // Оновлення клієнта (запит PUT)
 exports.updateClient = async (req, res) => {
   try {
+    const validationError = validateClientInput(req.body);
+    if (validationError) {
+      return res.status(400).json({ error: validationError });
+    }
+
     const {
       full_name, birth_date, gender, phone, email, contact_source,
       contact_method, registration_date, status,
@@ -168,8 +210,11 @@ exports.updateClient = async (req, res) => {
            contact_method = ?, registration_date = ?, status = ?
        WHERE client_id = ?`,
       [
-        full_name, birth_date || null, gender || null, phone, email || null,
-        contact_source || null, contact_method, registration_date, status, req.params.id,
+         full_name.trim(), birth_date && birth_date.trim() ? birth_date.trim() : null,
+         gender || null, phone.trim(),
+         email && email.trim() ? email.trim() : null,
+         contact_source && contact_source.trim() ? contact_source.trim() : null,
+         contact_method, registration_date.trim(), status, req.params.id,
       ]
     );
     res.json({ redirect: "/clients" });

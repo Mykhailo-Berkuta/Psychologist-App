@@ -3,11 +3,11 @@
 <form id="editForm">
   <div class="mb-3">
     <label class="form-label">ПІБ</label>
-    <input type="text" class="form-control" name="full_name" value="<%= client.full_name %>" required>
+    <input type="text" class="form-control" name="full_name" value="<%= client.full_name %>" maxlength="150" required>
   </div>
   <div class="mb-3">
     <label class="form-label">Дата народження</label>
-    <input type="date" class="form-control" name="birth_date" value="<%= birth %>">
+    <input type="date" class="form-control" name="birth_date" value="<%= birth %>" min="1900-01-01" max="<%= todayDate %>">
   </div>
   <div class="mb-3">
     <label class="form-label">Стать</label>
@@ -20,11 +20,11 @@
   </div>
   <div class="mb-3">
     <label class="form-label">Телефон</label>
-    <input type="text" class="form-control" name="phone" value="<%= client.phone %>" required>
+    <input type="text" class="form-control" name="phone" value="<%= client.phone %>" maxlength="20" pattern="(?=(?:[^0-9]*[0-9]){10,13}[^0-9]*$)\+?[0-9\(\) \-]+" required>
   </div>
   <div class="mb-3">
     <label class="form-label">Email</label>
-    <input type="email" class="form-control" name="email" value="<%= client.email || '' %>">
+    <input type="email" class="form-control" name="email" value="<%= client.email || '' %>" maxlength="255">
   </div>
   <div class="mb-3">
     <label class="form-label">Спосіб зв'язку</label>
@@ -36,7 +36,7 @@
   </div>
   <div class="mb-3">
     <label class="form-label">Звідки дізнався</label>
-    <input type="text" class="form-control" name="contact_source" value="<%= client.contact_source || '' %>" list="contactSources">
+    <input type="text" class="form-control" name="contact_source" value="<%= client.contact_source || '' %>" maxlength="100" list="contactSources">
     <datalist id="contactSources">
       <option value="Instagram"></option>
       <option value="Telegram"></option>
@@ -47,7 +47,7 @@
   </div>
   <div class="mb-3">
     <label class="form-label">Дата реєстрації</label>
-    <input type="date" class="form-control" name="registration_date" value="<%= registrationDate %>" required>
+    <input type="date" class="form-control" name="registration_date" value="<%= registrationDate %>" max="<%= todayDate %>" required>
   </div>
   <div class="mb-3">
     <label class="form-label">Статус</label>

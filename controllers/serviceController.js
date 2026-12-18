@@ -1,5 +1,20 @@
 const { runDBCommand } = require("../db/connection");
 const duplicateServiceMessage = "Послуга з такою назвою та форматом уже існує";
+const {
+  validateRequiredText,
+  validateOptionalText,
+  validateEnum,
+  validateNumber,
+} = require("../utils/validation");
+
+function validateServiceInput(body) {
+  body = body || {};
+  return validateRequiredText(body.service_name, "Назва послуги", 150)
+    || validateEnum(body.format, ["Онлайн", "Офлайн"], "Формат")
+    || validateNumber(body.duration_min, "Тривалість", 1, 480, { integer: true })
+    || validateNumber(body.price, "Ціна", 0, 99999.99, { maxDecimalPlaces: 2 })
+    || validateOptionalText(body.description, "Опис", 255);
+}
 
 // Список послуг
 exports.getServices = async (req, res) => {
@@ -24,11 +39,19 @@ exports.showAddForm = (req, res) => {
 // Додавання послуги
 exports.addService = async (req, res) => {
   try {
+    const validationError = validateServiceInput(req.body);
+    if (validationError) {
+      return res.status(400).send(validationError);
+    }
+
     const { service_name, format, duration_min, price, description } = req.body;
     await runDBCommand(
       `INSERT INTO ServiceType (service_name, format, duration_min, price, description)
        VALUES (?, ?, ?, ?, ?)`,
-      [service_name, format, duration_min, price, description || null]
+      [
+        service_name.trim(), format, Number(duration_min), Number(price),
+        description && description.trim() ? description.trim() : null,
+      ]
     );
     res.redirect("/services");
   } catch (err) {
@@ -59,12 +82,20 @@ exports.showEditForm = async (req, res) => {
 // Оновлення послуги (запит PUT)
 exports.updateService = async (req, res) => {
   try {
+    const validationError = validateServiceInput(req.body);
+    if (validationError) {
+      return res.status(400).json({ error: validationError });
+    }
+
     const { service_name, format, duration_min, price, description } = req.body;
     await runDBCommand(
       `UPDATE ServiceType
        SET service_name = ?, format = ?, duration_min = ?, price = ?, description = ?
        WHERE service_id = ?`,
-      [service_name, format, duration_min, price, description || null, req.params.id]
+      [
+        service_name.trim(), format, Number(duration_min), Number(price),
+        description && description.trim() ? description.trim() : null, req.params.id,
+      ]
     );
     res.json({ redirect: "/services" });
   } catch (err) {

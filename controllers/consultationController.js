@@ -1,8 +1,147 @@
 const { runDBCommand, runDBTransaction } = require("../db/connection");
 const { isFkRestrict } = require("../db/errors");
+const {
+  validateEnum,
+  validateNumber,
+  validateDateTime,
+  validateConsultationTiming,
+  validateId,
+  validateOptionalText,
+} = require("../utils/validation");
 const cancellationReasonMessage = "Вкажіть причину скасування консультації";
 const duplicateConsultationMessage = "У цього психолога вже є консультація на цей час";
 const invalidConsultationMessage = "Дані порушують обмеження бази даних";
+const consultationStatuses = ["Запланована", "Проведена", "Скасована", "Перенесена"];
+
+function validateConsultationInput(body) {
+  body = body || {};
+  return validateId(body.client_id, "Клієнт")
+    || validateId(body.specialist_id, "Психолог")
+    || validateId(body.service_id, "Послуга", true)
+    || validateEnum(body.status, consultationStatuses, "Статус")
+    || validateDateTime(body.consultation_date, "Дата й час консультації")
+    || validateNumber(body.agreed_price, "Узгоджена ціна", 0, 99999.99, { maxDecimalPlaces: 2 })
+    || validateOptionalText(body.meeting_place, "Місце проведення", 255)
+    || validateOptionalText(body.notes, "Нотатки", 500)
+    || (body.status === "Скасована"
+      ? validateOptionalText(body.cancel_reason, "Причина скасування", 255)
+      : null);
+}
+
+function sendValidationError(res, message, isUpdate) {
+  return isUpdate
+    ? res.status(400).json({ error: message })
+    : res.status(400).send(message);
+}
+
+async function validateParticipantStatuses(clientId, specialistId, existingConsultation) {
+  const checkClient = !existingConsultation
+    || String(clientId) !== String(existingConsultation.client_id);
+  const checkSpecialist = !existingConsultation
+    || String(specialistId) !== String(existingConsultation.specialist_id);
+
+  if (checkSpecialist) {
+    const specialists = await runDBCommand(
+      "SELECT status FROM Specialist WHERE specialist_id = ?",
+      [specialistId]
+    );
+    if (specialists.length === 0) {
+      return "Психолога не знайдено";
+    }
+    if (specialists[0].status !== "Працює") {
+      return "Психолог зараз не працює";
+    }
+  }
+
+  if (checkClient) {
+    const clients = await runDBCommand(
+      "SELECT status FROM Client WHERE client_id = ?",
+      [clientId]
+    );
+    if (clients.length === 0) {
+      return "Клієнта не знайдено";
+    }
+    if (clients[0].status !== "Активний") {
+      return "Клієнт неактивний";
+    }
+  }
+
+  return null;
+}
+
+async function getConsultationDuration(serviceId) {
+  if (!serviceId) {
+    return { duration: 60 };
+  }
+  const services = await runDBCommand(
+    "SELECT duration_min FROM ServiceType WHERE service_id = ?",
+    [serviceId]
+  );
+  if (services.length === 0) {
+    return { error: "Послугу не знайдено" };
+  }
+  return { duration: Number(services[0].duration_min) };
+}
+
+async function findScheduleConflict(ownerType, ownerId, start, duration, exceptId) {
+  const ownerColumn = ownerType === "specialist" ? "specialist_id" : "client_id";
+  const exclusion = exceptId == null ? "" : "AND c.consultation_id <> ?";
+  const params = [ownerId, start, start, duration];
+  if (exceptId != null) {
+    params.push(exceptId);
+  }
+
+  const conflicts = await runDBCommand(
+    `SELECT cl.full_name AS client_name,
+            DATE_FORMAT(c.consultation_date, '%H:%i') AS start_time,
+            DATE_FORMAT(
+              DATE_ADD(c.consultation_date, INTERVAL COALESCE(st.duration_min, 60) MINUTE),
+              '%H:%i'
+            ) AS end_time
+     FROM Consultation c
+     JOIN Client cl ON cl.client_id = c.client_id
+     LEFT JOIN ServiceType st ON st.service_id = c.service_id
+     WHERE c.${ownerColumn} = ?
+       AND c.status NOT IN ('Скасована', 'Перенесена')
+       AND ? < DATE_ADD(c.consultation_date, INTERVAL COALESCE(st.duration_min, 60) MINUTE)
+       AND DATE_ADD(?, INTERVAL ? MINUTE) > c.consultation_date
+       ${exclusion}
+     ORDER BY c.consultation_date
+     LIMIT 1`,
+    params
+  );
+  return conflicts[0] || null;
+}
+
+async function validateConsultationSchedule({
+  clientId,
+  specialistId,
+  serviceId,
+  consultationDate,
+  exceptId,
+}) {
+  const durationResult = await getConsultationDuration(serviceId);
+  if (durationResult.error) {
+    return durationResult.error;
+  }
+
+  const start = consultationDate.trim().replace("T", " ");
+  const specialistConflict = await findScheduleConflict(
+    "specialist", specialistId, start, durationResult.duration, exceptId
+  );
+  if (specialistConflict) {
+    return `Психолог зайнятий: у нього консультація з ${specialistConflict.client_name} ${specialistConflict.start_time}–${specialistConflict.end_time}`;
+  }
+
+  const clientConflict = await findScheduleConflict(
+    "client", clientId, start, durationResult.duration, exceptId
+  );
+  if (clientConflict) {
+    return `У клієнта вже є консультація в цей час (${clientConflict.start_time}–${clientConflict.end_time})`;
+  }
+
+  return null;
+}
 
 // Перетворює дату й час з БД у формат РРРР-ММ-ДДTГГ:ХХ для поля <input type="datetime-local">
 function toInputDateTime(d) {
@@ -94,6 +233,11 @@ exports.showAddForm = async (req, res) => {
 // Додавання консультації
 exports.addConsultation = async (req, res) => {
   try {
+    const validationError = validateConsultationInput(req.body);
+    if (validationError) {
+      return sendValidationError(res, validationError, false);
+    }
+
     const {
       client_id, specialist_id, service_id, consultation_date, status,
       meeting_place, agreed_price, cancel_reason, notes,
@@ -101,7 +245,27 @@ exports.addConsultation = async (req, res) => {
     const topicIds = normalizeTopicIds(req.body.topic_ids);
     const reason = status === "Скасована" ? String(cancel_reason || "").trim() : null;
     if (status === "Скасована" && !reason) {
-      return res.status(400).send(cancellationReasonMessage);
+      return sendValidationError(res, cancellationReasonMessage, false);
+    }
+
+    const timingError = validateConsultationTiming(consultation_date, status);
+    if (timingError) {
+      return sendValidationError(res, timingError, false);
+    }
+
+    const participantError = await validateParticipantStatuses(client_id, specialist_id, null);
+    if (participantError) {
+      return sendValidationError(res, participantError, false);
+    }
+
+    const scheduleError = await validateConsultationSchedule({
+      clientId: client_id,
+      specialistId: specialist_id,
+      serviceId: service_id,
+      consultationDate: consultation_date,
+    });
+    if (scheduleError) {
+      return sendValidationError(res, scheduleError, false);
     }
 
     await runDBTransaction(async (conn) => {
@@ -110,8 +274,10 @@ exports.addConsultation = async (req, res) => {
            (client_id, specialist_id, service_id, consultation_date, status, meeting_place, agreed_price, cancel_reason, notes)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
-          client_id, specialist_id, service_id || null, consultation_date.replace("T", " "),
-          status, meeting_place || null, agreed_price, reason, notes || null,
+          client_id, specialist_id, service_id || null, consultation_date.trim().replace("T", " "),
+          status,
+          meeting_place && meeting_place.trim() ? meeting_place.trim() : null,
+          agreed_price, reason, notes && notes.trim() ? notes.trim() : null,
         ]
       );
       await insertConsultationTopics(conn, result.insertId, topicIds);
@@ -168,6 +334,11 @@ exports.showEditForm = async (req, res) => {
 // Оновлення консультації (запит PUT)
 exports.updateConsultation = async (req, res) => {
   try {
+    const validationError = validateConsultationInput(req.body);
+    if (validationError) {
+      return sendValidationError(res, validationError, true);
+    }
+
     const {
       client_id, specialist_id, service_id, consultation_date, status,
       meeting_place, agreed_price, cancel_reason, notes,
@@ -175,7 +346,46 @@ exports.updateConsultation = async (req, res) => {
     const topicIds = normalizeTopicIds(req.body.topic_ids);
     const reason = status === "Скасована" ? String(cancel_reason || "").trim() : null;
     if (status === "Скасована" && !reason) {
-      return res.status(400).json({ error: cancellationReasonMessage });
+      return sendValidationError(res, cancellationReasonMessage, true);
+    }
+
+    const existingRows = await runDBCommand(
+      `SELECT consultation_id, client_id, specialist_id, status,
+              DATE_FORMAT(consultation_date, '%Y-%m-%dT%H:%i') AS consultation_datetime
+       FROM Consultation
+       WHERE consultation_id = ?`,
+      [req.params.id]
+    );
+    if (existingRows.length === 0) {
+      return res.status(404).json({ error: "Консультацію не знайдено" });
+    }
+    const existingConsultation = existingRows[0];
+    const dateChanged = consultation_date !== existingConsultation.consultation_datetime;
+    const statusChanged = status !== existingConsultation.status;
+
+    if (dateChanged || statusChanged) {
+      const timingError = validateConsultationTiming(consultation_date, status);
+      if (timingError) {
+        return sendValidationError(res, timingError, true);
+      }
+    }
+
+    const participantError = await validateParticipantStatuses(
+      client_id, specialist_id, existingConsultation
+    );
+    if (participantError) {
+      return sendValidationError(res, participantError, true);
+    }
+
+    const scheduleError = await validateConsultationSchedule({
+      clientId: client_id,
+      specialistId: specialist_id,
+      serviceId: service_id,
+      consultationDate: consultation_date,
+      exceptId: req.params.id,
+    });
+    if (scheduleError) {
+      return sendValidationError(res, scheduleError, true);
     }
 
     await runDBTransaction(async (conn) => {
@@ -185,8 +395,10 @@ exports.updateConsultation = async (req, res) => {
              meeting_place = ?, agreed_price = ?, cancel_reason = ?, notes = ?
          WHERE consultation_id = ?`,
         [
-          client_id, specialist_id, service_id || null, consultation_date.replace("T", " "),
-          status, meeting_place || null, agreed_price, reason, notes || null, req.params.id,
+          client_id, specialist_id, service_id || null, consultation_date.trim().replace("T", " "),
+          status,
+          meeting_place && meeting_place.trim() ? meeting_place.trim() : null,
+          agreed_price, reason, notes && notes.trim() ? notes.trim() : null, req.params.id,
         ]
       );
       await conn.query(

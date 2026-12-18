@@ -51,19 +51,19 @@
   </div>
   <div class="mb-3">
     <label class="form-label">Місце проведення</label>
-    <input type="text" class="form-control" name="meeting_place" value="<%= consultation.meeting_place || '' %>">
+    <input type="text" class="form-control" name="meeting_place" value="<%= consultation.meeting_place || '' %>" maxlength="255">
   </div>
   <div class="mb-3">
     <label class="form-label">Узгоджена ціна (грн)</label>
-    <input type="number" class="form-control" id="agreedPrice" name="agreed_price" step="0.01" min="0" value="<%= consultation.agreed_price %>" required>
+    <input type="number" class="form-control" id="agreedPrice" name="agreed_price" step="0.01" min="0" max="99999.99" value="<%= consultation.agreed_price %>" required>
   </div>
   <div class="mb-3" id="cancelReasonGroup" <%= consultation.status === "Скасована" ? "" : "hidden" %>>
     <label class="form-label">Причина скасування</label>
-    <textarea class="form-control" id="cancelReason" name="cancel_reason" rows="3" <%= consultation.status === "Скасована" ? "required" : "" %>><%= consultation.status === "Скасована" ? (consultation.cancel_reason || "") : "" %></textarea>
+    <textarea class="form-control" id="cancelReason" name="cancel_reason" rows="3" maxlength="255" <%= consultation.status === "Скасована" ? "required" : "" %>><%= consultation.status === "Скасована" ? (consultation.cancel_reason || "") : "" %></textarea>
   </div>
   <div class="mb-3">
     <label class="form-label">Нотатки</label>
-    <textarea class="form-control" name="notes" rows="3"><%= consultation.notes || '' %></textarea>
+    <textarea class="form-control" name="notes" rows="3" maxlength="500"><%= consultation.notes || '' %></textarea>
   </div>
   <button type="submit" class="btn btn-success mb-4">Зберегти зміни</button>
   <a href="/consultations" class="btn btn-secondary mb-4">Скасувати</a>
