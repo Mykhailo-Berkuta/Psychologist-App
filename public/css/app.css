@@ -594,23 +594,6 @@ h2 {
   line-height: 1.5;
 }
 
-.psf-toolbar #psf-apply::before,
-.psf-toolbar #psf-reset::before {
-  display: inline-block;
-  margin-right: .35rem;
-  font-family: "bootstrap-icons";
-  font-style: normal;
-  font-weight: 400;
-}
-
-.psf-toolbar #psf-apply::before {
-  content: "\f3e1";
-}
-
-.psf-toolbar #psf-reset::before {
-  content: "\f623";
-}
-
 .psf-toolbar #psf-info {
   margin-left: auto !important;
   color: var(--app-muted) !important;
@@ -765,6 +748,41 @@ dialog.psf-dialog h5 {
   align-items: center;
   justify-content: flex-end;
   gap: .35rem;
+  white-space: nowrap;
+}
+
+.btn-more {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 1.1rem;
+}
+
+.btn-more:hover,
+.btn-more:focus-visible {
+  background: #e2e8f0;
+}
+
+.actions .dropdown-menu {
+  min-width: 220px;
+  border-radius: var(--app-radius);
+  box-shadow: var(--app-shadow);
+}
+
+.actions .dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  font-size: .9rem;
+}
+
+.actions .dropdown-item > i {
+  color: var(--app-muted);
 }
 
 .actions-cell {
@@ -775,6 +793,10 @@ dialog.psf-dialog h5 {
   box-shadow: -8px 0 8px -8px rgba(15, 23, 42, .15);
   vertical-align: middle;
   white-space: nowrap;
+}
+
+.clients-table .cell-clamp a:hover {
+  text-decoration: underline !important;
 }
 
 .list-table thead .actions-cell {

@@ -3,7 +3,7 @@
 </div>
 <script src="/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
 <script>
-document.querySelectorAll('.actions [title]').forEach(el => {
+document.querySelectorAll('.actions .btn-icon[title]').forEach(el => {
   new bootstrap.Tooltip(el);
   el.addEventListener('click', () => bootstrap.Tooltip.getInstance(el)?.hide());
 });

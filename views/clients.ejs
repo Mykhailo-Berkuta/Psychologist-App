@@ -41,7 +41,7 @@ function isoDateValue(value) {
       <tr>
         <td class="col-id text-end"><%= c.client_id %></td>
         <td class="cell-long">
-          <div class="cell-clamp" title="<%= c.full_name %>"><%= c.full_name %></div>
+          <div class="cell-clamp" title="<%= c.full_name %>"><a class="link-dark fw-semibold text-decoration-none" href="/client/<%= c.client_id %>/consultations"><%= c.full_name %></a></div>
           <div class="cell-sub"><%= c.gender || "—" %></div>
         </td>
         <td class="cell-nowrap text-end" data-v="<%= c.age == null ? '' : c.age %>"><%= c.age == null ? "—" : c.age %>
@@ -70,11 +70,17 @@ function isoDateValue(value) {
         </td>
         <td class="cell-nowrap text-end actions-cell">
           <div class="actions">
-            <a href="/client/<%= c.client_id %>/consultations" class="btn btn-sm btn-icon btn-soft-secondary" role="button" title="Консультації клієнта" aria-label="Консультації клієнта"><i class="bi bi-calendar2-week" aria-hidden="true"></i></a>
-            <a href="/add_consultation?client_id=<%= c.client_id %>" class="btn btn-sm btn-icon btn-soft-success" role="button" title="Нова консультація" aria-label="Нова консультація"><i class="bi bi-calendar-plus" aria-hidden="true"></i></a>
-            <a href="/reports/client/<%= c.client_id %>" class="btn btn-sm btn-icon btn-soft-secondary" target="_blank" role="button" title="Картка (PDF)" aria-label="Картка (PDF)"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i></a>
-            <a href="/edit_client/<%= c.client_id %>" class="btn btn-sm btn-icon btn-soft-primary" role="button" title="Оновити" aria-label="Оновити"><i class="bi bi-pencil-square" aria-hidden="true"></i></a>
-            <button class="btn btn-sm btn-icon btn-soft-danger" data-id="<%= c.client_id %>" onclick="deleteClient(this.dataset.id)" title="Видалити" aria-label="Видалити"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+            <a href="/add_consultation?client_id=<%= c.client_id %>" class="btn btn-sm btn-outline-primary">Записати</a>
+            <div class="dropdown">
+              <button type="button" class="btn btn-sm btn-light btn-more" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-label="Інші дії"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
+              <ul class="dropdown-menu dropdown-menu-end">
+                <li><a href="/client/<%= c.client_id %>/consultations" class="dropdown-item"><i class="bi bi-calendar2-week" aria-hidden="true"></i>Консультації клієнта</a></li>
+                <li><a href="/reports/client/<%= c.client_id %>" class="dropdown-item" target="_blank"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>Картка клієнта (PDF)</a></li>
+                <li><a href="/edit_client/<%= c.client_id %>" class="dropdown-item"><i class="bi bi-pencil-square" aria-hidden="true"></i>Редагувати</a></li>
+                <li><hr class="dropdown-divider"></li>
+                <li><button type="button" class="dropdown-item text-danger" data-id="<%= c.client_id %>" onclick="deleteClient(this.dataset.id)"><i class="bi bi-trash3" aria-hidden="true"></i>Видалити</button></li>
+              </ul>
+            </div>
           </div>
         </td>
       </tr>
