@@ -12,7 +12,7 @@
   <thead>
     <tr>
       <th class="text-end" data-sort="num">ID</th><th data-sort="text">Назва</th><th data-sort="text">Формат</th>
-      <th class="text-end" data-sort="num">Тривалість (хв)</th><th class="text-end" data-sort="num">Ціна (грн)</th><th class="text-end" data-sort="num">Консультацій</th><th data-sort="text">Опис</th><th class="text-end">Дії</th>
+      <th class="text-end" data-sort="num">Тривалість (хв)</th><th class="text-end" data-sort="num">Ціна (грн)</th><th class="text-end" data-sort="num">Консультацій</th><th data-sort="text">Опис</th><th class="text-end actions-cell">Дії</th>
     </tr>
   </thead>
   <tbody>
@@ -25,9 +25,11 @@
         <td class="text-end"><%= s.price %></td>
         <td class="text-end" data-v="<%= s.consultation_count %>"><%= s.consultation_count %></td>
         <td><%= s.description || "—" %></td>
-        <td class="text-nowrap text-end">
-          <a href="/edit_service/<%= s.service_id %>" class="btn btn-warning btn-sm">Оновити</a>
-          <button class="btn btn-danger btn-sm" data-id="<%= s.service_id %>" data-consultations="<%= s.consultation_count %>" onclick="deleteService(this.dataset.id, this.dataset.consultations)">Видалити</button>
+        <td class="text-nowrap text-end actions-cell">
+          <div class="actions">
+            <a href="/edit_service/<%= s.service_id %>" class="btn btn-sm btn-icon btn-soft-primary" role="button" title="Оновити" aria-label="Оновити"><i class="bi bi-pencil-square" aria-hidden="true"></i></a>
+            <button class="btn btn-sm btn-icon btn-soft-danger" data-id="<%= s.service_id %>" data-consultations="<%= s.consultation_count %>" onclick="deleteService(this.dataset.id, this.dataset.consultations)" title="Видалити" aria-label="Видалити"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+          </div>
         </td>
       </tr>
     <% }); } %>

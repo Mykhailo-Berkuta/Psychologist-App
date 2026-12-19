@@ -469,8 +469,96 @@ dialog.psf-dialog h5 {
 }
 
 .list-table .table > :not(caption) > * > * {
-  padding: .75rem 1rem;
+  padding: .55rem .85rem;
   vertical-align: middle;
+}
+
+.table td {
+  padding: .55rem .85rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .35rem;
+}
+
+.actions-cell {
+  width: 1%;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.btn-icon {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 8px;
+}
+
+.btn-soft-primary {
+  border-color: transparent;
+  background: #ccfbf1;
+  color: #115e59;
+}
+
+.btn-soft-primary:hover {
+  border-color: transparent;
+  background: #99f6e4;
+  color: #134e4a;
+}
+
+.btn-soft-success {
+  border-color: transparent;
+  background: #dcfce7;
+  color: #166534;
+}
+
+.btn-soft-success:hover {
+  border-color: transparent;
+  background: #bbf7d0;
+  color: #14532d;
+}
+
+.btn-soft-danger {
+  border-color: transparent;
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.btn-soft-danger:hover {
+  border-color: transparent;
+  background: #fecaca;
+  color: #7f1d1d;
+}
+
+.btn-soft-secondary {
+  border-color: transparent;
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.btn-soft-secondary:hover {
+  border-color: transparent;
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.btn-soft-warning {
+  border-color: transparent;
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.btn-soft-warning:hover {
+  border-color: transparent;
+  background: #fde68a;
+  color: #78350f;
 }
 
 .list-table .table tbody tr {

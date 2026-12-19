@@ -32,7 +32,7 @@ function displayDateTime(value) {
         <th data-sort="date">Час відправки</th>
         <th data-sort="text">Статус</th>
         <th data-sort="text">Текст</th>
-        <th class="text-end">Дії</th>
+        <th class="text-end actions-cell">Дії</th>
       </tr>
     </thead>
     <tbody>
@@ -46,10 +46,12 @@ function displayDateTime(value) {
           <td data-v="<%= reminder.sent_time_iso %>"><%= displayDateTime(reminder.sent_time) %></td>
           <td><%- include('partials/status-badge', {value: reminder.delivery_status}) %></td>
           <td><%= reminder.message_text %></td>
-          <td class="text-nowrap text-end">
+          <td class="text-nowrap text-end actions-cell">
+            <div class="actions">
             <% if (reminder.delivery_status === "Помилка") { %>
-              <button type="button" class="btn btn-primary btn-sm" data-reminder-id="<%= reminder.reminder_id %>" title="Повторна імітація відправки" onclick="retryReminder(this)">Повторити (тест)</button>
+              <button type="button" class="btn btn-sm btn-icon btn-soft-warning" data-reminder-id="<%= reminder.reminder_id %>" title="Повторна імітація відправки" aria-label="Повторити (тест)" onclick="retryReminder(this)"><i class="bi bi-send" aria-hidden="true"></i></button>
             <% } %>
+            </div>
           </td>
         </tr>
       <% }); } %>

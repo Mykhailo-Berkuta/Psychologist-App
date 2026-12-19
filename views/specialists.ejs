@@ -20,7 +20,7 @@
       <th data-sort="text">Email</th>
       <th data-sort="text">Статус</th>
       <th class="text-end" data-sort="num">Консультацій</th>
-      <th class="text-end">Дії</th>
+      <th class="text-end actions-cell">Дії</th>
     </tr>
   </thead>
   <tbody>
@@ -35,9 +35,11 @@
         <td><%= s.email || "—" %></td>
         <td><%- include('partials/status-badge', {value: s.status}) %></td>
         <td class="text-end" data-v="<%= s.consultation_count %>"><%= s.consultation_count %></td>
-        <td class="text-nowrap text-end">
-          <a href="/edit_specialist/<%= s.specialist_id %>" class="btn btn-warning btn-sm">Оновити</a>
-          <button class="btn btn-danger btn-sm" data-id="<%= s.specialist_id %>" onclick="deleteSpecialist(this.dataset.id)">Видалити</button>
+        <td class="text-nowrap text-end actions-cell">
+          <div class="actions">
+            <a href="/edit_specialist/<%= s.specialist_id %>" class="btn btn-sm btn-icon btn-soft-primary" role="button" title="Оновити" aria-label="Оновити"><i class="bi bi-pencil-square" aria-hidden="true"></i></a>
+            <button class="btn btn-sm btn-icon btn-soft-danger" data-id="<%= s.specialist_id %>" onclick="deleteSpecialist(this.dataset.id)" title="Видалити" aria-label="Видалити"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+          </div>
         </td>
       </tr>
     <% }); } %>
