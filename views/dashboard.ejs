@@ -1,95 +1,166 @@
 <%- include('partials/header', {title: 'Головна'}) %>
-<h1 class="my-4">Головна</h1>
+<%
+function avatarInitials(name) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "—";
+  return `${parts[0][0]}${parts.length > 1 ? parts[parts.length - 1][0] : ""}`.toLocaleUpperCase("uk-UA");
+}
 
-<div class="row g-3 mb-4">
-  <div class="col-sm-6 col-xl">
-    <div class="card h-100"><div class="card-body">
-      <h2 class="h6 card-title">Активні клієнти</h2>
-      <p class="display-6 mb-0"><%= counters.activeClients %></p>
-    </div></div>
-  </div>
-  <div class="col-sm-6 col-xl">
-    <div class="card h-100"><div class="card-body">
-      <h2 class="h6 card-title">Консультацій сьогодні</h2>
-      <p class="display-6 mb-0"><%= counters.consultationsToday %></p>
-    </div></div>
-  </div>
-  <div class="col-sm-6 col-xl">
-    <div class="card h-100"><div class="card-body">
-      <h2 class="h6 card-title">Найближчі 7 днів</h2>
-      <p class="display-6 mb-0"><%= counters.consultationsNextWeek %></p>
-    </div></div>
-  </div>
-  <div class="col-sm-6 col-xl">
-    <a href="/reminders" class="text-decoration-none">
-      <div class="card h-100"><div class="card-body">
-        <h2 class="h6 card-title">Нагадувань з помилкою</h2>
-        <p class="display-6 mb-0"><%= counters.failedReminders %></p>
-      </div></div>
+function avatarClass(id) {
+  const numericId = Math.abs(Number(id) || 0);
+  return `avatar--${numericId % 6 + 1}`;
+}
+
+function formatConsultationDate(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+
+  const today = new Date();
+  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const dateStart = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const dayOffset = Math.round((dateStart - todayStart) / 86400000);
+  const dayLabel = dayOffset === 0
+    ? "Сьогодні"
+    : dayOffset === 1
+      ? "Завтра"
+      : date.toLocaleDateString("uk-UA", {weekday: "short"}).replace(/\.$/, "");
+  const pad = (part) => String(part).padStart(2, "0");
+
+  return `${dayLabel} · ${pad(date.getDate())}.${pad(date.getMonth() + 1)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+const debtTotal = debts.reduce((total, debt) => total + Number(debt.balance || 0), 0);
+const dashboardDate = new Date().toLocaleDateString("uk-UA", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+%>
+<div class="page-header">
+  <h1>Головна</h1>
+  <span class="text-muted"><%= dashboardDate %></span>
+</div>
+
+<div class="row row-cols-1 row-cols-md-2 row-cols-xl-5 g-3 mb-4">
+  <div class="col">
+    <a href="/clients" class="app-card stat-card">
+      <span class="stat-icon stat-icon--teal"><i class="bi bi-people" aria-hidden="true"></i></span>
+      <span>
+        <span class="stat-card-label">Активні клієнти</span>
+        <span class="stat-card-value"><%= counters.activeClients %></span>
+      </span>
     </a>
   </div>
-  <div class="col-sm-6 col-xl">
-    <div class="card h-100"><div class="card-body">
-      <h2 class="h6 card-title">Дохід за місяць (грн)</h2>
-      <p class="h3 mb-0"><%= Number(counters.monthlyIncome).toFixed(2) %></p>
-    </div></div>
+  <div class="col">
+    <a href="/consultations" class="app-card stat-card">
+      <span class="stat-icon stat-icon--blue"><i class="bi bi-calendar-day" aria-hidden="true"></i></span>
+      <span>
+        <span class="stat-card-label">Консультацій сьогодні</span>
+        <span class="stat-card-value"><%= counters.consultationsToday %></span>
+      </span>
+    </a>
+  </div>
+  <div class="col">
+    <a href="/consultations" class="app-card stat-card">
+      <span class="stat-icon stat-icon--indigo"><i class="bi bi-calendar-week" aria-hidden="true"></i></span>
+      <span>
+        <span class="stat-card-label">Найближчі 7 днів</span>
+        <span class="stat-card-value"><%= counters.consultationsNextWeek %></span>
+      </span>
+    </a>
+  </div>
+  <div class="col">
+    <a href="/reminders" class="app-card stat-card">
+      <% if (Number(counters.failedReminders) > 0) { %>
+        <span class="stat-icon stat-icon--red"><i class="bi bi-bell" aria-hidden="true"></i></span>
+      <% } else { %>
+        <span class="stat-icon stat-icon--muted"><i class="bi bi-check-circle text-success" aria-hidden="true"></i></span>
+      <% } %>
+      <span>
+        <span class="stat-card-label">Нагадувань з помилкою</span>
+        <span class="stat-card-value"><%= counters.failedReminders %></span>
+      </span>
+    </a>
+  </div>
+  <div class="col">
+    <a href="/payments" class="app-card stat-card">
+      <span class="stat-icon stat-icon--green"><i class="bi bi-cash-coin" aria-hidden="true"></i></span>
+      <span>
+        <span class="stat-card-label">Дохід за місяць</span>
+        <span class="stat-card-value"><%= Number(counters.monthlyIncome).toFixed(2) %> <span class="stat-card-unit">грн</span></span>
+      </span>
+    </a>
   </div>
 </div>
 
 <div class="d-flex flex-wrap gap-2 mb-4">
-  <a href="/add_consultation" class="btn btn-primary">Нова консультація</a>
-  <a href="/add_client" class="btn btn-success">Новий клієнт</a>
-  <a href="/add_payment" class="btn btn-outline-primary">Нова оплата</a>
+  <a href="/add_consultation" class="btn btn-primary"><i class="bi bi-calendar-plus me-1" aria-hidden="true"></i>Нова консультація</a>
+  <a href="/add_client" class="btn btn-outline-primary"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>Новий клієнт</a>
+  <a href="/add_payment" class="btn btn-outline-primary"><i class="bi bi-cash-coin me-1" aria-hidden="true"></i>Нова оплата</a>
 </div>
 
-<div class="row g-4">
-  <section class="col-xl-7">
-    <h2 class="h4">Найближчі консультації</h2>
-    <% if (upcomingConsultations.length === 0) { %>
-      <p class="text-muted">Немає записів</p>
-    <% } else { %>
-      <div class="table-responsive">
-        <table class="table table-striped">
-          <thead><tr><th>Дата й час</th><th>Клієнт</th><th>Психолог</th><th>Послуга</th><th>Статус</th></tr></thead>
-          <tbody>
-            <% upcomingConsultations.forEach(function(consultation) { %>
-              <tr>
-                <td data-v="<%= consultation.consultation_date_iso %>">
-                  <a href="/client/<%= consultation.client_id %>/consultations"><%= consultation.consultation_date %></a>
-                </td>
-                <td><a href="/client/<%= consultation.client_id %>/consultations"><%= consultation.client_name %></a></td>
-                <td><%= consultation.specialist_name %></td>
-                <td><%= consultation.service_name %></td>
-                <td><%= consultation.status %></td>
-              </tr>
-            <% }); %>
-          </tbody>
-        </table>
+<div class="row g-3">
+  <section class="col-lg-7">
+    <div class="app-card h-100 p-0">
+      <div class="d-flex align-items-center justify-content-between gap-2 p-3">
+        <h2 class="dashboard-section-title mb-0"><i class="bi bi-clock text-primary me-2" aria-hidden="true"></i>Найближчі консультації</h2>
+        <a href="/consultations" class="small text-nowrap">Усі →</a>
       </div>
-    <% } %>
+      <% if (upcomingConsultations.length === 0) { %>
+        <div class="empty-state">
+          <i class="bi bi-calendar-x empty-state-icon" aria-hidden="true"></i>
+          <div>Найближчих консультацій немає</div>
+        </div>
+      <% } else { %>
+        <% upcomingConsultations.forEach(function(consultation) { %>
+          <% const initials = avatarInitials(consultation.client_name); %>
+          <div class="list-row">
+            <span class="avatar <%= avatarClass(consultation.client_id) %>"><%= initials %></span>
+            <div class="list-row-main">
+              <a class="dashboard-client-name" href="/client/<%= consultation.client_id %>/consultations"><%= consultation.client_name %></a>
+              <div class="cell-sub"><%= consultation.specialist_name %> · <%= consultation.service_name %></div>
+            </div>
+            <div class="list-row-side text-end">
+              <div class="dashboard-date"><%= formatConsultationDate(consultation.consultation_date_iso) %></div>
+              <%- include('partials/status-badge', {value: consultation.status}) %>
+            </div>
+          </div>
+        <% }); %>
+      <% } %>
+    </div>
   </section>
 
-  <section class="col-xl-5">
-    <h2 class="h4">Заборгованості</h2>
-    <% if (debts.length === 0) { %>
-      <p class="text-muted">Немає записів</p>
-    <% } else { %>
-      <div class="table-responsive">
-        <table class="table table-striped">
-          <thead><tr><th>Клієнт</th><th>Дата</th><th>Залишок (грн)</th><th>Дії</th></tr></thead>
-          <tbody>
-            <% debts.forEach(function(debt) { %>
-              <tr>
-                <td><a href="/client/<%= debt.client_id %>/consultations"><%= debt.client_name %></a></td>
-                <td data-v="<%= debt.consultation_date_iso %>"><a href="/client/<%= debt.client_id %>/consultations"><%= debt.consultation_date %></a></td>
-                <td><%= Number(debt.balance).toFixed(2) %></td>
-                <td><a href="/add_payment?consultation_id=<%= debt.consultation_id %>" class="btn btn-sm btn-soft-success"><i class="bi bi-cash-coin me-1" aria-hidden="true"></i>Додати оплату</a></td>
-              </tr>
-            <% }); %>
-          </tbody>
-        </table>
+  <section class="col-lg-5">
+    <div class="app-card h-100 p-0">
+      <div class="d-flex align-items-center justify-content-between gap-2 p-3">
+        <h2 class="dashboard-section-title dashboard-debt-title mb-0"><i class="bi bi-exclamation-circle me-2" aria-hidden="true"></i>Заборгованості</h2>
+        <div class="text-end text-nowrap">
+          <strong class="dashboard-debt-total"><%= debtTotal.toFixed(2) %> грн</strong>
+          <% if (debts.length === 8) { %><div class="cell-sub">у списку</div><% } %>
+        </div>
       </div>
-    <% } %>
+      <% if (debts.length === 0) { %>
+        <div class="empty-state empty-state--success">
+          <i class="bi bi-emoji-smile empty-state-icon" aria-hidden="true"></i>
+          <div>Заборгованостей немає</div>
+        </div>
+      <% } else { %>
+        <% debts.forEach(function(debt) { %>
+          <div class="list-row">
+            <span class="avatar <%= avatarClass(debt.client_id) %>"><%= avatarInitials(debt.client_name) %></span>
+            <div class="list-row-main">
+              <a class="dashboard-client-name" href="/client/<%= debt.client_id %>/consultations"><%= debt.client_name %></a>
+              <div class="cell-sub"><%= debt.consultation_date %></div>
+            </div>
+            <div class="list-row-side text-end">
+              <div class="dashboard-debt-amount"><%= Number(debt.balance).toFixed(2) %> грн</div>
+              <a href="/add_payment?consultation_id=<%= debt.consultation_id %>" class="btn btn-sm btn-soft-success"><i class="bi bi-cash-coin me-1" aria-hidden="true"></i>Додати оплату</a>
+            </div>
+          </div>
+        <% }); %>
+      <% } %>
+    </div>
   </section>
 </div>
 <%- include('partials/footer') %>
