@@ -56,7 +56,7 @@
 
   if (searchCols.length) {
     var bar = document.createElement("div");
-    bar.className = "d-flex flex-wrap align-items-center gap-2 mb-3";
+    bar.className = "psf-toolbar app-card d-flex flex-wrap align-items-center gap-2 mb-3";
     bar.innerHTML =
       '<input type="search" id="psf-q" class="form-control" style="max-width:360px" placeholder="Пошук: ' +
       (table.dataset.hint || "") + '">' +
@@ -128,7 +128,7 @@
       '<button type="button" id="psf-reset" class="btn btn-outline-danger">Зняти фільтр</button>';
     if (!bar) {
       bar = document.createElement("div");
-      bar.className = "d-flex flex-wrap align-items-center gap-2 mb-3";
+      bar.className = "psf-toolbar app-card d-flex flex-wrap align-items-center gap-2 mb-3";
       table.parentNode.parentNode.insertBefore(bar, table.parentNode);
     }
     var anchor = document.getElementById("psf-info");

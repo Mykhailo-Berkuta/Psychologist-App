@@ -11,43 +11,53 @@ function isoDateTimeValue(value) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 %>
-<h1 class="my-4">Список оплат</h1>
-<div class="table-responsive">
-<table class="table table-striped" data-psf data-search="1,2" data-hint="номер квитанції або ПІБ клієнта (повністю чи частково)" data-filters='[{"col":7,"type":"list","label":"Тип"},{"col":6,"type":"list","label":"Спосіб"},{"col":5,"type":"range","label":"Сума (грн)"},{"col":4,"type":"daterange","label":"Дата оплати"}]'>
+<div class="page-header">
+  <div>
+    <h1>Список оплат</h1>
+    <p class="page-subtitle"><%= payments.length %> оплат</p>
+  </div>
+  <a href="/add_payment" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Додати оплату</a>
+</div>
+<div class="list-results">
+<div class="table-responsive app-card p-0 list-table">
+<table class="table" data-psf data-search="1,2" data-hint="номер квитанції або ПІБ клієнта (повністю чи частково)" data-filters='[{"col":7,"type":"list","label":"Тип"},{"col":6,"type":"list","label":"Спосіб"},{"col":5,"type":"range","label":"Сума (грн)"},{"col":4,"type":"daterange","label":"Дата оплати"}]'>
   <thead>
     <tr>
-      <th data-sort="num">ID</th>
+      <th class="text-end" data-sort="num">ID</th>
       <th data-sort="text">№ квитанції</th>
       <th data-sort="text">Клієнт</th>
       <th data-sort="date">Консультація</th>
       <th data-sort="date">Дата оплати</th>
-      <th data-sort="num">Сума (грн)</th>
+      <th class="text-end" data-sort="num">Сума (грн)</th>
       <th data-sort="text">Спосіб</th>
       <th data-sort="text">Тип</th>
-      <th>Дії</th>
+      <th class="text-end">Дії</th>
     </tr>
   </thead>
   <tbody>
-    <% payments.forEach(function(p) { %>
+    <% if (payments.length) { payments.forEach(function(p) { %>
       <tr>
-        <td><%= p.payment_id %></td>
+        <td class="text-end"><%= p.payment_id %></td>
         <td><%= p.receipt_number %></td>
         <td><%= p.client_name %></td>
         <td data-v="<%= isoDateTimeValue(p.consultation_date) %>"><%= new Date(p.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %></td>
         <td data-v="<%= p.payment_date %>"><%= new Date(p.payment_date + "T00:00:00").toLocaleDateString("uk-UA") %></td>
-        <td data-v="<%= p.amount %>"><%= Number(p.amount).toFixed(2) %></td>
+        <td class="text-end" data-v="<%= p.amount %>"><%= Number(p.amount).toFixed(2) %></td>
         <td><%= p.payment_method %></td>
-        <td><%= p.payment_type %></td>
-        <td class="text-nowrap">
+        <td><%- include('partials/status-badge', {value: p.payment_type}) %></td>
+        <td class="text-nowrap text-end">
           <a href="/edit_payment/<%= p.payment_id %>" class="btn btn-warning btn-sm">Оновити</a>
           <button class="btn btn-danger btn-sm" data-id="<%= p.payment_id %>" onclick="deletePayment(this.dataset.id)">Видалити</button>
         </td>
       </tr>
-    <% }); %>
+    <% }); } %>
   </tbody>
+  <% if (!payments.length) { %>
+    <tfoot><tr><td colspan="9" class="py-4">Записів немає</td></tr></tfoot>
+  <% } %>
 </table>
 </div>
-<a href="/add_payment" class="btn btn-success mb-4">Додати оплату</a>
+</div>
 
 <script>
 function deletePayment(id) {

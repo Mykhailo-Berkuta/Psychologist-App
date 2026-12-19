@@ -11,32 +11,39 @@ function isoDateTimeValue(value) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 %>
-<h1 class="my-4">Консультації</h1>
-<div class="table-responsive">
-<table class="table table-striped" data-psf data-search="1,2,4,13" data-hint="клієнт, психолог, тема або нотатки (повністю чи частково)" data-filters='[{"col":10,"type":"list","label":"Статус"},{"col":2,"type":"list","label":"Психолог"},{"col":3,"type":"list","label":"Послуга"},{"col":8,"type":"daterange","label":"Дата консультації"},{"col":5,"type":"range","label":"Узгоджена ціна (грн)"},{"col":7,"type":"range","label":"Залишок (грн)"}]'>
+<div class="page-header">
+  <div>
+    <h1>Консультації</h1>
+    <p class="page-subtitle"><%= consultations.length %> консультацій</p>
+  </div>
+  <a href="/add_consultation" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Додати консультацію</a>
+</div>
+<div class="list-results">
+<div class="table-responsive app-card p-0 list-table">
+<table class="table" data-psf data-search="1,2,4,13" data-hint="клієнт, психолог, тема або нотатки (повністю чи частково)" data-filters='[{"col":10,"type":"list","label":"Статус"},{"col":2,"type":"list","label":"Психолог"},{"col":3,"type":"list","label":"Послуга"},{"col":8,"type":"daterange","label":"Дата консультації"},{"col":5,"type":"range","label":"Узгоджена ціна (грн)"},{"col":7,"type":"range","label":"Залишок (грн)"}]'>
   <thead>
     <tr>
-      <th data-sort="num">ID</th>
+      <th class="text-end" data-sort="num">ID</th>
       <th data-sort="text">Клієнт</th>
       <th data-sort="text">Психолог</th>
       <th data-sort="text">Послуга</th>
       <th data-sort="text">Теми</th>
-      <th data-sort="num">Узгоджена ціна (грн)</th>
-      <th data-sort="num">Сплачено (грн)</th>
-      <th data-sort="num">Залишок (грн)</th>
+      <th class="text-end" data-sort="num">Узгоджена ціна (грн)</th>
+      <th class="text-end" data-sort="num">Сплачено (грн)</th>
+      <th class="text-end" data-sort="num">Залишок (грн)</th>
       <th data-sort="date">Дата і час</th>
       <th data-sort="date">Закінчення</th>
       <th data-sort="text">Статус</th>
       <th data-sort="text">Місце проведення</th>
       <th data-sort="text">Причина скасування</th>
       <th data-sort="text">Нотатки</th>
-      <th>Дії</th>
+      <th class="text-end">Дії</th>
     </tr>
   </thead>
   <tbody>
-    <% consultations.forEach(function(c) { %>
+    <% if (consultations.length) { consultations.forEach(function(c) { %>
       <tr>
-        <td><%= c.consultation_id %></td>
+        <td class="text-end"><%= c.consultation_id %></td>
         <td><%= c.client_name %></td>
         <td><%= c.specialist_name %></td>
         <td><%= c.service_name ? c.service_name + " (" + c.format + ")" : "—" %></td>
@@ -47,16 +54,16 @@ function isoDateTimeValue(value) {
           <% if (c.status === "Скасована" && Number(c.balance) < 0) { %>
             <span class="text-primary">Повернення: <%= Math.abs(Number(c.balance)).toFixed(2) %> грн</span>
           <% } else { %>
-            <span class="<%= Number(c.balance) > 0 ? 'text-danger' : '' %>"><%= Number(c.balance).toFixed(2) %></span>
+            <span class="<%= Number(c.balance) > 0 ? 'text-danger fw-semibold' : '' %>"><%= Number(c.balance).toFixed(2) %></span>
           <% } %>
         </td>
         <td data-v="<%= isoDateTimeValue(c.consultation_date) %>"><%= new Date(c.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %></td>
         <td data-v="<%= isoDateTimeValue(c.end_time) %>"><%= c.end_time ? new Date(c.end_time).toLocaleTimeString("uk-UA", {hour: "2-digit", minute: "2-digit"}) : "—" %></td>
-        <td><%= c.status %></td>
+        <td><%- include('partials/status-badge', {value: c.status}) %></td>
         <td><%= c.meeting_place || "—" %></td>
         <td><%= c.cancel_reason || "—" %></td>
         <td><%= c.notes || "—" %></td>
-        <td class="text-nowrap">
+        <td class="text-nowrap text-end">
           <% if (c.status === "Запланована" && new Date(c.consultation_date).getTime() > Date.now()) { %>
             <a href="/consultations/<%= c.consultation_id %>/reschedule" class="btn btn-sm btn-outline-primary">Перенести</a>
           <% } %>
@@ -67,11 +74,14 @@ function isoDateTimeValue(value) {
           <button class="btn btn-danger btn-sm" data-id="<%= c.consultation_id %>" data-reminders="<%= c.reminder_count %>" data-topics="<%= c.topic_count %>" onclick="deleteConsultation(this.dataset.id, this.dataset.reminders, this.dataset.topics)">Видалити</button>
         </td>
       </tr>
-    <% }); %>
+    <% }); } %>
   </tbody>
+  <% if (!consultations.length) { %>
+    <tfoot><tr><td colspan="15" class="py-4">Записів немає</td></tr></tfoot>
+  <% } %>
 </table>
 </div>
-<a href="/add_consultation" class="btn btn-success mb-4">Додати консультацію</a>
+</div>
 
 <script>
 function deleteConsultation(id, reminders, topics) {

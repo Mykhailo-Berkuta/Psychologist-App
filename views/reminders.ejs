@@ -5,17 +5,23 @@ function displayDateTime(value) {
   return match ? `${match[3]}.${match[2]}.${match[1]} ${match[4]}:${match[5]}` : "—";
 }
 %>
-<h1 class="my-4">Журнал нагадувань</h1>
+<div class="page-header">
+  <div>
+    <h1>Журнал нагадувань</h1>
+    <p class="page-subtitle"><%= reminders.length %> нагадувань</p>
+  </div>
+</div>
 <div class="d-flex flex-wrap gap-3 mb-3">
   <span class="badge bg-warning text-dark">Очікує: <%= summary["Очікує"] %></span>
   <span class="badge bg-success">Надіслано: <%= summary["Надіслано"] %></span>
   <span class="badge bg-danger">Помилка: <%= summary["Помилка"] %></span>
 </div>
-<div class="table-responsive">
-  <table class="table table-striped" data-psf data-search="1,7" data-hint="ПІБ клієнта або текст нагадування" data-filters='[{"col":6,"type":"list","label":"Статус"},{"col":4,"type":"list","label":"Канал"},{"col":3,"type":"list","label":"Тип"},{"col":2,"type":"daterange","label":"Дата консультації"}]'>
+<div class="list-results">
+<div class="table-responsive app-card p-0 list-table">
+  <table class="table" data-psf data-search="1,7" data-hint="ПІБ клієнта або текст нагадування" data-filters='[{"col":6,"type":"list","label":"Статус"},{"col":4,"type":"list","label":"Канал"},{"col":3,"type":"list","label":"Тип"},{"col":2,"type":"daterange","label":"Дата консультації"}]'>
     <thead>
       <tr>
-        <th data-sort="num">ID</th>
+        <th class="text-end" data-sort="num">ID</th>
         <th data-sort="text">Клієнт</th>
         <th data-sort="date">Консультація (дата й час)</th>
         <th data-sort="text">Тип</th>
@@ -23,37 +29,33 @@ function displayDateTime(value) {
         <th data-sort="date">Час відправки</th>
         <th data-sort="text">Статус</th>
         <th data-sort="text">Текст</th>
-        <th>Дії</th>
+        <th class="text-end">Дії</th>
       </tr>
     </thead>
     <tbody>
-      <% reminders.forEach(function(reminder) { %>
+      <% if (reminders.length) { reminders.forEach(function(reminder) { %>
         <tr>
-          <td><%= reminder.reminder_id %></td>
+          <td class="text-end"><%= reminder.reminder_id %></td>
           <td><%= reminder.client_name %></td>
           <td data-v="<%= reminder.consultation_date_iso %>"><%= displayDateTime(reminder.consultation_date) %></td>
           <td><%= reminder.reminder_type %></td>
-          <td><%= reminder.channel %></td>
+          <td><%- include('partials/status-badge', {value: reminder.channel}) %></td>
           <td data-v="<%= reminder.sent_time_iso %>"><%= displayDateTime(reminder.sent_time) %></td>
-          <td>
-            <% if (reminder.delivery_status === "Очікує") { %>
-              <span class="badge bg-warning text-dark">Очікує</span>
-            <% } else if (reminder.delivery_status === "Надіслано") { %>
-              <span class="badge bg-success">Надіслано</span>
-            <% } else { %>
-              <span class="badge bg-danger">Помилка</span>
-            <% } %>
-          </td>
+          <td><%- include('partials/status-badge', {value: reminder.delivery_status}) %></td>
           <td><%= reminder.message_text %></td>
-          <td class="text-nowrap">
+          <td class="text-nowrap text-end">
             <% if (reminder.delivery_status === "Помилка") { %>
               <button type="button" class="btn btn-primary btn-sm" data-reminder-id="<%= reminder.reminder_id %>" onclick="retryReminder(this)">Повторити відправку</button>
             <% } %>
           </td>
         </tr>
-      <% }); %>
+      <% }); } %>
     </tbody>
+    <% if (!reminders.length) { %>
+      <tfoot><tr><td colspan="9" class="py-4">Записів немає</td></tr></tfoot>
+    <% } %>
   </table>
+</div>
 </div>
 
 <script>

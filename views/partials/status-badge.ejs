@@ -1,0 +1,22 @@
+<%
+  const badgeValue = value == null ? "" : String(value);
+  const statusVariants = {
+    "Активний": "ok",
+    "Працює": "ok",
+    "Проведена": "ok",
+    "Надіслано": "ok",
+    "Оплата": "ok",
+    "Запланована": "warn",
+    "Очікує": "warn",
+    "На паузі": "warn",
+    "У відпустці": "warn",
+    "Скасована": "bad",
+    "Помилка": "bad",
+    "Не працює": "bad",
+    "Повернення": "bad",
+    "Перенесена": "muted",
+    "Завершив терапію": "muted",
+    "Передоплата": "prepayment",
+  };
+  const badgeVariant = statusVariants[badgeValue] || "neutral";
+%><span class="badge-status badge-status--<%= badgeVariant %>"><%= badgeValue %></span>

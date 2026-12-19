@@ -1,35 +1,45 @@
 <%- include('partials/header', {title: 'Теми'}) %>
-<h1 class="my-4">Список тем</h1>
-<div class="table-responsive">
-<table class="table table-striped" data-psf data-search="1,2" data-hint="назва або категорія (повністю чи частково)" data-filters='[{"col":2,"type":"list","label":"Категорія"}]'>
+<div class="page-header">
+  <div>
+    <h1>Список тем</h1>
+    <p class="page-subtitle"><%= topics.length %> тем</p>
+  </div>
+  <a href="/add_topic" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Додати тему</a>
+</div>
+<div class="list-results">
+<div class="table-responsive app-card p-0 list-table">
+<table class="table" data-psf data-search="1,2" data-hint="назва або категорія (повністю чи частково)" data-filters='[{"col":2,"type":"list","label":"Категорія"}]'>
   <thead>
     <tr>
-      <th data-sort="num">ID</th>
+      <th class="text-end" data-sort="num">ID</th>
       <th data-sort="text">Назва</th>
       <th data-sort="text">Категорія</th>
       <th data-sort="text">Опис</th>
-      <th data-sort="num">Консультацій</th>
-      <th>Дії</th>
+      <th class="text-end" data-sort="num">Консультацій</th>
+      <th class="text-end">Дії</th>
     </tr>
   </thead>
   <tbody>
-    <% topics.forEach(function(topic) { %>
+    <% if (topics.length) { topics.forEach(function(topic) { %>
       <tr>
-        <td><%= topic.topic_id %></td>
+        <td class="text-end"><%= topic.topic_id %></td>
         <td><%= topic.topic_name %></td>
         <td><%= topic.category || "—" %></td>
         <td><%= topic.description || "—" %></td>
-        <td data-v="<%= topic.consultation_count %>"><%= topic.consultation_count %></td>
-        <td class="text-nowrap">
+        <td class="text-end" data-v="<%= topic.consultation_count %>"><%= topic.consultation_count %></td>
+        <td class="text-nowrap text-end">
           <a href="/edit_topic/<%= topic.topic_id %>" class="btn btn-warning btn-sm">Оновити</a>
           <button class="btn btn-danger btn-sm" data-id="<%= topic.topic_id %>" data-consultation-count="<%= topic.consultation_count %>" onclick="deleteTopic(this.dataset.id, this.dataset.consultationCount)">Видалити</button>
         </td>
       </tr>
-    <% }); %>
+    <% }); } %>
   </tbody>
+  <% if (!topics.length) { %>
+    <tfoot><tr><td colspan="6" class="py-4">Записів немає</td></tr></tfoot>
+  <% } %>
 </table>
 </div>
-<a href="/add_topic" class="btn btn-success mb-4">Додати тему</a>
+</div>
 
 <script>
 function deleteTopic(id, consultationCount) {
