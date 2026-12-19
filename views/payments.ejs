@@ -13,7 +13,7 @@ function isoDateTimeValue(value) {
 %>
 <div class="page-header">
   <div>
-    <h1>Список оплат</h1>
+    <h1>Оплати</h1>
     <p class="page-subtitle"><%= payments.length %> оплат</p>
   </div>
   <a href="/add_payment" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Додати оплату</a>
@@ -23,29 +23,29 @@ function isoDateTimeValue(value) {
 <table class="table" data-psf data-search="1,2" data-hint="номер квитанції або ПІБ клієнта (повністю чи частково)" data-filters='[{"col":7,"type":"list","label":"Тип"},{"col":6,"type":"list","label":"Спосіб"},{"col":5,"type":"range","label":"Сума (грн)"},{"col":4,"type":"daterange","label":"Дата оплати"}]'>
   <thead>
     <tr>
-      <th class="text-end" data-sort="num">ID</th>
-      <th data-sort="text">№ квитанції</th>
-      <th data-sort="text">Клієнт</th>
-      <th data-sort="date">Консультація</th>
-      <th data-sort="date">Дата оплати</th>
-      <th class="text-end" data-sort="num">Сума (грн)</th>
-      <th data-sort="text">Спосіб</th>
-      <th data-sort="text">Тип</th>
-      <th class="text-end actions-cell">Дії</th>
+      <th class="col-id cell-nowrap text-end" data-sort="num">ID</th>
+      <th class="cell-nowrap" data-sort="text">№ квитанції</th>
+      <th class="cell-long" data-sort="text">Клієнт</th>
+      <th class="cell-nowrap" data-sort="date">Консультація</th>
+      <th class="cell-nowrap" data-sort="date">Дата оплати</th>
+      <th class="cell-nowrap text-end" data-sort="num">Сума (грн)</th>
+      <th class="cell-nowrap" data-sort="text">Спосіб</th>
+      <th class="cell-nowrap" data-sort="text">Тип</th>
+      <th class="cell-nowrap text-end actions-cell">Дії</th>
     </tr>
   </thead>
   <tbody>
     <% if (payments.length) { payments.forEach(function(p) { %>
       <tr>
-        <td class="text-end"><%= p.payment_id %></td>
-        <td><%= p.receipt_number %></td>
-        <td><%= p.client_name %></td>
-        <td data-v="<%= isoDateTimeValue(p.consultation_date) %>"><%= new Date(p.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %></td>
-        <td data-v="<%= p.payment_date %>"><%= new Date(p.payment_date + "T00:00:00").toLocaleDateString("uk-UA") %></td>
-        <td class="text-end" data-v="<%= p.amount %>"><%= Number(p.amount).toFixed(2) %></td>
-        <td><%= p.payment_method %></td>
-        <td><%- include('partials/status-badge', {value: p.payment_type}) %></td>
-        <td class="text-nowrap text-end actions-cell">
+        <td class="col-id cell-nowrap text-end"><%= p.payment_id %></td>
+        <td class="cell-nowrap"><%= p.receipt_number %></td>
+        <td class="cell-long"><div class="cell-clamp" title="<%= p.client_name %>"><%= p.client_name %></div></td>
+        <td class="cell-nowrap" data-v="<%= isoDateTimeValue(p.consultation_date) %>"><%= fmtDateTime(p.consultation_date) %></td>
+        <td class="cell-nowrap" data-v="<%= p.payment_date %>"><%= fmtDate(p.payment_date) %></td>
+        <td class="cell-nowrap text-end" data-v="<%= p.amount %>"><%= Number(p.amount).toFixed(2) %></td>
+        <td class="cell-nowrap"><%= p.payment_method %></td>
+        <td class="cell-nowrap"><%- include('partials/status-badge', {value: p.payment_type}) %></td>
+        <td class="cell-nowrap text-end actions-cell">
           <div class="actions">
             <a href="/edit_payment/<%= p.payment_id %>" class="btn btn-sm btn-icon btn-soft-primary" role="button" title="Оновити" aria-label="Оновити"><i class="bi bi-pencil-square" aria-hidden="true"></i></a>
             <button class="btn btn-sm btn-icon btn-soft-danger" data-id="<%= p.payment_id %>" onclick="deletePayment(this.dataset.id)" title="Видалити" aria-label="Видалити"><i class="bi bi-trash3" aria-hidden="true"></i></button>

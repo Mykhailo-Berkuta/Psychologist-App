@@ -11,7 +11,7 @@
       <dt class="col-sm-3">Послуга</dt>
       <dd class="col-sm-9"><%= consultation.service_name %><%= consultation.format ? ` (${consultation.format})` : "" %></dd>
       <dt class="col-sm-3">Поточна дата й час</dt>
-      <dd class="col-sm-9"><%= new Date(consultation.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %></dd>
+      <dd class="col-sm-9"><%= fmtDateTime(consultation.consultation_date) %></dd>
       <dt class="col-sm-3">Ціна</dt>
       <dd class="col-sm-9"><%= Number(consultation.agreed_price).toFixed(2) %> грн</dd>
     </dl>

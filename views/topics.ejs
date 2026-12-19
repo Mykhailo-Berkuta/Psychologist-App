@@ -11,23 +11,23 @@
 <table class="table" data-psf data-search="1,2" data-hint="назва або категорія (повністю чи частково)" data-filters='[{"col":2,"type":"list","label":"Категорія"}]'>
   <thead>
     <tr>
-      <th class="text-end" data-sort="num">ID</th>
-      <th data-sort="text">Назва</th>
+      <th class="col-id cell-nowrap text-end" data-sort="num">ID</th>
+      <th class="cell-long" data-sort="text">Назва</th>
       <th data-sort="text">Категорія</th>
       <th data-sort="text">Опис</th>
-      <th class="text-end" data-sort="num">Консультацій</th>
-      <th class="text-end actions-cell">Дії</th>
+      <th class="cell-nowrap text-end" data-sort="num">Консультацій</th>
+      <th class="cell-nowrap text-end actions-cell">Дії</th>
     </tr>
   </thead>
   <tbody>
     <% if (topics.length) { topics.forEach(function(topic) { %>
       <tr>
-        <td class="text-end"><%= topic.topic_id %></td>
-        <td><%= topic.topic_name %></td>
+        <td class="col-id cell-nowrap text-end"><%= topic.topic_id %></td>
+        <td class="cell-long"><div class="cell-clamp" title="<%= topic.topic_name %>"><%= topic.topic_name %></div></td>
         <td><%= topic.category || "—" %></td>
-        <td><%= topic.description || "—" %></td>
-        <td class="text-end" data-v="<%= topic.consultation_count %>"><%= topic.consultation_count %></td>
-        <td class="text-nowrap text-end actions-cell">
+        <td class="cell-long--wide"><div class="cell-clamp" title="<%= topic.description || '—' %>"><%= topic.description || "—" %></div></td>
+        <td class="cell-nowrap text-end" data-v="<%= topic.consultation_count %>"><%= topic.consultation_count %></td>
+        <td class="cell-nowrap text-end actions-cell">
           <div class="actions">
             <a href="/edit_topic/<%= topic.topic_id %>" class="btn btn-sm btn-icon btn-soft-primary" role="button" title="Оновити" aria-label="Оновити"><i class="bi bi-pencil-square" aria-hidden="true"></i></a>
             <button class="btn btn-sm btn-icon btn-soft-danger" data-id="<%= topic.topic_id %>" data-consultation-count="<%= topic.consultation_count %>" onclick="deleteTopic(this.dataset.id, this.dataset.consultationCount)" title="Видалити" aria-label="Видалити"><i class="bi bi-trash3" aria-hidden="true"></i></button>

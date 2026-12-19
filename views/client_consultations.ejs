@@ -35,32 +35,57 @@
 <table class="table">
   <thead>
     <tr>
-      <th class="text-end">ID</th><th>Дата і час</th><th>Закінчення</th><th>Психолог</th><th>Послуга</th><th>Теми</th>
-      <th class="text-end">Узгоджена ціна (грн)</th><th class="text-end">Сплачено (грн)</th><th class="text-end">Залишок (грн)</th>
-      <th>Статус</th><th>Нотатки</th><th class="text-end actions-cell">Дії</th>
+      <th class="col-id cell-nowrap text-end">ID</th><th class="cell-nowrap">Дата і час</th><th class="cell-nowrap">Закінчення</th><th class="cell-long">Психолог</th><th class="cell-long">Послуга</th><th class="cell-long">Теми</th>
+      <th class="cell-nowrap text-end">Узгоджена ціна (грн)</th><th class="cell-nowrap text-end">Сплачено (грн)</th><th class="cell-nowrap text-end">Залишок (грн)</th>
+      <th class="cell-nowrap">Статус</th><th class="cell-long--wide">Нотатки</th><th class="cell-nowrap text-end actions-cell">Дії</th>
     </tr>
   </thead>
   <tbody>
     <% if (consultations.length) { consultations.forEach(function(c) { %>
       <tr>
-        <td class="text-end"><%= c.consultation_id %></td>
-        <td><%= new Date(c.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %></td>
-        <td data-v="<%= c.end_time ? new Date(c.end_time).getTime() : '' %>"><%= c.end_time ? new Date(c.end_time).toLocaleTimeString("uk-UA", {hour: "2-digit", minute: "2-digit"}) : "—" %></td>
-        <td><%= c.specialist_name %></td>
-        <td><%= c.service_name ? c.service_name + " (" + c.format + ")" : "—" %></td>
-        <td><%= c.topic_names || "—" %></td>
-        <td class="text-end"><%= c.agreed_price %></td>
-        <td class="text-end"><%= Number(c.paid_amount).toFixed(2) %></td>
-        <td class="text-end">
-          <% if (c.status === "Скасована" && Number(c.balance) < 0) { %>
-            <span class="text-primary">Повернення: <%= Math.abs(Number(c.balance)).toFixed(2) %> грн</span>
+        <td class="col-id cell-nowrap text-end"><%= c.consultation_id %></td>
+        <td class="cell-nowrap"><%= fmtDateTime(c.consultation_date) %></td>
+        <td class="cell-nowrap" data-v="<%= c.end_time ? new Date(c.end_time).getTime() : '' %>"><%= fmtTime(c.end_time) %></td>
+        <td class="cell-long"><div class="cell-clamp" title="<%= c.specialist_name %>"><%= c.specialist_name %></div></td>
+        <td class="cell-long"><div class="cell-clamp" title="<%= c.service_name ? c.service_name + ' (' + c.format + ')' : '—' %>"><%= c.service_name ? c.service_name + " (" + c.format + ")" : "—" %></div></td>
+        <td class="cell-long">
+          <% const topics = c.topic_names ? String(c.topic_names).split(",").map(topic => topic.trim()).filter(Boolean) : []; %>
+          <% const topicText = topics.join(", "); %>
+          <% if (topics.length) { %>
+            <div class="topic-chips">
+              <% topics.slice(0, 2).forEach(function(topic) { %><span class="chip"><%= topic %></span><% }); %>
+              <% if (topics.length > 2) { %><span class="chip" title="<%= topicText %>">+<%= topics.length - 2 %></span><% } %>
+            </div>
+            <span class="visually-hidden"><%= topicText %></span>
           <% } else { %>
-            <span class="<%= Number(c.balance) > 0 ? 'text-danger fw-semibold' : '' %>"><%= Number(c.balance).toFixed(2) %></span>
+            —
           <% } %>
         </td>
-        <td><%- include('partials/status-badge', {value: c.status}) %></td>
-        <td><%= c.notes || "—" %></td>
-        <td class="text-nowrap text-end actions-cell">
+        <td class="cell-nowrap text-end"><%= c.agreed_price %></td>
+        <td class="cell-nowrap text-end"><%= Number(c.paid_amount).toFixed(2) %></td>
+        <%
+          const isClosed = c.status === "Скасована" || c.status === "Перенесена";
+          const balance = Number(c.balance || 0);
+          const paidAmount = Number(c.paid_amount || 0);
+        %>
+        <td class="cell-nowrap text-end" data-v="<%= isClosed ? '0' : balance.toFixed(2) %>">
+          <% if (isClosed) { %>
+            <span class="text-muted">—</span>
+            <% if (paidAmount > 0) { %>
+              <div class="cell-sub text-refund">до повернення <%= paidAmount.toFixed(2) %> грн</div>
+            <% } %>
+          <% } else if (c.status === "Проведена" && balance > 0) { %>
+            <span class="text-danger fw-semibold"><%= balance.toFixed(2) %></span>
+          <% } else if (c.status === "Запланована" && balance > 0) { %>
+            <span class="text-muted"><%= balance.toFixed(2) %></span>
+            <div class="cell-sub">до сплати</div>
+          <% } else { %>
+            <span><%= balance.toFixed(2) %></span>
+          <% } %>
+        </td>
+        <td class="cell-nowrap"><%- include('partials/status-badge', {value: c.status}) %></td>
+        <td class="cell-long--wide"><% if (c.notes) { %><div class="cell-clamp" title="<%= c.notes %>"><%= c.notes %></div><% } else { %>—<% } %></td>
+        <td class="cell-nowrap text-end actions-cell">
           <div class="actions">
             <% if (c.status === "Запланована" && new Date(c.consultation_date).getTime() > Date.now()) { %>
               <a href="/consultations/<%= c.consultation_id %>/reschedule" class="btn btn-sm btn-icon btn-soft-warning" role="button" title="Перенести консультацію" aria-label="Перенести консультацію"><i class="bi bi-arrow-repeat" aria-hidden="true"></i></a>

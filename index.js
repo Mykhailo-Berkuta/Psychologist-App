@@ -17,6 +17,73 @@ if (require.main === module) {
 }
 
 const app = express();
+function dateTimeParts(value) {
+  if (value == null || value === "") return null;
+
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return null;
+    return {
+      year: value.getFullYear(),
+      month: value.getMonth() + 1,
+      day: value.getDate(),
+      hour: value.getHours(),
+      minute: value.getMinutes(),
+    };
+  }
+
+  if (typeof value !== "string" || !value.trim()) return null;
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?)?$/.exec(value.trim());
+  if (match) {
+    const parts = {
+      year: Number(match[1]),
+      month: Number(match[2]),
+      day: Number(match[3]),
+      hour: Number(match[4] || 0),
+      minute: Number(match[5] || 0),
+    };
+    const check = new Date(0);
+    check.setFullYear(parts.year, parts.month - 1, parts.day);
+    check.setHours(parts.hour, parts.minute, 0, 0);
+    if (
+      check.getFullYear() !== parts.year ||
+      check.getMonth() + 1 !== parts.month ||
+      check.getDate() !== parts.day ||
+      parts.hour > 23 ||
+      parts.minute > 59
+    ) return null;
+    return parts;
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return {
+    year: date.getFullYear(),
+    month: date.getMonth() + 1,
+    day: date.getDate(),
+    hour: date.getHours(),
+    minute: date.getMinutes(),
+  };
+}
+
+function padDatePart(value) {
+  return String(value).padStart(2, "0");
+}
+
+app.locals.fmtDate = (value) => {
+  const parts = dateTimeParts(value);
+  return parts ? `${padDatePart(parts.day)}.${padDatePart(parts.month)}.${String(parts.year).padStart(4, "0")}` : "—";
+};
+app.locals.fmtDateTime = (value) => {
+  const parts = dateTimeParts(value);
+  return parts
+    ? `${app.locals.fmtDate(value)} ${padDatePart(parts.hour)}:${padDatePart(parts.minute)}`
+    : "—";
+};
+app.locals.fmtTime = (value) => {
+  const parts = dateTimeParts(value);
+  return parts ? `${padDatePart(parts.hour)}:${padDatePart(parts.minute)}` : "—";
+};
 app.set("view engine", "ejs");
 app.use(express.urlencoded({ extended: true })); // дані з HTML-форм
 app.use(express.json());                         // дані у форматі JSON (для PUT і DELETE)

@@ -5,7 +5,7 @@
     <label class="form-label">Консультація</label>
     <select class="form-select" name="consultation_id" required>
       <% consultations.forEach(function(c) { %>
-        <option value="<%= c.consultation_id %>" <%= Number(c.consultation_id) === Number(selectedConsultationId) ? "selected" : "" %>><%= c.client_name %> — <%= new Date(c.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %> — <%= Number(c.agreed_price).toFixed(2) %> грн</option>
+        <option value="<%= c.consultation_id %>" <%= Number(c.consultation_id) === Number(selectedConsultationId) ? "selected" : "" %>><%= c.client_name %> — <%= fmtDateTime(c.consultation_date) %> — <%= Number(c.agreed_price).toFixed(2) %> грн</option>
       <% }); %>
     </select>
   </div>
