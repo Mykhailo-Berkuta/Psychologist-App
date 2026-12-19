@@ -10,6 +10,18 @@ function isoDateTimeValue(value) {
   const pad = (part) => String(part).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
+function displayDateTime(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  const pad = (part) => String(part).padStart(2, "0");
+  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${String(date.getFullYear()).slice(-2)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+function displayEndTime(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return `до ${date.toLocaleTimeString("uk-UA", {hour: "2-digit", minute: "2-digit"})}`;
+}
 %>
 <div class="page-header">
   <div>
@@ -20,7 +32,7 @@ function isoDateTimeValue(value) {
 </div>
 <div class="list-results">
 <div class="table-responsive app-card p-0 list-table">
-<table class="table" data-psf data-search="1,2,4,13" data-hint="клієнт, психолог, тема або нотатки (повністю чи частково)" data-filters='[{"col":10,"type":"list","label":"Статус"},{"col":2,"type":"list","label":"Психолог"},{"col":3,"type":"list","label":"Послуга"},{"col":8,"type":"daterange","label":"Дата консультації"},{"col":5,"type":"range","label":"Узгоджена ціна (грн)"},{"col":7,"type":"range","label":"Залишок (грн)"}]'>
+<table class="table table-compact consultations-table" data-psf data-search="1,2,4,9" data-hint="клієнт, психолог, тема або нотатки (повністю чи частково)" data-filters='[{"col":8,"type":"list","label":"Статус"},{"col":2,"type":"list","label":"Психолог"},{"col":3,"type":"list","label":"Послуга"},{"col":7,"type":"daterange","label":"Дата консультації"},{"col":5,"type":"range","label":"Ціна (грн)"},{"col":6,"type":"range","label":"Залишок (грн)"}]'>
   <thead>
     <tr>
       <th class="text-end" data-sort="num">ID</th>
@@ -28,15 +40,11 @@ function isoDateTimeValue(value) {
       <th data-sort="text">Психолог</th>
       <th data-sort="text">Послуга</th>
       <th data-sort="text">Теми</th>
-      <th class="text-end" data-sort="num">Узгоджена ціна (грн)</th>
-      <th class="text-end" data-sort="num">Сплачено (грн)</th>
+      <th class="text-end" data-sort="num">Ціна (грн)</th>
       <th class="text-end" data-sort="num">Залишок (грн)</th>
       <th data-sort="date">Дата і час</th>
-      <th data-sort="date">Закінчення</th>
       <th data-sort="text">Статус</th>
-      <th data-sort="text">Місце проведення</th>
-      <th data-sort="text">Причина скасування</th>
-      <th data-sort="text">Нотатки</th>
+      <th data-sort="text">Деталі</th>
       <th class="text-end actions-cell">Дії</th>
     </tr>
   </thead>
@@ -47,9 +55,17 @@ function isoDateTimeValue(value) {
         <td><%= c.client_name %></td>
         <td><%= c.specialist_name %></td>
         <td><%= c.service_name ? c.service_name + " (" + c.format + ")" : "—" %></td>
-        <td><%= c.topic_names || "—" %></td>
-        <td data-v="<%= c.agreed_price %>"><%= c.agreed_price %></td>
-        <td data-v="<%= Number(c.paid_amount).toFixed(2) %>"><%= Number(c.paid_amount).toFixed(2) %></td>
+        <td>
+          <% const topics = c.topic_names ? String(c.topic_names).split(",").map(topic => topic.trim()).filter(Boolean) : []; %>
+          <% if (topics.length) { topics.forEach(function(topic, index) { %>
+            <span class="chip"><%= topic %></span><% if (index < topics.length - 1) { %><span class="visually-hidden">, </span><% } %>
+          <% }); } else { %>
+            —
+          <% } %>
+        </td>
+        <td class="text-end" data-v="<%= c.agreed_price %>"><%= c.agreed_price %>
+          <div class="cell-sub">сплачено <%= Number(c.paid_amount).toFixed(2) %></div>
+        </td>
         <td data-v="<%= Number(c.balance).toFixed(2) %>">
           <% if (c.status === "Скасована" && Number(c.balance) < 0) { %>
             <span class="text-primary">Повернення: <%= Math.abs(Number(c.balance)).toFixed(2) %> грн</span>
@@ -57,12 +73,24 @@ function isoDateTimeValue(value) {
             <span class="<%= Number(c.balance) > 0 ? 'text-danger fw-semibold' : '' %>"><%= Number(c.balance).toFixed(2) %></span>
           <% } %>
         </td>
-        <td data-v="<%= isoDateTimeValue(c.consultation_date) %>"><%= new Date(c.consultation_date).toLocaleString("uk-UA", {dateStyle: "short", timeStyle: "short"}) %></td>
-        <td data-v="<%= isoDateTimeValue(c.end_time) %>"><%= c.end_time ? new Date(c.end_time).toLocaleTimeString("uk-UA", {hour: "2-digit", minute: "2-digit"}) : "—" %></td>
+        <td data-v="<%= isoDateTimeValue(c.consultation_date) %>"><%= displayDateTime(c.consultation_date) %>
+          <div class="cell-sub"><%= displayEndTime(c.end_time) %></div>
+        </td>
         <td><%- include('partials/status-badge', {value: c.status}) %></td>
-        <td><%= c.meeting_place || "—" %></td>
-        <td><%= c.cancel_reason || "—" %></td>
-        <td><%= c.notes || "—" %></td>
+        <td>
+          <% if (c.meeting_place) { %>
+            <div><i class="bi bi-geo-alt" aria-hidden="true"></i> <%= c.meeting_place %></div>
+          <% } %>
+          <% if (c.cancel_reason) { %>
+            <div class="text-danger"><i class="bi bi-x-circle" aria-hidden="true"></i> <%= c.cancel_reason %></div>
+          <% } %>
+          <% if (c.notes) { %>
+            <div class="cell-clamp" title="<%= c.notes %>"><%= c.notes %></div>
+          <% } %>
+          <% if (!c.meeting_place && !c.cancel_reason && !c.notes) { %>
+            —
+          <% } %>
+        </td>
         <td class="text-nowrap text-end actions-cell">
           <div class="actions">
             <% if (c.status === "Запланована" && new Date(c.consultation_date).getTime() > Date.now()) { %>
@@ -79,7 +107,7 @@ function isoDateTimeValue(value) {
     <% }); } %>
   </tbody>
   <% if (!consultations.length) { %>
-    <tfoot><tr><td colspan="15" class="py-4">Записів немає</td></tr></tfoot>
+    <tfoot><tr><td colspan="11" class="py-4">Записів немає</td></tr></tfoot>
   <% } %>
 </table>
 </div>

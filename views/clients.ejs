@@ -10,6 +10,12 @@ function isoDateValue(value) {
   const pad = (part) => String(part).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
+function displayDateValue(value) {
+  const iso = isoDateValue(value);
+  if (!iso) return "—";
+  const [year, month, day] = iso.split("-");
+  return `${day}.${month}.${year}`;
+}
 %>
 <div class="page-header">
   <div>
@@ -20,24 +26,19 @@ function isoDateValue(value) {
 </div>
 <div class="list-results">
 <div class="table-responsive app-card p-0 list-table">
-<table class="table" data-psf data-search="1,5,7" data-hint="ПІБ, телефон або email (повністю чи частково)" data-filters='[{"col":10,"type":"list","label":"Статус"},{"col":8,"type":"list","label":"Джерело"},{"col":6,"type":"list","label":"Спосіб зв&#39;язку"},{"col":9,"type":"daterange","label":"Дата реєстрації"}]'>
+<table class="table table-compact clients-table" data-psf data-search="1,3" data-hint="Пошук: ПІБ, телефон або email" data-filters='[{"col":7,"type":"list","label":"Статус"},{"col":5,"type":"list","label":"Джерело"},{"col":4,"type":"list","label":"Спосіб зв&#39;язку"},{"col":6,"type":"daterange","label":"Дата реєстрації"}]'>
   <thead>
     <tr>
       <th class="text-end" data-sort="num">ID</th>
       <th data-sort="text">ПІБ</th>
-      <th data-sort="date">Дата народження</th>
       <th class="text-end" data-sort="num">Вік</th>
-      <th data-sort="text">Стать</th>
-      <th data-sort="text">Телефон</th>
+      <th data-sort="text">Контакти</th>
       <th data-sort="text">Спосіб зв'язку</th>
-      <th data-sort="text">Email</th>
       <th data-sort="text">Джерело</th>
       <th data-sort="date">Дата реєстрації</th>
       <th data-sort="text">Статус</th>
       <th class="text-end" data-sort="num">Консультацій</th>
-      <th class="text-end" data-sort="num">Загальна вартість (грн)</th>
       <th class="text-end" data-sort="num">До найближчої консультації</th>
-      <th>Консультації</th>
       <th class="text-end actions-cell">Дії</th>
     </tr>
   </thead>
@@ -45,18 +46,22 @@ function isoDateValue(value) {
     <% if (clients.length) { clients.forEach(function(c) { %>
       <tr>
         <td class="text-end"><%= c.client_id %></td>
-        <td><%= c.full_name %></td>
-        <td data-v="<%= isoDateValue(c.birth_date) %>"><%= c.birth_date ? new Date(c.birth_date).toLocaleDateString("uk-UA") : "—" %></td>
-        <td class="text-end" data-v="<%= c.age == null ? '' : c.age %>"><%= c.age == null ? "—" : c.age %></td>
-        <td><%= c.gender || "—" %></td>
-        <td><%= c.phone %></td>
+        <td><%= c.full_name %>
+          <div class="cell-sub"><%= c.gender || "—" %></div>
+        </td>
+        <td class="text-end" data-v="<%= c.age == null ? '' : c.age %>"><%= c.age == null ? "—" : c.age %>
+          <div class="cell-sub"><%= displayDateValue(c.birth_date) %></div>
+        </td>
+        <td><%= c.phone || "—" %>
+          <div class="cell-sub"><%= c.email || "—" %></div>
+        </td>
         <td><%= c.contact_method %></td>
-        <td><%= c.email || "—" %></td>
         <td><%= c.contact_source || "—" %></td>
         <td data-v="<%= isoDateValue(c.registration_date) %>"><%= c.registration_date ? new Date(c.registration_date).toLocaleDateString("uk-UA") : "—" %></td>
         <td><%- include('partials/status-badge', {value: c.status}) %></td>
-        <td class="text-end" data-v="<%= c.consultations_count %>"><%= c.consultations_count %></td>
-        <td class="text-end" data-v="<%= Number(c.total_cost).toFixed(2) %>"><%= Number(c.total_cost).toFixed(2) %></td>
+        <td class="text-end" data-v="<%= c.consultations_count %>"><%= c.consultations_count %>
+          <div class="cell-sub"><%= Number(c.total_cost).toFixed(2) %> грн</div>
+        </td>
         <td class="text-end" data-v="<%= c.days_to_next == null ? '' : c.days_to_next %>">
           <% if (c.days_to_next == null) { %>
             —
@@ -68,13 +73,9 @@ function isoDateValue(value) {
             через <%= c.days_to_next %> дн.
           <% } %>
         </td>
-        <td class="actions-cell">
-          <div class="actions">
-            <a href="/client/<%= c.client_id %>/consultations" class="btn btn-sm btn-icon btn-soft-secondary" role="button" title="Консультації клієнта" aria-label="Консультації клієнта"><i class="bi bi-calendar2-week" aria-hidden="true"></i></a>
-          </div>
-        </td>
         <td class="text-nowrap text-end actions-cell">
           <div class="actions">
+            <a href="/client/<%= c.client_id %>/consultations" class="btn btn-sm btn-icon btn-soft-secondary" role="button" title="Консультації клієнта" aria-label="Консультації клієнта"><i class="bi bi-calendar2-week" aria-hidden="true"></i></a>
             <a href="/add_consultation?client_id=<%= c.client_id %>" class="btn btn-sm btn-icon btn-soft-success" role="button" title="Нова консультація" aria-label="Нова консультація"><i class="bi bi-calendar-plus" aria-hidden="true"></i></a>
             <a href="/reports/client/<%= c.client_id %>" class="btn btn-sm btn-icon btn-soft-secondary" target="_blank" role="button" title="Картка (PDF)" aria-label="Картка (PDF)"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i></a>
             <a href="/edit_client/<%= c.client_id %>" class="btn btn-sm btn-icon btn-soft-primary" role="button" title="Оновити" aria-label="Оновити"><i class="bi bi-pencil-square" aria-hidden="true"></i></a>
@@ -85,7 +86,7 @@ function isoDateValue(value) {
     <% }); } %>
   </tbody>
   <% if (!clients.length) { %>
-    <tfoot><tr><td colspan="16" class="py-4">Записів немає</td></tr></tfoot>
+    <tfoot><tr><td colspan="11" class="py-4">Записів немає</td></tr></tfoot>
   <% } %>
 </table>
 </div>
