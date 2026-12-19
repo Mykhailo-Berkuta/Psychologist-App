@@ -16,6 +16,9 @@ function displayDateTime(value) {
   <span class="badge bg-success">Надіслано: <%= summary["Надіслано"] %></span>
   <span class="badge bg-danger">Помилка: <%= summary["Помилка"] %></span>
 </div>
+<div class="alert alert-info" role="note">
+  <i class="bi bi-info-circle me-2" aria-hidden="true"></i>Режим імітації: нагадування не доставляються клієнтам, відправка виконується тестовою заглушкою (запис у консоль сервера). Для реальної доставки потрібно підключити SMS/Telegram/Email-сервіс.
+</div>
 <div class="list-results">
 <div class="table-responsive app-card p-0 list-table">
   <table class="table" data-psf data-search="1,7" data-hint="ПІБ клієнта або текст нагадування" data-filters='[{"col":6,"type":"list","label":"Статус"},{"col":4,"type":"list","label":"Канал"},{"col":3,"type":"list","label":"Тип"},{"col":2,"type":"daterange","label":"Дата консультації"}]'>
@@ -45,7 +48,7 @@ function displayDateTime(value) {
           <td><%= reminder.message_text %></td>
           <td class="text-nowrap text-end">
             <% if (reminder.delivery_status === "Помилка") { %>
-              <button type="button" class="btn btn-primary btn-sm" data-reminder-id="<%= reminder.reminder_id %>" onclick="retryReminder(this)">Повторити відправку</button>
+              <button type="button" class="btn btn-primary btn-sm" data-reminder-id="<%= reminder.reminder_id %>" title="Повторна імітація відправки" onclick="retryReminder(this)">Повторити (тест)</button>
             <% } %>
           </td>
         </tr>
@@ -73,7 +76,7 @@ async function retryReminder(button) {
       button.disabled = false;
       return;
     }
-    alert(result.message);
+    alert(result.ok ? "Нагадування оброблено (імітація відправки)" : result.message);
     window.location.reload();
   } catch (error) {
     console.error(error);
