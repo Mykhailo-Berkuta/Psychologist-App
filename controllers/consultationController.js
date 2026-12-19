@@ -198,6 +198,60 @@ async function insertConsultationTopics(conn, consultationId, topicIds) {
 // Список консультацій із клієнтами, психологами та послугами
 exports.getConsultations = async (req, res, next) => {
   try {
+    const conditions = {
+      upcoming: "c.status = 'Запланована' AND c.consultation_date >= CURDATE()",
+      overdue: "c.status = 'Запланована' AND c.consultation_date < NOW()",
+      debt: "c.status = 'Проведена' AND c.agreed_price - COALESCE(pt.paid_amount, 0.00) > 0",
+      past: "c.status = 'Проведена'",
+      cancelled: "c.status IN ('Скасована', 'Перенесена')",
+    };
+    const views = {
+      upcoming: { condition: conditions.upcoming, orderBy: "c.consultation_date ASC" },
+      overdue: { condition: conditions.overdue, orderBy: "c.consultation_date ASC" },
+      debt: {
+        condition: conditions.debt,
+        orderBy: "c.agreed_price - COALESCE(pt.paid_amount, 0.00) DESC, c.consultation_date ASC",
+      },
+      past: { condition: conditions.past, orderBy: "c.consultation_date DESC" },
+      cancelled: { condition: conditions.cancelled, orderBy: "c.consultation_date DESC" },
+      all: { condition: null, orderBy: "c.consultation_date DESC" },
+    };
+    const requestedView = typeof req.query.view === "string" ? req.query.view : "";
+    const view = Object.prototype.hasOwnProperty.call(views, requestedView) ? requestedView : "upcoming";
+    const selectedView = views[view];
+
+    const tabCountRows = await runDBCommand(`
+      SELECT
+        COALESCE(SUM(CASE WHEN ${conditions.upcoming} THEN 1 ELSE 0 END), 0) AS upcoming,
+        COALESCE(SUM(CASE WHEN ${conditions.overdue} THEN 1 ELSE 0 END), 0) AS overdue,
+        COALESCE(SUM(CASE WHEN ${conditions.debt} THEN 1 ELSE 0 END), 0) AS debt,
+        COALESCE(SUM(CASE WHEN ${conditions.past} THEN 1 ELSE 0 END), 0) AS past,
+        COALESCE(SUM(CASE WHEN ${conditions.cancelled} THEN 1 ELSE 0 END), 0) AS cancelled,
+        COALESCE(SUM(CASE WHEN 1 = 1 THEN 1 ELSE 0 END), 0) AS all_count
+      FROM Consultation c
+      JOIN Client cl ON c.client_id = cl.client_id
+      JOIN Specialist sp ON c.specialist_id = sp.specialist_id
+      LEFT JOIN (
+        SELECT consultation_id,
+               SUM(CASE
+                 WHEN payment_type IN ('Передоплата', 'Оплата') THEN amount
+                 WHEN payment_type = 'Повернення' THEN -amount
+                 ELSE 0
+               END) AS paid_amount
+        FROM Payment
+        GROUP BY consultation_id
+      ) pt ON pt.consultation_id = c.consultation_id
+    `);
+    const countRow = tabCountRows[0];
+    const tabCounts = {
+      upcoming: countRow.upcoming,
+      overdue: countRow.overdue,
+      debt: countRow.debt,
+      past: countRow.past,
+      cancelled: countRow.cancelled,
+      all: countRow.all_count,
+    };
+
     const consultations = await runDBCommand(`
       SELECT c.consultation_id, cl.full_name AS client_name, sp.full_name AS specialist_name,
              st.service_name, st.format, c.agreed_price, c.consultation_date,
@@ -230,9 +284,10 @@ exports.getConsultations = async (req, res, next) => {
         JOIN Topic t ON t.topic_id = ct.topic_id
         GROUP BY ct.consultation_id
       ) topic_list ON topic_list.consultation_id = c.consultation_id
-      ORDER BY c.consultation_date
+      ${selectedView.condition ? `WHERE ${selectedView.condition}` : ""}
+      ORDER BY ${selectedView.orderBy}
     `);
-    res.render("consultations", { consultations });
+    res.render("consultations", { consultations, tabCounts, view });
   } catch (err) {
     return next(err);
   }

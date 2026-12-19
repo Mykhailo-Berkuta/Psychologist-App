@@ -890,6 +890,18 @@ dialog.psf-dialog h5 {
   border-bottom: 0;
 }
 
+.list-table .table tbody tr.row-overdue > * {
+  background: #fffbeb;
+}
+
+.list-table .table tbody tr.row-overdue:hover > * {
+  background: #fef3c7;
+}
+
+.list-table .table tbody tr.row-today > td:nth-child(2) {
+  border-left: 3px solid var(--app-primary);
+}
+
 .list-table .table td.text-end,
 .list-table .table th.text-end {
   font-variant-numeric: tabular-nums;
@@ -899,6 +911,63 @@ dialog.psf-dialog h5 {
 .list-table .table tfoot td {
   color: var(--app-muted);
   text-align: center;
+}
+
+.view-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin-bottom: 1rem;
+}
+
+.view-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .45rem .75rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: var(--app-muted);
+  font-size: .875rem;
+  text-decoration: none;
+  transition: background-color .15s, color .15s;
+}
+
+.view-tab:hover {
+  background: #e2e8f0;
+  color: var(--app-text);
+}
+
+.view-tab.active {
+  background: #ccfbf1;
+  color: #115e59;
+  font-weight: 600;
+}
+
+.view-tab-count {
+  min-width: 1.35rem;
+  padding: .05rem .35rem;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, .08);
+  font-size: .75rem;
+  line-height: 1.35;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.view-tab.active .view-tab-count {
+  background: rgba(13, 148, 136, .14);
+}
+
+.view-tab--overdue.has-items:not(.active) {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.view-tab--debt.has-items:not(.active) {
+  background: #fee2e2;
+  color: #991b1b;
 }
 
 mark.psf-mark {
@@ -940,6 +1009,11 @@ mark.psf-mark {
   color: #92400e;
 }
 
+.badge-status--attention {
+  background: #fef3c7;
+  color: #92400e;
+}
+
 .badge-status--bad {
   background: #fee2e2;
   color: #991b1b;
@@ -958,6 +1032,37 @@ mark.psf-mark {
 .badge-status--prepayment {
   background: #ecfdf5;
   color: #047857;
+}
+
+.payment-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: .12rem .45rem;
+  border-radius: 999px;
+  font-size: .72rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.payment-badge--paid {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.payment-badge--partial {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.payment-badge--unpaid-danger {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.payment-badge--unpaid-muted {
+  background: #f1f5f9;
+  color: #64748b;
 }
 
 @media (max-width: 575.98px) {

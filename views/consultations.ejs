@@ -13,14 +13,59 @@ function isoDateTimeValue(value) {
 function displayEndTime(value) {
   return value ? `до ${fmtTime(value)}` : "—";
 }
+function consultationCountLabel(count) {
+  const lastTwo = count % 100;
+  const last = count % 10;
+  const word = lastTwo >= 11 && lastTwo <= 14
+    ? "консультацій"
+    : last === 1
+      ? "консультація"
+      : last >= 2 && last <= 4
+        ? "консультації"
+        : "консультацій";
+  return `${count} ${word}`;
+}
+function isSameLocalDay(left, right) {
+  return left.getFullYear() === right.getFullYear()
+    && left.getMonth() === right.getMonth()
+    && left.getDate() === right.getDate();
+}
+const tabItems = [
+  { key: "upcoming", label: "Майбутні" },
+  { key: "overdue", label: "Потребують відмітки", countClass: "view-tab--overdue" },
+  { key: "debt", label: "З боргом", countClass: "view-tab--debt" },
+  { key: "past", label: "Минулі" },
+  { key: "cancelled", label: "Скасовані / перенесені" },
+  { key: "all", label: "Усі" },
+];
+const emptyMessages = {
+  upcoming: "Немає майбутніх консультацій",
+  overdue: "Немає консультацій, що потребують відмітки",
+  debt: "Боргів немає",
+  past: "Немає проведених консультацій",
+  cancelled: "Немає скасованих або перенесених",
+  all: "Консультацій ще немає",
+};
 %>
 <div class="page-header">
   <div>
     <h1>Консультації</h1>
-    <p class="page-subtitle"><%= consultations.length %> консультацій</p>
+    <p class="page-subtitle"><%= consultationCountLabel(consultations.length) %></p>
   </div>
   <a href="/add_consultation" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Додати консультацію</a>
 </div>
+<nav class="view-tabs" aria-label="Вкладки консультацій">
+  <% tabItems.forEach(function(tab) {
+    const count = Number(tabCounts[tab.key] || 0);
+    const isActive = view === tab.key;
+    const hasItems = count > 0;
+  %>
+    <a class="view-tab <%= isActive ? 'active' : '' %> <%= tab.countClass || '' %> <%= hasItems && tab.countClass ? 'has-items' : '' %>" href="/consultations?view=<%= tab.key %>" <%= isActive ? 'aria-current="page"' : '' %>>
+      <span><%= tab.label %></span>
+      <span class="view-tab-count"><%= count %></span>
+    </a>
+  <% }); %>
+</nav>
 <div class="list-results">
 <div class="table-responsive app-card p-0 list-table">
 <table class="table table-compact consultations-table" data-psf data-search="1,2,4,9" data-hint="клієнт, психолог, тема або нотатки (повністю чи частково)" data-filters='[{"col":8,"type":"list","label":"Статус"},{"col":2,"type":"list","label":"Психолог"},{"col":3,"type":"list","label":"Послуга"},{"col":7,"type":"daterange","label":"Дата консультації"},{"col":5,"type":"range","label":"Ціна (грн)"},{"col":6,"type":"range","label":"Залишок (грн)"}]'>
@@ -40,8 +85,17 @@ function displayEndTime(value) {
     </tr>
   </thead>
   <tbody>
-    <% if (consultations.length) { consultations.forEach(function(c) { %>
-      <tr>
+    <% if (consultations.length) { consultations.forEach(function(c) {
+      const consultationDate = new Date(c.consultation_date);
+      const hasValidDate = !Number.isNaN(consultationDate.getTime());
+      const isTodayScheduled = c.status === "Запланована" && hasValidDate && isSameLocalDay(consultationDate, new Date());
+      const needsMark = c.status === "Запланована" && hasValidDate && consultationDate.getTime() < Date.now();
+      const isClosed = c.status === "Скасована" || c.status === "Перенесена";
+      const balance = Number(c.balance || 0);
+      const paidAmount = Number(c.paid_amount || 0);
+      const agreedPrice = Number(c.agreed_price || 0);
+    %>
+      <tr class="<%= isTodayScheduled ? 'row-today' : '' %> <%= needsMark ? 'row-overdue' : '' %>">
         <td class="col-id cell-nowrap text-end"><%= c.consultation_id %></td>
         <td class="cell-long"><div class="cell-clamp" title="<%= c.client_name %>"><%= c.client_name %></div></td>
         <td class="cell-long"><div class="cell-clamp" title="<%= c.specialist_name %>"><%= c.specialist_name %></div></td>
@@ -64,19 +118,25 @@ function displayEndTime(value) {
           <% } %>
         </td>
         <td class="text-end" data-v="<%= c.agreed_price %>"><%= c.agreed_price %>
-          <div class="cell-sub">сплачено <%= Number(c.paid_amount).toFixed(2) %></div>
-        </td>
-        <%
-          const isClosed = c.status === "Скасована" || c.status === "Перенесена";
-          const balance = Number(c.balance || 0);
-          const paidAmount = Number(c.paid_amount || 0);
-        %>
-        <td class="cell-nowrap text-end" data-v="<%= isClosed ? '0' : balance.toFixed(2) %>">
           <% if (isClosed) { %>
-            <span class="text-muted">—</span>
             <% if (paidAmount > 0) { %>
               <div class="cell-sub text-refund">до повернення <%= paidAmount.toFixed(2) %> грн</div>
             <% } %>
+          <% } else if ((c.status === "Проведена" || c.status === "Запланована") && agreedPrice > 0) { %>
+            <div class="cell-sub">
+              <% if (balance <= 0) { %>
+                <span class="payment-badge payment-badge--paid">Сплачено</span>
+              <% } else if (paidAmount > 0) { %>
+                <span class="payment-badge payment-badge--partial">Частково <%= paidAmount.toFixed(2) %> з <%= agreedPrice.toFixed(2) %></span>
+              <% } else { %>
+                <span class="payment-badge <%= c.status === 'Проведена' ? 'payment-badge--unpaid-danger' : 'payment-badge--unpaid-muted' %>">Не сплачено</span>
+              <% } %>
+            </div>
+          <% } %>
+        </td>
+        <td class="cell-nowrap text-end" data-v="<%= isClosed ? '0' : balance.toFixed(2) %>">
+          <% if (isClosed) { %>
+            <span class="text-muted">—</span>
           <% } else if (c.status === "Проведена" && balance > 0) { %>
             <span class="text-danger fw-semibold"><%= balance.toFixed(2) %></span>
           <% } else if (c.status === "Запланована" && balance > 0) { %>
@@ -88,8 +148,15 @@ function displayEndTime(value) {
         </td>
         <td class="cell-nowrap" data-v="<%= isoDateTimeValue(c.consultation_date) %>"><%= fmtDateTime(c.consultation_date) %>
           <div class="cell-sub"><%= displayEndTime(c.end_time) %></div>
+          <% if (isTodayScheduled) { %><div class="cell-sub">Сьогодні</div><% } %>
         </td>
-        <td class="cell-nowrap"><%- include('partials/status-badge', {value: c.status}) %></td>
+        <td class="cell-nowrap" data-v="<%= c.status %>">
+          <% if (needsMark) { %>
+            <span class="badge-status badge-status--attention">Потребує відмітки</span>
+          <% } else { %>
+            <%- include('partials/status-badge', {value: c.status}) %>
+          <% } %>
+        </td>
         <td class="cell-long--wide">
           <% if (c.meeting_place) { %>
             <div class="cell-clamp" title="<%= c.meeting_place %>"><%= c.meeting_place %></div>
@@ -137,7 +204,7 @@ function displayEndTime(value) {
     <% }); } %>
   </tbody>
   <% if (!consultations.length) { %>
-    <tfoot><tr><td colspan="11" class="py-4">Записів немає</td></tr></tfoot>
+    <tfoot><tr><td colspan="11" class="py-4"><%= emptyMessages[view] %></td></tr></tfoot>
   <% } %>
 </table>
 </div>
