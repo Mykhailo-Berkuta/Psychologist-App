@@ -4,12 +4,13 @@ const { runDBCommand } = require("../db/connection");
 const { LEDGER_JOIN, AMOUNTS, DEBT } = require("../services/reportingService");
 const consultationService = require("../services/consultationService");
 const {parseCalendar}=require("../services/calendarService");
-const { STATUS, isActive, id, sqlDateTime, isBusinessError, conflictFromDatabase } = require("../services/businessRules");
+const { STATUS, isActive, id, sqlDateTime, isBusinessError, conflictFromDatabase, fail } = require("../services/businessRules");
 const { isFkRestrict } = require("../db/errors");
 const { serverError } = require("../utils/respond");
+const {wantsJson}=require("../utils/auth");
 
 function wantsJsonError(req) {
-  return req.is("application/json") || req.get("X-Requested-With") === "fetch";
+  return wantsJson(req);
 }
 function businessError(error) {
   return isBusinessError(error) ? error : conflictFromDatabase(error);
@@ -177,7 +178,7 @@ exports.addConsultation = async (req, res, next) => {
       if (wantsJsonError(req)) return res.status(known.statusCode).json({error:known.message,field:known.field||null});
       return renderAddConsultationError(req, res, known.message, known.field, known.statusCode);
     }
-    if (error.code === "ER_CHECK_CONSTRAINT_VIOLATED") return renderAddConsultationError(req, res, "Дані порушують обмеження бази даних");
+    if (error.code === "ER_CHECK_CONSTRAINT_VIOLATED") {const message="Дані порушують обмеження бази даних";return wantsJsonError(req)?res.status(400).json({error:message}):renderAddConsultationError(req,res,message); }
     return next(error);
   }
 };
@@ -211,32 +212,31 @@ exports.showEditForm = async (req, res, next) => {
   }
 };
 
-exports.showRescheduleForm = async (req, res, next) => {
-  try {
-    const rows = await runDBCommand(
-      "SELECT c.consultation_id,c.status,c.consultation_date,(c.consultation_date>NOW()) AS consultation_is_future,c.agreed_price,c.agreed_duration_min, " +
-      "cl.full_name AS client_name,sp.full_name AS specialist_name,COALESCE(st.service_name,'Уточнюється') AS service_name,st.format " +
-      "FROM Consultation c JOIN Client cl ON cl.client_id=c.client_id JOIN Specialist sp ON sp.specialist_id=c.specialist_id " +
-      "LEFT JOIN ServiceType st ON st.service_id=c.service_id WHERE c.consultation_id=?", [id(req.params.id,"Консультація")]);
-    if (!rows.length) return res.status(404).send("Консультацію не знайдено");
-    const consultation = rows[0];
-    if (!isActive(consultation.status) || !Number(consultation.consultation_is_future)) return res.status(409).render("error", {
-      title: "Неможливо перенести консультацію", message: "Перенести можна лише відкриту консультацію, що ще не почалася.",
-    });
-    res.render("reschedule_consultation", { consultation,returnDetail:req.query.return_detail==="1" });
-  } catch (error) {
-    if (businessError(error)) return actionError(res, error, "Перенесення консультації", false);
-    return next(error);
-  }
+async function rescheduleRecord(rawId){
+  const rows=await runDBCommand(
+    "SELECT c.consultation_id,c.status,c.consultation_date,(c.consultation_date>NOW()) AS consultation_is_future,c.agreed_price,c.agreed_duration_min, "+
+    "cl.full_name AS client_name,sp.full_name AS specialist_name,COALESCE(st.service_name,'Уточнюється') AS service_name,st.format "+
+    "FROM Consultation c JOIN Client cl ON cl.client_id=c.client_id JOIN Specialist sp ON sp.specialist_id=c.specialist_id "+
+    "LEFT JOIN ServiceType st ON st.service_id=c.service_id WHERE c.consultation_id=?",[id(rawId,"Консультація")]);
+  if(!rows.length)fail(404,"Консультацію не знайдено");
+  if(!isActive(rows[0].status)||!Number(rows[0].consultation_is_future))fail(409,"Перенести можна лише відкриту консультацію, що ще не почалася.");
+  return rows[0];
+}
+exports.showRescheduleForm=async(req,res,next)=>{
+  try{return res.render("reschedule_consultation",{consultation:await rescheduleRecord(req.params.id),returnDetail:req.query.return_detail==="1",formData:{},error:null,errorField:null});}
+  catch(error){if(businessError(error))return actionError(res,error,"Перенесення консультації",false);return next(error);}
 };
-
-exports.rescheduleConsultation = async (req, res) => {
-  try {
-    const newId=await consultationService.reschedule(req.params.id, req.body);
-    res.redirect(req.body?.return_detail==="1"?"/consultations/"+newId:"/consultations");
-  } catch (error) {
+exports.rescheduleConsultation=async(req,res,next)=>{
+  try{
+    const newId=await consultationService.reschedule(req.params.id,req.body);
+    return res.redirect(req.body?.return_detail==="1"?"/consultations/"+newId:"/consultations");
+  }catch(error){
     const known=businessError(error);
     if(known&&known.field==="consultation_date")known.field="new_consultation_date";
+    if(known&&!wantsJsonError(req)){
+      try{return res.status(known.statusCode).render("reschedule_consultation",{consultation:await rescheduleRecord(req.params.id),returnDetail:req.body?.return_detail==="1",formData:req.body||{},error:known.message,errorField:known.field||null});}
+      catch(renderError){if(businessError(renderError))return actionError(res,renderError,"Перенесення консультації",false);return next(renderError);}
+    }
     return actionError(res,known||error,"Перенесення консультації",Boolean(wantsJsonError(req)));
   }
 };

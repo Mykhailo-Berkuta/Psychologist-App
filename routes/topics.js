@@ -1,5 +1,6 @@
 const express = require("express");
 const router = express.Router();
+router.param("id",require("../utils/validation").numericParam);
 const topicController = require("../controllers/topicController");
 
 router.get("/topics", topicController.getTopics);

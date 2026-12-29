@@ -6,38 +6,46 @@ const { checkDeactivation } = require("../services/bookingService");
 const { isFkRestrict } = require("../db/errors");
 const { syncRemindersForClient } = require("../services/reminderService");
 const { serverError } = require("../utils/respond");
+const {wantsJson}=require("../utils/auth");
 const {
   validateRequiredText,
   validateOptionalText,
   validatePhone,
+  normalizePhone,
   validateEmail,
+  normalizeEmail,
   validateEnum,
   validateDate,
+  firstFieldError,optionalText,
 } = require("../utils/validation");
 
 // Перетворює дату з БД у формат РРРР-ММ-ДД для поля <input type="date">
 function toInputDate(d) {
   if (!d) return "";
+  if(typeof d==="string")return d.slice(0,10);
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
-function validateClientInput(body) {
+async function todayDate(){
+  const [clock]=await runDBCommand("SELECT DATE_FORMAT(CURDATE(),'%Y-%m-%d') AS today");
+  return clock.today;
+}
+function validateClientInput(body,today) {
   body=body||{};
-  const fields=[
+  return firstFieldError([
     ["full_name",()=>validateRequiredText(body.full_name,"ПІБ",150)],
     ["phone",()=>validatePhone(body.phone)],
-    ["email",()=>validateEmail(body.email)],
-    ["birth_date",()=>validateDate(body.birth_date,"Дата народження",{minDate:"1900-01-01",maxToday:true})],
-    ["registration_date",()=>validateDate(body.registration_date,"Дата реєстрації",{required:true,maxToday:true})],
+    ["email",()=>validateEmail(body.email,body.contact_method==="Email")],
+    ["birth_date",()=>validateDate(body.birth_date,"Дата народження",{minDate:"1900-01-01",maxDate:today})],
+    ["registration_date",()=>validateDate(body.registration_date,"Дата реєстрації",{required:true,maxDate:today})],
+    ["registration_date",()=>body.birth_date?.trim()&&body.birth_date.trim()>body.registration_date.trim()?"Дата реєстрації не може бути раніше дати народження":null],
     ["gender",()=>validateEnum(body.gender,["Жінка","Чоловік","Інше"],"Стать",true)],
     ["contact_method",()=>validateEnum(body.contact_method,["Телефон","Telegram","Email"],"Спосіб зв'язку")],
     ["status",()=>validateEnum(body.status,["Активний","На паузі","Завершив терапію"],"Статус")],
     ["contact_source",()=>validateOptionalText(body.contact_source,"Джерело",100)]
-  ];
-  for(const [field,validate] of fields){const error=validate();if(error)return {error,field};}
-  return null;
+  ]);
 }
 
 // Список клієнтів
@@ -68,21 +76,20 @@ exports.getClients = async (req, res, next) => {
 };
 
 // Форма додавання клієнта
-exports.showAddForm = (req, res) => {
-  const todayDate = toInputDate(new Date());
-  res.render("add_client", { registrationDate: todayDate, todayDate, formData: {}, error: null,errorField:null });
+exports.showAddForm=async(req,res,next)=>{
+  try{const today=await todayDate();return res.render("add_client",{registrationDate:today,todayDate:today,formData:{},error:null,errorField:null});}catch(err){next(err);}
 };
 
 // Додавання клієнта
 exports.addClient = async (req, res, next) => {
   try {
-    const validationError = validateClientInput(req.body);
+    const today=await todayDate();
+    const validationError=validateClientInput(req.body,today);
     if (validationError) {
-      if(req.get("X-Requested-With")==="fetch"||req.is("application/json"))return res.status(400).json(validationError);
-      const todayDate = toInputDate(new Date());
+      if(wantsJson(req))return res.status(400).json(validationError);
       return res.status(400).render("add_client", {
-        registrationDate: todayDate,
-        todayDate,
+        registrationDate:today,
+        todayDate:today,
         formData: req.body || {},
         error: validationError.error,errorField:validationError.field,
       });
@@ -98,9 +105,7 @@ exports.addClient = async (req, res, next) => {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         full_name.trim(), birth_date && birth_date.trim() ? birth_date.trim() : null,
-        gender || null, phone.trim(),
-        email && email.trim() ? email.trim() : null,
-        contact_source && contact_source.trim() ? contact_source.trim() : null,
+        gender || null, normalizePhone(phone),normalizeEmail(email),optionalText(contact_source),
         contact_method, registration_date.trim(), status,
       ]
     );
@@ -159,7 +164,17 @@ exports.getClientConsultations = async (req, res, next) => {
         [clientId]
       );
 
-      return {client:clients[0],metrics:consultationTotals(consultations),consultations,payments:await paymentHistory(query,clientId)};
+      const client=clients[0];
+      // Non-blocking, exact contact similarity warning only; family members
+      // can share contact details. No other client's information is exposed.
+      const phone=validatePhone(client.phone)?null:normalizePhone(client.phone);
+      const email=validateEmail(client.email)?null:normalizeEmail(client.email);
+      const [duplicates]=await query(`SELECT COUNT(*) AS n FROM Client WHERE client_id<>? AND
+        ((? IS NOT NULL AND REPLACE(REPLACE(REPLACE(REPLACE(TRIM(phone),' ',''),'(',''),')',''),'-','')=?)
+         OR (? IS NOT NULL AND LOWER(TRIM(email))=LOWER(?)))`,[clientId,phone,phone,email,email]);
+      return {client,metrics:consultationTotals(consultations),consultations,payments:await paymentHistory(query,clientId),
+        possibleDuplicateCount:Number(duplicates.n),phoneLink:phone,emailLink:email,
+        contactWarning:Boolean(validatePhone(client.phone)||validateEmail(client.email,client.contact_method==="Email"))};
     });
     if(!data)return res.status(404).render("error",{title:"Клієнта не знайдено",message:"Клієнта з таким ідентифікатором не існує."});
     res.set("Cache-Control","no-store");
@@ -174,7 +189,7 @@ exports.getClientConsultations = async (req, res, next) => {
 exports.showEditForm = async (req, res, next) => {
   try {
     const clients = await runDBCommand(
-      "SELECT * FROM Client WHERE client_id = ?", [req.params.id]
+      "SELECT * FROM Client WHERE client_id = ?", [id(req.params.id,"Клієнт")]
     );
     if (clients.length === 0) {
       return res.status(404).send("Клієнта не знайдено");
@@ -184,7 +199,7 @@ exports.showEditForm = async (req, res, next) => {
       client,
       birth: toInputDate(client.birth_date),
       registrationDate: toInputDate(client.registration_date),
-      todayDate: toInputDate(new Date()),
+      todayDate: await todayDate(),
     });
   } catch (err) {
     return next(err);
@@ -194,7 +209,8 @@ exports.showEditForm = async (req, res, next) => {
 // Оновлення клієнта (запит PUT)
 exports.updateClient = async (req, res) => {
   try {
-    const validationError = validateClientInput(req.body);
+    const today=await todayDate();
+    const validationError=validateClientInput(req.body,today);
     if (validationError) {
       return res.status(400).json(validationError);
     }
@@ -203,18 +219,19 @@ exports.updateClient = async (req, res) => {
       full_name, birth_date, gender, phone, email, contact_source,
       contact_method, registration_date, status,
     } = req.body;
-    const updatedPhone = phone.trim();
-    const updatedEmail = email && email.trim() ? email.trim() : null;
+    const clientId=id(req.params.id,"Клієнт");
+    const updatedPhone=normalizePhone(phone);
+    const updatedEmail=normalizeEmail(email);
     await transaction(async (conn) => {
       const existingClients = await conn.query(
         `SELECT phone, email, contact_method, status
          FROM Client
          WHERE client_id = ? FOR UPDATE`,
-        [id(req.params.id, "Клієнт")]
+        [clientId]
       );
       if (!existingClients.length) fail(404, "Клієнта не знайдено");
       if (status !== "Активний" && existingClients[0].status !== status) {
-        await checkDeactivation(conn, "client_id", id(req.params.id, "Клієнт"));
+        await checkDeactivation(conn, "client_id", clientId);
       }
       await conn.query(
         `UPDATE Client
@@ -224,23 +241,23 @@ exports.updateClient = async (req, res) => {
         [
           full_name.trim(), birth_date && birth_date.trim() ? birth_date.trim() : null,
           gender || null, updatedPhone, updatedEmail,
-          contact_source && contact_source.trim() ? contact_source.trim() : null,
-          contact_method, registration_date.trim(), status, req.params.id,
+          optionalText(contact_source),
+          contact_method, registration_date.trim(), status, clientId,
         ]
       );
 
       const oldClient = existingClients[0];
       if (oldClient && (
-        oldClient.phone !== updatedPhone
-        || oldClient.email !== updatedEmail
+        (validatePhone(oldClient.phone)?oldClient.phone:normalizePhone(oldClient.phone))!==updatedPhone
+        || (validateEmail(oldClient.email)?oldClient.email:normalizeEmail(oldClient.email))!==updatedEmail
         || oldClient.contact_method !== contact_method
       )) {
-        await syncRemindersForClient(conn, req.params.id);
+        await syncRemindersForClient(conn, clientId);
       }
     });
-    res.json({ redirect: req.body?.return_detail==="1"?"/clients/"+id(req.params.id,"Клієнт"):"/clients" });
+    res.json({ redirect: req.body?.return_detail==="1"?"/clients/"+clientId:"/clients" });
   } catch (err) {
-    if (isBusinessError(err)) return res.status(err.statusCode).json({error:err.message});
+    if (isBusinessError(err)) return res.status(err.statusCode).json({error:err.message,field:err.field});
     serverError(res, err, "Оновлення клієнта", true);
   }
 };
@@ -248,14 +265,15 @@ exports.updateClient = async (req, res) => {
 // Видалення клієнта (запит DELETE)
 exports.deleteClient = async (req, res) => {
   try {
-    await runDBCommand("DELETE FROM Client WHERE client_id = ?", [req.params.id]);
+    const result=await runDBCommand("DELETE FROM Client WHERE client_id=?",[id(req.params.id,"Клієнт")]);
+    if(!result.affectedRows)fail(404,"Клієнта не знайдено");
     res.json({ redirect: "/clients" });
   } catch (err) {
     if (isFkRestrict(err)) {
       try {
         const rows = await runDBCommand(
           "SELECT COUNT(*) AS consultation_count FROM Consultation WHERE client_id = ?",
-          [req.params.id]
+          [id(req.params.id,"Клієнт")]
         );
         return res.status(409).json({
           error: `Неможливо видалити клієнта: у нього є консультації (${rows[0].consultation_count}). Щоб припинити роботу з клієнтом, змініть його статус на «Завершив терапію».`,
@@ -264,6 +282,7 @@ exports.deleteClient = async (req, res) => {
         return serverError(res, countError, "Підрахунок консультацій клієнта", true);
       }
     }
-    serverError(res, err, "Видалення клієнта", true);
+    if(isBusinessError(err))return res.status(err.statusCode).json({error:err.message,field:err.field});
+    serverError(res, err, "CLIENT_DELETE", true);
   }
 };

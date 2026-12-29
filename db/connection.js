@@ -1,5 +1,6 @@
 if (process.env.PSYCHOLOGIST_SKIP_DOTENV !== "1") require("dotenv").config();
 const mysql = require("mysql2/promise");
+const {logError}=require("../utils/respond");
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST,
@@ -53,7 +54,7 @@ async function runDBTransaction(callback, options = {}) {
       } catch (rollbackError) {
         err.transactionRollbackFailed = true;
         connection.destroy();
-        console.error("Не вдалося відкотити транзакцію:", rollbackError);
+        logError("TRANSACTION_ROLLBACK",rollbackError);
       }
     }
     throw err;

@@ -116,12 +116,12 @@ const dashboardDate = `${weekdayNames[today.getDay()]}, ${today.getDate()} ${mon
           <% } else if (Number(consultation.balance) > 0) { %>
             <a class="btn btn-sm btn-success" href="/add_payment?consultation_id=<%= consultation.consultation_id %>">Оплатити</a>
           <% } else if (Number(consultation.balance) === 0) { %>
-            <button type="button" class="btn btn-sm btn-success" onclick="completeConsultation('<%= consultation.consultation_id %>')">Провести</button>
+            <button type="button" class="btn btn-sm btn-success" data-ui-action="complete-consultation" data-id="<%= consultation.consultation_id %>">Провести</button>
           <% } else { %>
             <a class="btn btn-sm btn-outline-danger" href="/add_payment?mode=refund&amp;consultation_id=<%= consultation.consultation_id %>">Повернення</a>
           <% } %>
-          <button type="button" class="btn btn-sm btn-outline-secondary" onclick="markNoShow('<%= consultation.consultation_id %>')">Неявка</button>
-          <button type="button" class="btn btn-sm btn-outline-danger" data-id="<%= consultation.consultation_id %>" data-title="<%= consultation.client_name %> · <%= consultation.consultation_date_label %>" onclick="openCancelModal(this.dataset.id, this.dataset.title)">Скасувати</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-ui-action="no-show" data-id="<%= consultation.consultation_id %>">Неявка</button>
+          <button type="button" class="btn btn-sm btn-outline-danger" data-id="<%= consultation.consultation_id %>" data-title="<%= consultation.client_name %> · <%= consultation.consultation_date_label %>" data-ui-action="cancel-consultation">Скасувати</button>
         </div>
       </div>
     <% }); %>

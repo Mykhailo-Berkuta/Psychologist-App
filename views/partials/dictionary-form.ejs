@@ -1,0 +1,55 @@
+<%
+  const definitions={
+    service:[
+      {name:"service_name",label:"Назва",type:"text",required:true,maxlength:150},
+      {name:"format",label:"Формат",options:["Онлайн","Офлайн"],required:true},
+      {name:"duration_min",label:"Тривалість (хв)",type:"number",required:true,min:1,max:480,step:"1"},
+      {name:"price",label:"Ціна (грн)",type:"number",required:true,min:0,max:99999.99,step:"0.01"},
+      {name:"description",label:"Опис",type:"textarea",maxlength:255}
+    ],
+    specialist:[
+      {name:"full_name",label:"ПІБ",type:"text",required:true,maxlength:150},
+      {name:"specialization",label:"Спеціалізація",type:"text",required:true,maxlength:150},
+      {name:"education",label:"Освіта",type:"text",required:true,maxlength:255},
+      {name:"experience_years",label:"Стаж (років)",type:"number",required:true,min:0,max:100,step:"1"},
+      {name:"phone",label:"Телефон",type:"tel",required:true,maxlength:20},
+      {name:"email",label:"Email",type:"email",maxlength:255},
+      {name:"status",label:"Статус",options:["Працює","У відпустці","Не працює"],required:true}
+    ],
+    topic:[
+      {name:"topic_name",label:"Назва",type:"text",required:true,maxlength:150},
+      {name:"category",label:"Категорія",type:"text",maxlength:100,list:true},
+      {name:"description",label:"Опис",type:"textarea",maxlength:4000}
+    ]
+  };
+  const path=kind==="service"?"/services":kind==="specialist"?"/specialists":"/topics";
+  const action=editing?path+"/"+recordId:"/add_"+kind;
+  const success=editing?"Зміни збережено":kind==="service"?"Послугу додано":kind==="specialist"?"Психолога додано":"Тему додано";
+  const val=name=>typeof values[name]==="string"||typeof values[name]==="number"?String(values[name]):"";
+%>
+<form action="<%= action %>" method="post" class="app-card payment-form" data-success="<%= success %>" <% if(editing){ %>data-native data-json-method="PUT"<% } %>>
+  <%- include("csrf-field") %>
+  <% if(error){ %><div class="alert alert-danger form-error" role="alert" tabindex="-1"><%= error %></div><% } %>
+  <% definitions[kind].forEach(field=>{const fid="catalog-"+field.name,invalid=field.name===errorField; %>
+    <div class="mb-3">
+      <label class="form-label" for="<%= fid %>"><%= field.label %><%= field.required?" *":"" %></label>
+      <% if(field.options){ %>
+        <select id="<%= fid %>" class="form-select <%= invalid?'is-invalid':'' %>" name="<%= field.name %>" <%= field.required?'required':'' %> aria-invalid="<%= invalid %>">
+          <% if(!field.options.includes(val(field.name))&&val(field.name)!==""){ %><option value="" selected>Оберіть коректне значення</option><% } %>
+          <% field.options.forEach(option=>{ %><option value="<%= option %>" <%= val(field.name)===option?'selected':'' %>><%= option %></option><% }); %>
+        </select>
+      <% } else if(field.type==="textarea"){ %>
+        <textarea id="<%= fid %>" class="form-control <%= invalid?'is-invalid':'' %>" name="<%= field.name %>" rows="3" maxlength="<%= field.maxlength %>" aria-invalid="<%= invalid %>"><%= val(field.name) %></textarea>
+      <% } else { %>
+        <input id="<%= fid %>" class="form-control <%= invalid?'is-invalid':'' %>" type="<%= field.type %>" name="<%= field.name %>" value="<%= val(field.name) %>" <%= field.required?'required':'' %> aria-invalid="<%= invalid %>"
+          <% if(field.maxlength){ %>maxlength="<%= field.maxlength %>"<% } %><% if(field.min!==undefined){ %>min="<%= field.min %>"<% } %>
+          <% if(field.max!==undefined){ %>max="<%= field.max %>"<% } %><% if(field.step){ %>step="<%= field.step %>"<% } %><% if(field.list){ %>list="topicCategories"<% } %>>
+        <% if(field.list){ %><datalist id="topicCategories"><% categories.forEach(category=>{ %><option value="<%= category %>"></option><% }); %></datalist><% } %>
+      <% } %>
+      <% if(invalid){ %><div class="invalid-feedback"><%= error %></div><% } %>
+    </div>
+  <% }); %>
+  <button type="submit" class="btn btn-primary"><%= editing?"Зберегти зміни":"Зберегти" %></button>
+  <a href="<%= path %>" class="btn btn-outline-secondary">Скасувати</a>
+  <% if(editing){ %><noscript><p class="small text-danger mt-2">Для збереження потрібно увімкнути JavaScript.</p></noscript><% } %>
+</form>

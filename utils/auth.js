@@ -1,100 +1,77 @@
-const crypto = require("crypto");
+"use strict";
 
-const failedLoginAttempts = new Map();
-const MAX_FAILED_ATTEMPTS = 5;
-const LOCKOUT_MS = 5 * 60 * 1000;
+const crypto=require("node:crypto");
+const {promisify}=require("node:util");
+const scrypt=promisify(crypto.scrypt);
 
-function verifyPassword(password, stored) {
-  if (typeof password !== "string" || typeof stored !== "string") return false;
-  const parts = stored.split("$");
-  if (
-    parts.length !== 3
-    || parts[0] !== "scrypt"
-    || !/^[0-9a-f]{32}$/i.test(parts[1])
-    || !/^[0-9a-f]{128}$/i.test(parts[2])
-  ) {
-    return false;
+const HASH=/^scrypt\$[0-9a-f]{32}\$[0-9a-f]{128}$/i;
+function validPasswordHash(value){return typeof value==="string"&&HASH.test(value);}
+
+async function verifyPassword(password,stored){
+  if(typeof password!=="string"||!password||Buffer.byteLength(password,"utf8")>1024||!validPasswordHash(stored))return false;
+  const [,salt,digest]=stored.split("$");
+  try{
+    const actual=await scrypt(password,Buffer.from(salt,"hex"),64);
+    return crypto.timingSafeEqual(Buffer.from(actual),Buffer.from(digest,"hex"));
+  }catch{return false;}
+}
+
+// No protocol-relative URL, backslash, raw/encoded controls or normalization
+// to an external origin. Only return the canonical local path.
+function safeNext(value){
+  if(typeof value!=="string"||value.length>2048||!value.startsWith("/")||value.startsWith("//")||/[\x00-\x1f\x7f\\]/.test(value))return "/";
+  try{
+    const decoded=decodeURIComponent(value);
+    if(decoded.startsWith("//")||/[\x00-\x1f\x7f\\]/.test(decoded))return "/";
+    const local="http://psychologist.invalid",url=new URL(value,local);
+    if(url.origin!==local||url.pathname.startsWith("//"))return "/";
+    return url.pathname+url.search+url.hash;
+  }catch{return "/";}
+}
+function wantsJson(req){
+  return req.method!=="GET"&&req.method!=="HEAD"&&req.method!=="OPTIONS"&&Boolean(req.is("application/json")||req.get("X-Requested-With")==="fetch")||
+    Boolean(req.xhr||String(req.get("Accept")||"").includes("application/json"));
+}
+function requireAuth(req,res,next){
+  if(req.session&&req.session.user)return next();
+  if(req.method!=="GET"&&req.method!=="HEAD"||wantsJson(req)){
+    return res.status(401).json({error:"Сесію завершено. Увійдіть знову.",login:"/login"});
   }
+  return res.redirect("/login?next="+encodeURIComponent(safeNext(req.originalUrl)));
+}
 
-  try {
-    const salt = Buffer.from(parts[1], "hex");
-    const expectedHash = Buffer.from(parts[2], "hex");
-    const actualHash = crypto.scryptSync(password, salt, 64);
-    return crypto.timingSafeEqual(actualHash, expectedHash);
-  } catch {
-    return false;
+// Reserve attempts before expensive asynchronous scrypt. Expire partial
+// attempts; cap the IP map and concurrent work. No attacker-controlled keys
+// or credentials are logged, and no global trust of forwarding headers.
+function createLoginLimiter({now=Date.now,maxAttempts=5,windowMs=5*60*1000,maxKeys=2048,maxConcurrent=4}={}){
+  const records=new Map();let active=0;
+  const retrySeconds=until=>Math.max(1,Math.ceil((until-now())/1000));
+  function prune(time){
+    for(const [key,record] of records)if(record.pending===0&&record.until<=time)records.delete(key);
   }
-}
-
-function safeNext(value) {
-  if (
-    typeof value === "string"
-    && value.startsWith("/")
-    && !value.startsWith("//")
-    && !value.includes("\\")
-  ) {
-    return value;
+  function reserve(ip){
+    const time=now();prune(time);
+    const key=String(ip||"unknown").slice(0,128);
+    let r=records.get(key);
+    if(r&&r.attempts>=maxAttempts&&r.until>time)return {allowed:false,retryAfter:retrySeconds(r.until)};
+    if(active>=maxConcurrent)return {allowed:false,retryAfter:1};
+    if(!r&&records.size>=maxKeys)return {allowed:false,retryAfter:1};
+    if(!r){r={attempts:0,pending:0,until:time+windowMs};records.set(key,r);}
+    r.attempts++;r.pending++;active++;
+    if(r.attempts>=maxAttempts)r.until=time+windowMs;
+    let finished=false;
+    return {allowed:true,finish(success){
+      if(finished)return 0;finished=true;active--;r.pending--;
+      if(success){
+        if(r.pending===0)records.delete(key);
+        else {r.attempts=r.pending;r.until=now()+windowMs;}
+        return 0;
+      }
+      return r.attempts>=maxAttempts?retrySeconds(r.until):0;
+    }};
   }
-  return "/";
+  return {reserve, size:()=>records.size, active:()=>active};
 }
-
-function requireAuth(req, res, next) {
-  if (req.session && req.session.user) {
-    return next();
-  }
-
-  const acceptsJson = String(req.get("Accept") || "").includes("application/json");
-  if (req.xhr || acceptsJson || req.method !== "GET") {
-    return res.status(401).json({
-      error: "Сесію завершено. Увійдіть знову.",
-      login: "/login",
-    });
-  }
-
-  const nextPath = encodeURIComponent(safeNext(req.originalUrl)).replace(/%2F/gi, "/");
-  return res.redirect(`/login?next=${nextPath}`);
-}
-
-function getLoginBlockMinutes(ip) {
-  const attempt = failedLoginAttempts.get(ip);
-  if (!attempt || !attempt.blockedUntil) return 0;
-  const remaining = attempt.blockedUntil - Date.now();
-  if (remaining <= 0) {
-    failedLoginAttempts.delete(ip);
-    return 0;
-  }
-  return Math.ceil(remaining / 60000);
-}
-
-function recordFailedLogin(ip) {
-  const current = failedLoginAttempts.get(ip);
-  const failures = current && current.blockedUntil > Date.now()
-    ? current.failures
-    : current && !current.blockedUntil
-      ? current.failures
-      : 0;
-  const nextFailures = failures + 1;
-  const blockedUntil = nextFailures >= MAX_FAILED_ATTEMPTS
-    ? Date.now() + LOCKOUT_MS
-    : null;
-  failedLoginAttempts.set(ip, { failures: nextFailures, blockedUntil });
-  return blockedUntil ? Math.ceil(LOCKOUT_MS / 60000) : 0;
-}
-
-function resetFailedLogins(ip) {
-  failedLoginAttempts.delete(ip);
-}
-
-function delayFailedLogin() {
-  return new Promise((resolve) => setTimeout(resolve, 300));
-}
-
-module.exports = {
-  delayFailedLogin,
-  getLoginBlockMinutes,
-  recordFailedLogin,
-  requireAuth,
-  resetFailedLogins,
-  safeNext,
-  verifyPassword,
-};
+const loginLimiter=createLoginLimiter();
+function delayFailedLogin(){return new Promise(resolve=>setTimeout(resolve,300));}
+module.exports={validPasswordHash,verifyPassword,safeNext,wantsJson,requireAuth,createLoginLimiter,loginLimiter,delayFailedLogin};

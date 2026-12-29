@@ -18,6 +18,7 @@ function input(body = {}, isNew = false) {
   body = body || {};
   const submittedTopics = body.topic_ids == null || body.topic_ids === "" ? [] :
     Array.isArray(body.topic_ids) ? body.topic_ids : [body.topic_ids];
+  if(submittedTopics.length>128)fail(400,"Занадто багато тем (до 128)","topic_ids");
   const topics = [...new Set(submittedTopics.map(value => withField("topic_ids",()=>id(value, "Тема"))))];
   if (isNew && body.status != null && body.status !== STATUS.PLANNED) fail(400, "Нова консультація має статус «Запланована»");
   if (body.cancel_reason != null && body.cancel_reason !== "") fail(400, "Для скасування використовуйте окрему дію");
@@ -26,7 +27,7 @@ function input(body = {}, isNew = false) {
     serviceId: withField("service_id",()=>id(body.service_id, "Послуга", true)), start: sqlDateTime(body.consultation_date),
     price: withField("agreed_price",()=>cents(body.agreed_price, { label: "Узгоджена ціна", ...(isNew ? { max: FORM_PRICE_MAX } : {}) })),
     meetingPlace: withField("meeting_place",()=>optionalText(body.meeting_place, "Місце проведення", 255)),
-    notes: withField("notes",()=>optionalText(body.notes, "Нотатки", 500)), topicIds: topics,
+    notes: withField("notes",()=>optionalText(body.notes, "Нотатки", 500,{multiline:true})), topicIds: topics,
     submittedStatus: body.status,
   };
 }
@@ -104,7 +105,7 @@ async function reschedule(rawId, body = {}) {
   body = body || {};
   const consultationId = id(rawId, "Консультація");
   const start = sqlDateTime(body.new_consultation_date, "Нова дата й час");
-  const reason = withField("reason",()=>requiredText(body.reason, "Причина переносу", 255));
+  const reason = withField("reason",()=>requiredText(body.reason, "Причина переносу", 255,{multiline:true}));
   return transaction(async conn => {
     const { consultation: current, locked } = await lockExisting(conn, consultationId);
     assertOpen(current);
@@ -185,7 +186,7 @@ async function closeWithoutService(rawId, status, reason = null) {
     return { pendingRefund: decimal(net > 0n ? net : 0n), invalidLegacyBalance: net < 0n };
   });
 }
-function cancel(rawId, body = {}) { return closeWithoutService(rawId, STATUS.CANCELLED, requiredText((body || {}).reason, "Причина скасування", 255)); }
+function cancel(rawId, body = {}) { return closeWithoutService(rawId, STATUS.CANCELLED, requiredText((body || {}).reason, "Причина скасування", 255,{multiline:true})); }
 function noShow(rawId) { return closeWithoutService(rawId, STATUS.NO_SHOW); }
 
 async function remove(rawId) {

@@ -6,13 +6,13 @@
 <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 <script src="/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
 <script src="/js/ui.js"></script>
-<script>
+<script<% if(typeof cspNonce==='string'){ %> nonce="<%= cspNonce %>"<% } %>>
 document.querySelectorAll('.actions .btn-icon[title]').forEach(el => {
   new bootstrap.Tooltip(el);
   el.addEventListener('click', () => bootstrap.Tooltip.getInstance(el)?.hide());
 });
 </script>
-<script>
+<script<% if(typeof cspNonce==='string'){ %> nonce="<%= cspNonce %>"<% } %>>
 async function completeConsultation(id) {
   if (await ui.confirm({
     title: "Позначити консультацію проведеною?",
@@ -30,7 +30,7 @@ async function confirmConsultation(id) {
 async function markNoShow(id) {
   if (!await ui.confirm({ title: "Позначити неявку?", message: "Якщо була оплата, вона залишиться до оформлення повернення.", confirmText: "Неявка", variant: "danger" })) return;
   try {
-    const response = await fetch("/consultations/" + encodeURIComponent(id) + "/no-show", {method:"POST"});
+    const response = await fetch("/consultations/" + encodeURIComponent(id) + "/no-show", {method:"POST",headers:ui.csrfHeaders(),credentials:"same-origin"});
     if(response.status===401){location.href="/login";return;}
     const result = await response.json();
     if (!response.ok) return ui.error(result.error || "Не вдалося позначити неявку");
@@ -103,7 +103,8 @@ document.getElementById("cancelConsultationForm").addEventListener("submit", asy
   try {
     const response = await fetch(`/consultations/${encodeURIComponent(id)}/cancel`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: ui.csrfHeaders({ "Content-Type": "application/json" }),
+      credentials: "same-origin",
       body: JSON.stringify({ reason }),
     });
     if(response.status===401){location.href="/login";return;}
@@ -160,7 +161,8 @@ async function sendRequest(url, method, body) {
   try {
     const res = await fetch(url, {
       method: method,
-      headers: { "Content-Type": "application/json" },
+      headers: ui.csrfHeaders({ "Content-Type": "application/json" }),
+      credentials:"same-origin",
       body: body ? JSON.stringify(body) : undefined,
     });
     if (res.status === 401) {
@@ -189,6 +191,26 @@ async function sendRequest(url, method, body) {
     ui.error("Не вдалося з'єднатися із сервером");
   }
 }
+// All actions are explicit data attributes; no inline event-handler scripts.
+document.addEventListener("click",event=>{
+  const button=event.target.closest?.("[data-ui-action]");
+  if(!button||button.disabled)return;
+  switch(button.dataset.uiAction){
+    case "complete-consultation": return completeConsultation(button.dataset.id);
+    case "confirm-consultation": return confirmConsultation(button.dataset.id);
+    case "no-show": return markNoShow(button.dataset.id);
+    case "cancel-consultation": return openCancelModal(button.dataset.id,button.dataset.title);
+    case "delete-consultation": return deleteConsultation(button.dataset.id);
+    case "delete-client": return deleteClient(button.dataset.id);
+    case "retry-reminder": return retryReminder(button);
+    case "archive-service": return archiveService(button.dataset.id,button.dataset.archive==="1");
+    case "delete-service": return deleteService(button.dataset.id);
+    case "delete-specialist": return deleteSpecialist(button.dataset.id);
+    case "archive-topic": return archiveTopic(button.dataset.id,button.dataset.archive==="1");
+    case "delete-topic": return deleteTopic(button.dataset.id);
+  }
+});
+
 </script>
 <script src="/psf.js"></script>
 </body>

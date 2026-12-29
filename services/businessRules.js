@@ -59,13 +59,13 @@ function decimal(value) {
   return (value < 0n ? "-" : "") + (abs / 100n).toString() + "." + (abs % 100n).toString().padStart(2, "0");
 }
 
-function optionalText(value, label, max) {
-  const error = validateOptionalText(value, label, max);
+function optionalText(value, label, max, options = {}) {
+  const error = validateOptionalText(value, label, max, options);
   if (error) fail(400, error);
   return value == null ? null : value.trim() || null;
 }
-function requiredText(value, label, max) {
-  const error = validateRequiredText(value, label, max);
+function requiredText(value, label, max, options = {}) {
+  const error = validateRequiredText(value, label, max, options);
   if (error) fail(400, error);
   return value.trim();
 }

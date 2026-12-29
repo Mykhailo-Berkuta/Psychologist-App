@@ -1,5 +1,7 @@
 <%- include('partials/header', {title: 'Перенести консультацію'}) %>
 <h1 class="my-4">Перенести консультацію</h1>
+<% const values=typeof formData!=="undefined"?formData:{};const field=typeof errorField!=="undefined"?errorField:null; %>
+<% if(typeof error==="string"&&error){ %><div class="alert alert-danger form-error" role="alert"><%= error %></div><% } %>
 
 <div class="card mb-4">
   <div class="card-body">
@@ -21,14 +23,15 @@
 </div>
 
 <form action="/consultations/<%= consultation.consultation_id %>/reschedule" method="post" class="app-card payment-form" data-success="Консультацію перенесено">
+  <%- include("partials/csrf-field") %>
   <% if(typeof returnDetail!=="undefined"&&returnDetail){ %><input type="hidden" name="return_detail" value="1"><% } %>
   <div class="mb-3">
     <label for="newConsultationDate" class="form-label">Нова дата й час</label>
-    <input type="datetime-local" class="form-control" id="newConsultationDate" name="new_consultation_date" required>
+    <input type="datetime-local" class="form-control <%= field==='new_consultation_date'?'is-invalid':'' %>" id="newConsultationDate" name="new_consultation_date" value="<%= values.new_consultation_date||'' %>" aria-invalid="<%= field==='new_consultation_date' %>" required>
   </div>
   <div class="mb-3">
     <label for="reason" class="form-label">Причина переносу</label>
-    <textarea class="form-control" id="reason" name="reason" rows="3" maxlength="255" required></textarea>
+    <textarea class="form-control <%= field==='reason'?'is-invalid':'' %>" id="reason" name="reason" rows="3" maxlength="255" aria-invalid="<%= field==='reason' %>" required><%= values.reason||'' %></textarea>
   </div>
   <button type="submit" class="btn btn-primary mb-4">Перенести консультацію</button>
   <a href="<%= typeof returnDetail!=="undefined"&&returnDetail?'/consultations/'+consultation.consultation_id:'/consultations' %>" class="btn btn-outline-secondary mb-4">Скасувати</a>

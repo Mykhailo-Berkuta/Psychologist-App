@@ -87,7 +87,7 @@ function isoDateValue(value) {
                 <li><a href="/reports/client/<%= c.client_id %>" class="dropdown-item" target="_blank"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>Картка клієнта (PDF)</a></li>
                 <li><a href="/edit_client/<%= c.client_id %>" class="dropdown-item"><i class="bi bi-pencil-square" aria-hidden="true"></i>Редагувати</a></li>
                 <li><hr class="dropdown-divider"></li>
-                <li><button type="button" class="dropdown-item text-danger" data-id="<%= c.client_id %>" onclick="deleteClient(this.dataset.id)"><i class="bi bi-trash3" aria-hidden="true"></i>Видалити</button></li>
+                <li><button type="button" class="dropdown-item text-danger" data-id="<%= c.client_id %>" data-ui-action="delete-client"><i class="bi bi-trash3" aria-hidden="true"></i>Видалити</button></li>
               </ul>
             </div>
           </div>
@@ -102,7 +102,7 @@ function isoDateValue(value) {
 </div>
 </div>
 
-<script>
+<script<% if(typeof cspNonce==='string'){ %> nonce="<%= cspNonce %>"<% } %>>
 async function deleteClient(id) {
   if (await ui.confirm({
     title: "Видалити клієнта?",

@@ -1,5 +1,7 @@
 <%- include('partials/header', {title: mode === "refund" ? "Оформити повернення" : "Додати оплату"}) %>
 <h1 class="my-4"><%= mode === "refund" ? "Оформити повернення" : "Додати оплату" %></h1>
+<% const fieldError=typeof errorField!=="undefined"?errorField:null; %>
+<% if(typeof error==="string"&&error){ %><div class="alert alert-danger form-error" role="alert" tabindex="-1"><%= error %></div><% } %>
 <% if (mode === "refund") { %>
   <div class="alert alert-warning">Записуйте повернення лише після фактичної передачі коштів клієнту. Скасування чи неявка самі по собі не означають, що кошти повернено.</div>
 <% } %>
@@ -8,10 +10,12 @@
   <a href="/payments" class="btn btn-secondary">До списку оплат</a>
 <% } else { %>
 <form action="/add_payment" method="post" class="app-card payment-form" data-success="<%= mode === "refund" ? "Повернення записано" : "Оплату додано" %>">
+  <%- include("partials/csrf-field") %>
   <% if(typeof returnDetail!=="undefined"&&returnDetail){ %><input type="hidden" name="return_detail" value="1"><% } %>
   <div class="mb-3">
     <label class="form-label" for="paymentConsultation">Консультація</label>
-    <select class="form-select" id="paymentConsultation" name="consultation_id" required>
+    <select class="form-select" id="paymentConsultation" name="consultation_id" required aria-invalid="<%= fieldError==='consultation_id' %>">
+      <% if(selectedConsultationId==null){ %><option value="" selected>Оберіть консультацію</option><% } %>
       <% consultations.forEach(function(c) { %>
         <option value="<%= c.consultation_id %>" data-max="<%= c.max_amount %>" data-net="<%= c.net_paid %>" data-price="<%= c.agreed_price %>" data-type="<%= c.default_type %>" <%= Number(c.consultation_id) === Number(selectedConsultationId) ? "selected" : "" %>><%= c.client_name %> — <%= fmtDateTime(c.consultation_date) %> — <%= c.status %></option>
       <% }); %>
@@ -20,18 +24,17 @@
   </div>
   <div class="mb-3">
     <label class="form-label" for="payment-date"><%= mode === "refund" ? "Дата повернення" : "Дата оплати" %></label>
-    <input id="payment-date" type="date" class="form-control" name="payment_date" value="<%= paymentDate %>" max="<%= paymentDate %>" required>
+    <input id="payment-date" type="date" class="form-control <%= fieldError==='payment_date'?'is-invalid':'' %>" name="payment_date" aria-invalid="<%= fieldError==='payment_date' %>" value="<%= paymentDate %>" max="<%= typeof maxPaymentDate!=="undefined"?maxPaymentDate:paymentDate %>" required>
   </div>
   <div class="mb-3">
     <label class="form-label" for="paymentAmount">Сума (грн)</label>
-    <input type="number" class="form-control" id="paymentAmount" name="amount" step="0.01" min="0.01" max="<%= amount %>" value="<%= amount %>" required>
+    <input type="number" class="form-control <%= fieldError==='amount'?'is-invalid':'' %>" aria-invalid="<%= fieldError==='amount' %>" id="paymentAmount" name="amount" step="0.01" min="0.01" max="<%= typeof maxAmount!=="undefined"?maxAmount:amount %>" value="<%= amount %>" required>
   </div>
   <div class="mb-3">
     <label class="form-label" for="payment-method">Спосіб <%= mode === "refund" ? "повернення" : "оплати" %></label>
-    <select class="form-select" id="payment-method" name="payment_method" required>
-      <option value="Готівка">Готівка</option>
-      <option value="Картка">Картка</option>
-      <option value="Переказ">Переказ</option>
+    <select class="form-select <%= fieldError==='payment_method'?'is-invalid':'' %>" aria-invalid="<%= fieldError==='payment_method' %>" id="payment-method" name="payment_method" required>
+      <% const method=typeof paymentMethod==="string"?paymentMethod:"Готівка";if(!["Готівка","Картка","Переказ"].includes(method)){ %><option value="" selected>Оберіть спосіб</option><% } %>
+      <% ["Готівка","Картка","Переказ"].forEach(m=>{ %><option value="<%= m %>" <%= method===m?"selected":"" %>><%= m %></option><% }); %>
     </select>
   </div>
   <div class="mb-3">
@@ -40,7 +43,8 @@
       <p class="form-control-plaintext">Повернення</p>
       <input type="hidden" name="payment_type" value="Повернення">
     <% } else { %>
-      <select class="form-select" id="paymentType" name="payment_type" required>
+      <select class="form-select <%= fieldError==='payment_type'?'is-invalid':'' %>" aria-invalid="<%= fieldError==='payment_type' %>" id="paymentType" name="payment_type" required>
+        <% if(!["Передоплата","Оплата"].includes(paymentType)){ %><option value="" selected>Оберіть тип</option><% } %>
         <option value="Передоплата" <%= paymentType === "Передоплата" ? "selected" : "" %>>Передоплата</option>
         <option value="Оплата" <%= paymentType === "Оплата" ? "selected" : "" %>>Оплата</option>
       </select>
@@ -48,26 +52,27 @@
   </div>
   <div class="mb-3">
     <label class="form-label" for="receipt-number">№ квитанції</label>
-    <input type="text" class="form-control" id="receipt-number" name="receipt_number" value="<%= receiptNumber %>" maxlength="30" required>
+    <input type="text" class="form-control <%= fieldError==='receipt_number'?'is-invalid':'' %>" aria-invalid="<%= fieldError==='receipt_number' %>" id="receipt-number" name="receipt_number" value="<%= receiptNumber %>" maxlength="30" required>
     <div class="form-text">Номер має бути унікальним для кожної фактичної операції.</div>
   </div>
   <button type="submit" class="btn btn-success mb-4"><%= mode === "refund" ? "Записати повернення" : "Зберегти" %></button>
   <a href="<%= typeof returnDetail!=="undefined"&&returnDetail?'/consultations/'+selectedConsultationId:'/payments' %>" class="btn btn-outline-secondary mb-4">Скасувати</a>
 </form>
-<script>
+<script<% if(typeof cspNonce==='string'){ %> nonce="<%= cspNonce %>"<% } %>>
 const paymentConsultation = document.getElementById("paymentConsultation");
 const paymentAmount = document.getElementById("paymentAmount");
 const paymentType = document.getElementById("paymentType");
 function selectPaymentLimits(resetAmount) {
   const choice = paymentConsultation.options[paymentConsultation.selectedIndex];
-  if (!choice) return;
+  if (!choice||!choice.value) {paymentAmount.removeAttribute("max");document.getElementById("maximumLabel").textContent="Спочатку оберіть консультацію.";document.getElementById("ledgerLabel").textContent="";return;}
   paymentAmount.max = choice.dataset.max;
   if (resetAmount) paymentAmount.value = choice.dataset.max;
   document.getElementById("maximumLabel").textContent = "Доступна сума: " + choice.dataset.max + " грн (сервер перевірить перед записом)";
   document.getElementById("ledgerLabel").textContent = "Узгоджено: " + choice.dataset.price + " грн · Нетто: " + choice.dataset.net + " грн";
   if (paymentType) {
-    paymentType.options[0].disabled = choice.dataset.type !== "Передоплата";
-    paymentType.value = choice.dataset.type;
+    const prepayment=Array.from(paymentType.options).find(o=>o.value==="Передоплата");
+    if(prepayment)prepayment.disabled=choice.dataset.type!=="Передоплата";
+    if(resetAmount||paymentType.value==="Передоплата"&&prepayment?.disabled)paymentType.value=choice.dataset.type;
   }
 }
 paymentConsultation.addEventListener("change", () => selectPaymentLimits(true));

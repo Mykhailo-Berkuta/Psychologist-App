@@ -1,98 +1,53 @@
-const express = require("express");
-const {
-  delayFailedLogin,
-  getLoginBlockMinutes,
-  recordFailedLogin,
-  resetFailedLogins,
-  safeNext,
-  verifyPassword,
-} = require("../utils/auth");
-const { serverError } = require("../utils/respond");
+"use strict";
+const express=require("express");
+const {delayFailedLogin,loginLimiter,safeNext,verifyPassword}=require("../utils/auth");
+const {token}=require("../utils/security");
+const {serverError}=require("../utils/respond");
+const router=express.Router();
 
-const router = express.Router();
-
-function renderLogin(res, options = {}) {
-  return res.status(options.status || 200).render("login", {
-    title: "Вхід адміністратора",
-    error: options.error || "",
-    next: safeNext(options.next),
-    hideNav: true,
-  });
+function renderLogin(res,options={}){
+  return res.status(options.status||200).render("login",{title:"Вхід адміністратора",error:options.error||"",
+    enteredLogin:options.enteredLogin||"",next:safeNext(options.next),hideNav:true});
 }
-
-router.get("/login", (req, res) => {
-  if (req.session && req.session.user) {
-    return res.redirect("/");
-  }
-  return renderLogin(res, { next: req.query.next });
+router.get("/login",(req,res)=>{
+  if(req.session&&req.session.user)return res.redirect("/");
+  return renderLogin(res,{next:req.query.next});
 });
-
-router.post("/login", async (req, res) => {
-  const ip = req.ip;
-  const blockedMinutes = getLoginBlockMinutes(ip);
-  if (blockedMinutes > 0) {
-    return renderLogin(res, {
-      status: 429,
-      error: `Забагато спроб. Спробуйте за ${blockedMinutes} хв.`,
-      next: req.body.next,
-    });
+function blocked(res,retryAfter,next){
+  res.set("Retry-After",String(retryAfter));
+  return renderLogin(res,{status:429,error:retryAfter<=1?"Забагато одночасних спроб. Спробуйте пізніше.":"Забагато спроб. Спробуйте за "+Math.ceil(retryAfter/60)+" хв.",next});
+}
+router.post("/login",async(req,res)=>{
+  const body=req.body||{};
+  const reservation=loginLimiter.reserve(req.ip);
+  if(!reservation.allowed)return blocked(res,reservation.retryAfter,body.next);
+  const login=typeof body.login==="string"&&body.login.length<=128?body.login.trim():"";
+  const password=typeof body.password==="string"&&Buffer.byteLength(body.password,"utf8")<=1024?body.password:"";
+  const configuredLogin=(process.env.ADMIN_LOGIN||"admin").trim();
+  let success=false,retry=0;
+  try{
+    // Do the password check for a wrong login too; never log credentials.
+    const passwordMatches=await verifyPassword(password,process.env.ADMIN_PASSWORD_HASH||"");
+    success=Boolean(login&&login.toLowerCase()===configuredLogin.toLowerCase()&&passwordMatches);
+    if(!success)await delayFailedLogin();
+  }finally{retry=reservation.finish(success);}
+  if(!success){
+    if(retry>0)return blocked(res,retry,body.next);
+    return renderLogin(res,{status:401,error:"Невірний логін або пароль",next:body.next,enteredLogin:login});
   }
-
-  const login = typeof req.body.login === "string" ? req.body.login.trim() : "";
-  const password = typeof req.body.password === "string" ? req.body.password : "";
-  const configuredLogin = (process.env.ADMIN_LOGIN || "admin").trim();
-  const loginMatches = login.toLowerCase() === configuredLogin.toLowerCase();
-  const passwordMatches = verifyPassword(password, process.env.ADMIN_PASSWORD_HASH || "");
-
-  if (!loginMatches || !passwordMatches) {
-    await delayFailedLogin();
-    const retryMinutes = recordFailedLogin(ip);
-    if (retryMinutes > 0) {
-      return renderLogin(res, {
-        status: 429,
-        error: `Забагато спроб. Спробуйте за ${retryMinutes} хв.`,
-        next: req.body.next,
-      });
-    }
-    return renderLogin(res, {
-      status: 401,
-      error: "Невірний логін або пароль",
-      next: req.body.next,
-    });
-  }
-
-  resetFailedLogins(ip);
-  try {
-    await new Promise((resolve, reject) => {
-      req.session.regenerate((err) => {
-        if (err) reject(err);
-        else resolve();
-      });
-    });
-    req.session.user = { login: configuredLogin };
-    return res.redirect(safeNext(req.body.next));
-  } catch (err) {
-    serverError(res, err, "Вхід адміністратора", false);
-  }
+  try{
+    await new Promise((resolve,reject)=>req.session.regenerate(err=>err?reject(err):resolve()));
+    req.session.user={login:configuredLogin};
+    req.session.csrfToken=token(); // rotate at authentication boundary
+    await new Promise((resolve,reject)=>req.session.save(err=>err?reject(err):resolve()));
+    return res.redirect(safeNext(body.next));
+  }catch(err){return serverError(res,err,"LOGIN_SESSION",false);}
 });
-
-router.post("/logout", (req, res) => {
-  if (!req.session) {
-    res.clearCookie("connect.sid");
-    return res.redirect("/login");
-  }
-  req.session.destroy((err) => {
-    if (err) {
-      return serverError(res, err, "Завершення сесії", false);
-    }
-    res.clearCookie("connect.sid", {
-      path: "/",
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-    });
+router.post("/logout",(req,res)=>{
+  req.session.destroy(err=>{
+    if(err)return serverError(res,err,"LOGOUT_SESSION",false);
+    res.clearCookie("connect.sid",{path:"/",httpOnly:true,sameSite:"lax",secure:process.env.NODE_ENV==="production"});
     return res.redirect("/login");
   });
 });
-
-module.exports = router;
+module.exports=router;

@@ -8,14 +8,15 @@
           <div class="alert alert-danger" role="alert"><%= error %></div>
         <% } %>
         <form action="/login" method="post">
+  <%- include("partials/csrf-field") %>
           <input type="hidden" name="next" value="<%= next %>">
           <div class="mb-3">
             <label for="login" class="form-label">Логін</label>
-            <input type="text" class="form-control" id="login" name="login" autocomplete="username" autofocus required>
+            <input type="text" class="form-control" id="login" name="login" autocomplete="username" value="<%= typeof enteredLogin==='string'?enteredLogin:'' %>" maxlength="128" autofocus required>
           </div>
           <div class="mb-3">
             <label for="password" class="form-label">Пароль</label>
-            <input type="password" class="form-control" id="password" name="password" autocomplete="current-password" required>
+            <input type="password" class="form-control" id="password" name="password" autocomplete="current-password" maxlength="1024" required>
           </div>
           <button type="submit" class="btn btn-primary w-100">Увійти</button>
         </form>

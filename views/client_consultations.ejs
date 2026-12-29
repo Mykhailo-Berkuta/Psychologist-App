@@ -19,11 +19,13 @@
     <a href="/edit_client/<%= client.client_id %>" class="btn btn-outline-secondary">Редагувати</a>
   </div>
 </section>
+<% if(typeof possibleDuplicateCount!=="undefined"&&possibleDuplicateCount>0){ %><div class="alert alert-warning py-2">Є <%= possibleDuplicateCount %> інших карток з таким самим телефоном або email. Перевірте, чи це не дубль; спільні контакти дозволені.</div><% } %>
+<% if(typeof contactWarning!=="undefined"&&contactWarning){ %><div class="alert alert-warning py-2">Є відсутні або некоректні контактні дані. Уточніть їх у картці; старі значення не змінено автоматично.</div><% } %>
 <nav class="profile-jump mt-2 mb-3" aria-label="Розділи картки"><a href="#overview">Огляд</a><a href="#history">Історія консультацій</a><% if(typeof payments!=="undefined"){ %><a href="#ledger">Оплати</a><% } %></nav>
 <section id="overview" class="row g-3 mb-4" aria-label="Огляд клієнта">
   <div class="col-lg-5"><div class="app-card h-100"><h2 class="h5">Контакти</h2><dl class="profile-meta mb-0">
-    <div><dt>Телефон</dt><dd><% if(client.phone){ %><a href="tel:<%= client.phone %>"><%= client.phone %></a><% } else { %>—<% } %></dd></div>
-    <div><dt>Email</dt><dd class="text-break"><% if(client.email){ %><a href="mailto:<%= client.email %>"><%= client.email %></a><% } else { %>—<% } %></dd></div>
+    <div><dt>Телефон</dt><dd><% if(typeof phoneLink!=="undefined"&&phoneLink){ %><a href="tel:<%= phoneLink %>"><%= client.phone %></a><% } else { %><%= client.phone||"—" %><% } %></dd></div>
+    <div><dt>Email</dt><dd class="text-break"><% if(typeof emailLink!=="undefined"&&emailLink){ %><a href="mailto:<%= emailLink %>"><%= client.email %></a><% } else { %><%= client.email||"—" %><% } %></dd></div>
     <div><dt>Спосіб зв'язку</dt><dd><%= client.contact_method||"—" %></dd></div><div><dt>Джерело</dt><dd><%= client.contact_source||"—" %></dd></div>
     <div><dt>Реєстрація</dt><dd><%= fmtDate(client.registration_date) %></dd></div><div><dt>Дата народження</dt><dd><%= fmtDate(client.birth_date) %></dd></div>
   </dl></div></div>

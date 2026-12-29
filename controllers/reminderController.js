@@ -2,6 +2,7 @@
 const {runDBCommand}=require("../db/connection");
 const {sendReminder,stateLabel}=require("../services/reminderService");
 const {isBusinessError}=require("../services/businessRules");
+const {logError}=require("../utils/respond");
 exports.getReminders=async(req,res,next)=>{
   try{
     const reminders=await runDBCommand(`SELECT r.reminder_id,r.reminder_type,r.channel,r.delivery_status,r.dispatch_state,r.message_text,r.attempt_count,
@@ -31,7 +32,7 @@ exports.retryReminder=async(req,res)=>{
     return res.json({ok:true,message:result.message});
   }catch(err){
     if(isBusinessError(err))return res.status(err.statusCode).json({error:err.message});
-    console.error("[REMINDER RETRY]",err.code||"ERROR");
+    logError("REMINDER_RETRY",err);
     return res.status(500).json({error:"Не вдалося обробити нагадування"});
   }
 };

@@ -2,21 +2,25 @@ if (process.env.PSYCHOLOGIST_SKIP_DOTENV !== "1") require("dotenv").config();
 const express = require("express");
 const path = require("path");
 const session = require("express-session");
-const { requireAuth } = require("./utils/auth");
+const {requireAuth,validPasswordHash}=require("./utils/auth");
+const {deploymentConfig,canonicalOrigin,securityHeaders,validateBody,csrfProtection,safeRequestError}=require("./utils/security");
+const {logError,safeErrorCode,SERVER_ERROR_MESSAGE}=require("./utils/respond");
 
-if (require.main === module) {
-  const missingSettings = [];
-  if (!process.env.ADMIN_PASSWORD_HASH) missingSettings.push("ADMIN_PASSWORD_HASH");
-  if (!process.env.SESSION_SECRET) missingSettings.push("SESSION_SECRET");
-  if (missingSettings.length > 0) {
-    console.error(
-      `Запуск неможливий: задайте в .env обов'язкові параметри ${missingSettings.join(" і ")}.`
-    );
+const deployment=deploymentConfig(process.env);
+if(require.main===module){
+  if(!validPasswordHash(process.env.ADMIN_PASSWORD_HASH)||!process.env.SESSION_SECRET||process.env.SESSION_SECRET==="change-me"){
+    console.error("Запуск неможливий: задайте коректний ADMIN_PASSWORD_HASH (scrypt) і непорожній унікальний SESSION_SECRET у .env. Не використовуйте приклад change-me.");
+    process.exit(1);
+  }
+  if(String(process.env.ADMIN_LOGIN||"admin").trim().length>128||!String(process.env.ADMIN_LOGIN||"admin").trim()){
+    console.error("Запуск неможливий: ADMIN_LOGIN має містити від 1 до 128 символів.");
     process.exit(1);
   }
 }
 
 const app = express();
+app.disable("x-powered-by");
+app.set("trust proxy",deployment.trustProxy);
 app.locals.workspaceUX = true;
 function dateTimeParts(value) {
   if (value == null || value === "") return null;
@@ -85,41 +89,40 @@ app.locals.fmtTime = (value) => {
   const parts = dateTimeParts(value);
   return parts ? `${padDatePart(parts.hour)}:${padDatePart(parts.minute)}` : "—";
 };
-app.set("view engine", "ejs");
-app.use(express.urlencoded({ extended: true })); // дані з HTML-форм
-app.use(express.json());                         // дані у форматі JSON (для PUT і DELETE)
-app.use(session({
-  secret: process.env.SESSION_SECRET,
-  resave: false,
-  saveUninitialized: false,
-  cookie: {
-    httpOnly: true,
-    sameSite: "lax",
-    maxAge: 8 * 60 * 60 * 1000,
-    secure: process.env.NODE_ENV === "production",
-  },
-}));
-app.use(express.static("public"));
-app.use(
-  "/vendor/bootstrap",
-  express.static(path.join(__dirname, "node_modules/bootstrap/dist"))
-);
-app.use(
-  "/vendor/bootstrap-icons",
-  express.static(path.join(__dirname, "node_modules/bootstrap-icons/font"))
-);
-app.use(
-  "/vendor/inter",
-  express.static(path.join(__dirname, "node_modules/@fontsource-variable/inter"))
-);
+app.set("view engine","ejs");
+app.use(securityHeaders(deployment));
+if(deployment.production){
+  app.use((req,res,next)=>{
+    if(!req.secure||canonicalOrigin(req.protocol+"://"+req.get("Host"))!==deployment.origin){
+      res.set("Cache-Control","no-store");
+      return res.status(426).send("Використовуйте налаштоване захищене HTTPS-підключення через локальний довірений проксі.");
+    }
+    return next();
+  });
+}
+app.use(express.static(path.join(__dirname,"public"),{dotfiles:"ignore"}));
+app.use("/vendor/bootstrap",express.static(path.join(__dirname,"node_modules/bootstrap/dist")));
+app.use("/vendor/bootstrap-icons",express.static(path.join(__dirname,"node_modules/bootstrap-icons/font")));
+app.use("/vendor/inter",express.static(path.join(__dirname,"node_modules/@fontsource-variable/inter")));
 
-app.use("/", require("./routes/auth"));
-app.use(requireAuth);
-app.use((req, res, next) => {
-  res.locals.currentUser = req.session.user;
-  res.locals.currentPath = req.path;
-  next();
+// All dynamic responses (including auth, validation errors and PDF) are private.
+app.use((req,res,next)=>{
+  res.set("Cache-Control","no-store");
+  res.locals.currentUser=null;res.locals.currentPath=req.path;
+  return next();
 });
+app.use(express.urlencoded({extended:false,limit:"64kb",parameterLimit:512}));
+app.use(express.json({limit:"64kb",strict:true}));
+app.use(session({
+  secret:process.env.SESSION_SECRET,
+  resave:false,saveUninitialized:false,
+  cookie:{path:"/",httpOnly:true,sameSite:"lax",maxAge:8*60*60*1000,secure:deployment.production},
+}));
+app.use((req,res,next)=>{res.locals.currentUser=req.session.user||null;return next();});
+app.use(validateBody);
+app.use(csrfProtection(deployment.origin));
+app.use("/",require("./routes/auth"));
+app.use(requireAuth);
 
 // Головна сторінка з оглядом консультацій і показників
 app.use("/", require("./routes/dashboard"));
@@ -143,21 +146,16 @@ app.use((req, res) => {
   });
 });
 
-app.use((err, req, res, next) => {
-  console.error("Помилка Express:", err);
-  if (res.headersSent) return next(err);
-
-  const acceptsJson = String(req.get("Accept") || "").includes("application/json");
-  if (req.xhr || acceptsJson || req.method !== "GET") {
-    return res.status(500).json({
-      error: "Внутрішня помилка сервера. Спробуйте пізніше.",
-    });
-  }
-
-  res.status(500).render("error", {
-    title: "Внутрішня помилка сервера",
-    message: "Внутрішня помилка сервера. Спробуйте пізніше.",
-  });
+app.use((err,req,res,next)=>{
+  // Body-parser and URI errors may carry the full submitted body; never
+  // serialize/log the raw error or pass it to Express's default handler.
+  if(res.headersSent){logError("RESPONSE_STREAM",err);res.destroy();return;}
+  if(err.status===413||err.type==="entity.too.large"||err.type==="parameters.too.many")
+    return safeRequestError(req,res,413,"Запит завеликий. Скоротіть дані та повторіть.");
+  if(err.status===415)return safeRequestError(req,res,415,"Непідтримуваний формат запиту.");
+  if(err.status===400||err instanceof URIError)return safeRequestError(req,res,400,"Некоректний формат запиту.");
+  logError("EXPRESS",err);
+  return safeRequestError(req,res,500,SERVER_ERROR_MESSAGE);
 });
 
 if (require.main === module) {
@@ -165,14 +163,14 @@ if (require.main === module) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     throw new Error("PORT має бути цілим числом від 0 до 65535");
   }
-  require("./database/migrations/002_reminder_dispatch").assertReady(require("./db/connection").runDBCommand).then(() => app.listen(port, process.env.HOST || undefined, () => {
+  require("./database/migrations/002_reminder_dispatch").assertReady(require("./db/connection").runDBCommand).then(() => app.listen(port, deployment.host, () => {
     console.log(`Сервер запущено на порту ${port}`);
     // Для навчального проєкту достатньо стандартного сховища сесій у пам'яті процесу.
     if ((process.env.REMINDER_JOB || "on").trim().toLowerCase() !== "off") {
       require("./jobs/reminderJob").startReminderJob();
     }
   })).catch(async err => {
-    console.error("Запуск зупинено: " + (err.code || err.message) + ". Перевірте налаштування БД і міграцію 002 за README.");
+    console.error("Запуск зупинено: " + safeErrorCode(err) + ". Перевірте налаштування БД і міграцію 002 за README.");
     await require("./db/connection").closePool().catch(()=>{});
     process.exitCode = 1;
   });

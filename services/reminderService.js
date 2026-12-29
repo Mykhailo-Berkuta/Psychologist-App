@@ -5,6 +5,7 @@ const { runDBCommand, runDBTransaction } = require("../db/connection");
 const { transaction, isActive, isBusinessError } = require("./businessRules");
 const { lockExisting } = require("./bookingService");
 const senderStub = require("./senderStub");
+const {logError}=require("../utils/respond");
 
 const CHANNEL = {Телефон:"SMS",Telegram:"Telegram",Email:"Email"};
 const TYPES = ["За добу","За годину"];
@@ -174,7 +175,7 @@ async function sendReminder(id,allowedStatuses){
   try{return await finishClaim(id,claim.token);}
   catch(err){
     // No implicit retry, even for lock timeout. Recovery marks unknown.
-    console.error("[REMINDER] uncertain attempt:",err.code||"ERROR");
+    logError("REMINDER_UNCERTAIN",err);
     return outcome(false,"Обробляється","Результат спроби не підтверджено. Автоматичного повтору не буде.",503);
   }
 }

@@ -30,9 +30,9 @@
         <td class="cell-nowrap text-end actions-cell">
           <div class="actions">
             <a href="/edit_topic/<%= topic.topic_id %>" class="btn btn-sm btn-icon btn-soft-primary" role="button" title="Оновити" aria-label="Оновити"><i class="bi bi-pencil-square" aria-hidden="true"></i></a>
-            <button type="button" class="btn btn-sm btn-outline-secondary" data-id="<%= topic.topic_id %>" data-archive="<%= Number(topic.is_archived) ? '0' : '1' %>" onclick="archiveTopic(this.dataset.id, this.dataset.archive === '1')"><%= Number(topic.is_archived) ? "Відновити" : "Архівувати" %></button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-id="<%= topic.topic_id %>" data-archive="<%= Number(topic.is_archived) ? '0' : '1' %>" data-ui-action="archive-topic"><%= Number(topic.is_archived) ? "Відновити" : "Архівувати" %></button>
             <% if (Number(topic.consultation_count) === 0) { %>
-              <button type="button" class="btn btn-sm btn-icon btn-soft-danger" data-id="<%= topic.topic_id %>" onclick="deleteTopic(this.dataset.id)" title="Видалити" aria-label="Видалити"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+              <button type="button" class="btn btn-sm btn-icon btn-soft-danger" data-id="<%= topic.topic_id %>" data-ui-action="delete-topic" title="Видалити" aria-label="Видалити"><i class="bi bi-trash3" aria-hidden="true"></i></button>
             <% } %>
           </div>
         </td>
@@ -46,7 +46,7 @@
 </div>
 </div>
 
-<script>
+<script<% if(typeof cspNonce==='string'){ %> nonce="<%= cspNonce %>"<% } %>>
 
 async function archiveTopic(id, archived) {
   if (await ui.confirm({title:archived ? "Заархівувати тему?" : "Відновити тему?", message:archived ? "Вона залишиться в історії, але не буде доступна для нових записів." : "",confirmText:archived ? "Архівувати" : "Відновити"})) {

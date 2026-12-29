@@ -23,10 +23,10 @@ function connect(endpoint,port){
   assert(["127.0.0.1","localhost"].includes(url.hostname)&&Number(url.port)===port&&url.protocol==="ws:");
   return new Promise((resolve,reject)=>{
     const ws=new WebSocket(endpoint);
-    const pending=new Map();let sequence=0;
+    const pending=new Map(),listeners=new Map();let sequence=0;
     ws.addEventListener("message",event=>{
       const msg=JSON.parse(String(event.data)),item=pending.get(msg.id);
-      if(!item)return;
+      if(!item){if(msg.method&&listeners.has(msg.method))listeners.get(msg.method)(msg.params);return;}
       pending.delete(msg.id);clearTimeout(item.timer);
       if(msg.error)item.reject(Error(msg.error.message||"CDP error"));else item.resolve(msg.result||{});
     });
@@ -38,12 +38,12 @@ function connect(endpoint,port){
             const id=++sequence,timer=setTimeout(()=>{pending.delete(id);reject(Error("CDP timeout: "+method));},10000);
             pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params}));
           });
-        },close(){ws.close();}
+        },on(method,handler){listeners.set(method,handler);},close(){ws.close();}
       });
     },{once:true});
   });
 }
-async function runBrowser({base,cookie,day,calendarPath,clientId,specialistId,serviceId,otherClientId,conflictDate,detailId,receipt,privateNote,cancelFixture}){
+async function runBrowser({base,loginName,password,day,calendarPath,clientId,specialistId,serviceId,otherClientId,conflictDate,detailId,receipt,privateNote,cancelFixture,securityFixtures}){
   assert.equal(process.env.BUSINESS_TEST_ISOLATED,"1");
   const target=new URL(base);
   assert.equal(target.hostname,"127.0.0.1");assert(Number(target.port)>1024&&Number(target.port)!==3000);
@@ -65,11 +65,13 @@ async function runBrowser({base,cookie,day,calendarPath,clientId,specialistId,se
     const page=pages.find(x=>x.type==="page"&&x.url==="about:blank");assert(page,"Verified new headless page missing");
     cdp=await connect(page.webSocketDebuggerUrl,port);
     await cdp.send("Page.enable");await cdp.send("Runtime.enable");await cdp.send("Network.enable");
-    const i=cookie.indexOf("=");
-    // Synthetic session already obtained via ordinary POST /login by the
-    // isolated integration test; never read/use an existing browser session.
-    const installed=await cdp.send("Network.setCookie",{url:base,name:cookie.slice(0,i),value:cookie.slice(i+1),httpOnly:true,sameSite:"Lax"});
-    assert(installed.success,"Synthetic session cookie not installed");
+    const loginRequests=[];
+    cdp.on("Network.requestWillBeSent",event=>{const r=event.request;if(r?.method==="POST"&&new URL(r.url).pathname==="/login"){const safe={};for(const [k,v] of Object.entries(r.headers||{}))if(["origin","sec-fetch-site"].includes(k.toLowerCase()))safe[k]=v;loginRequests.push(safe);}});
+    // Record only CSP directive labels, no URLs, body text or credentials.
+    await cdp.send("Page.addScriptToEvaluateOnNewDocument",{source:`document.addEventListener("securitypolicyviolation",event=>{try{
+      const k="qa-csp-directives",items=JSON.parse(sessionStorage.getItem(k)||"[]");
+      if(items.length<30){items.push(event.effectiveDirective);sessionStorage.setItem(k,JSON.stringify(items));}
+    }catch(_){}})`});
     const evaluate=async(expression)=>{
       const result=await cdp.send("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});
       if(result.exceptionDetails)throw Error("Browser JS error: "+(result.exceptionDetails.text||"evaluation failed"));
@@ -90,7 +92,15 @@ async function runBrowser({base,cookie,day,calendarPath,clientId,specialistId,se
       assert(measured.scroll<=measured.width+2,"Horizontal page overflow "+width+" "+route+" "+JSON.stringify(measured));
     };
     await cdp.send("Emulation.setDeviceMetricsOverride",{width:1440,height:900,deviceScaleFactor:1,mobile:false});
-    await navigate("/clients");
+    await navigate("/login?next=%2Fclients");
+    const loginToken=await evaluate("document.querySelector('meta[name=csrf-token]').content");
+    assert(await evaluate("document.querySelector('form[action=\\\"/login\\\"] input[name=_csrf]').value===document.querySelector('meta[name=csrf-token]').content"),"Native login CSRF missing");
+    await evaluate(`(()=>{document.querySelector("#login").value=${JSON.stringify(loginName)};document.querySelector("#password").value=${JSON.stringify(password)};document.querySelector(\'form[action="/login"]\').requestSubmit();return true;})()`);
+    try{await waitFor(async()=>await evaluate("location.pathname==='/clients'&&document.readyState==='complete'"));}catch(error){
+      const state=await evaluate("({path:location.pathname,title:document.title,alert:document.querySelector('[role=alert]')?.textContent?.trim(),violations:sessionStorage.getItem('qa-csp-directives')})");
+      throw Error("Native synthetic login failed: "+JSON.stringify({state,loginRequests}));
+    }
+    assert.notEqual(await evaluate("document.querySelector('meta[name=csrf-token]').content"),loginToken,"Browser login must rotate token");
     assert(await evaluate(`(()=>{const table=document.querySelector('table[data-psf]'),link=table.querySelector('a[href="/clients/${clientId}"]');
       const q=document.querySelector('.psf-search input'),old=link.outerHTML,action=table.querySelector('.actions-cell button');
       q.value='test client';q.dispatchEvent(new Event('input',{bubbles:true}));const same=link===table.querySelector('a[href="/clients/${clientId}"]')&&link.outerHTML===old;
@@ -145,7 +155,7 @@ async function runBrowser({base,cookie,day,calendarPath,clientId,specialistId,se
     await navigate("/consultations/"+cancelFixture);
     await evaluate(`(()=>{window.__originalFetch=window.fetch;window.__releaseCancel=null;
       window.fetch=(...args)=>String(args[0]).endsWith('/cancel')?new Promise(resolve=>{window.__releaseCancel=()=>resolve(window.__originalFetch(...args));}):window.__originalFetch(...args);
-      openCancelModal(${JSON.stringify(String(cancelFixture))},'Synthetic cancellation');document.querySelector('#cancelConsultationReason').value='Synthetic paid cancellation';
+      document.querySelector('[data-ui-action="cancel-consultation"]').click();document.querySelector('#cancelConsultationReason').value='Synthetic paid cancellation';
       document.querySelector('#cancelConsultationReason').dispatchEvent(new Event('input',{bubbles:true}));return true;})()`);
     await waitFor(async()=>await evaluate("document.querySelector('#cancelConsultationModal').classList.contains('show')"));
     await sleep(350);
@@ -158,6 +168,55 @@ async function runBrowser({base,cookie,day,calendarPath,clientId,specialistId,se
     await sleep(350); // wait for Bootstrap shown.bs.modal/transition before dismissal
     await evaluate("document.querySelector('#confirmModalCancel').click();true");
     await waitFor(async()=>await evaluate("document.readyState==='complete'&&document.body.textContent.includes('Скасована')&&!document.querySelector('#confirmModal').classList.contains('show')"));
+    // Exercise every distinct delegated mutation, not just its declaration.
+    // Wait for a real reload; a CSRF/CSP failure leaves the page unchanged.
+    async function choose(action,selector,after){
+      await evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el)throw Error('Missing action ${action}');window.__qaBeforeReload=true;el.click();return true;})()`);
+      await waitFor(async()=>await evaluate("document.querySelector('#confirmModal').classList.contains('show')"));
+      await sleep(350);await evaluate("document.querySelector('#confirmModalConfirm').click();true");
+      await waitFor(async()=>await evaluate("document.readyState==='complete'&&!window.__qaBeforeReload"));
+      if(after)assert(await evaluate(after),"Action did not produce expected UI: "+action);
+    }
+    const f=securityFixtures;
+    await navigate("/consultations/"+f.confirm);
+    await choose("confirm",'[data-ui-action="confirm-consultation"]',"document.body.textContent.includes('Підтверджена')");
+    await navigate("/consultations/"+f.complete);
+    await choose("complete",'[data-ui-action="complete-consultation"]',"document.body.textContent.includes('Проведена')");
+    await navigate("/consultations/"+f.noShow);
+    await choose("no-show",'[data-ui-action="no-show"]',"document.body.textContent.includes('Неявка')");
+    await navigate("/consultations/"+f.remove);
+    await choose("delete consultation",'[data-ui-action="delete-consultation"]',"location.pathname==='/consultations'");
+    await navigate("/reminders");
+    await choose("retry reminder",'[data-ui-action="retry-reminder"][data-reminder-id="'+f.reminder+'"]',`!document.querySelector('[data-ui-action="retry-reminder"][data-reminder-id="${f.reminder}"]')`);
+    async function editDictionary(kind,id,name){
+      await navigate("/edit_"+kind+"/"+id);
+      await evaluate(`(()=>{const f=document.querySelector('form[data-json-method=PUT]');const input=f.querySelector('[name="${kind==="specialist"?"full_name":kind==="service"?"service_name":"topic_name"}"]');input.value=${JSON.stringify(name)};window.__qaBeforeReload=true;f.requestSubmit();return true;})()`);
+      await waitFor(async()=>await evaluate("document.readyState==='complete'&&!window.__qaBeforeReload"));
+      assert(await evaluate("document.body.textContent.includes("+JSON.stringify(name)+")"),"Dictionary JSON edit failed "+kind);
+    }
+    await editDictionary("service",f.service,"Browser edited service");
+    await choose("archive service",'[data-ui-action="archive-service"][data-id="'+f.service+'"]',`document.querySelector('[data-ui-action="archive-service"][data-id="${f.service}"]').dataset.archive==='0'`);
+    await choose("restore service",'[data-ui-action="archive-service"][data-id="'+f.service+'"]',`document.querySelector('[data-ui-action="archive-service"][data-id="${f.service}"]').dataset.archive==='1'`);
+    await choose("delete service",'[data-ui-action="delete-service"][data-id="'+f.service+'"]',`!document.querySelector('[data-ui-action="delete-service"][data-id="${f.service}"]')`);
+    await editDictionary("topic",f.topic,"Browser edited topic");
+    await choose("archive topic",'[data-ui-action="archive-topic"][data-id="'+f.topic+'"]',`document.querySelector('[data-ui-action="archive-topic"][data-id="${f.topic}"]').dataset.archive==='0'`);
+    await choose("restore topic",'[data-ui-action="archive-topic"][data-id="'+f.topic+'"]',`document.querySelector('[data-ui-action="archive-topic"][data-id="${f.topic}"]').dataset.archive==='1'`);
+    await choose("delete topic",'[data-ui-action="delete-topic"][data-id="'+f.topic+'"]',`!document.querySelector('[data-ui-action="delete-topic"][data-id="${f.topic}"]')`);
+    await editDictionary("specialist",f.specialist,"Browser edited specialist");
+    await choose("delete specialist",'[data-ui-action="delete-specialist"][data-id="'+f.specialist+'"]',`!document.querySelector('[data-ui-action="delete-specialist"][data-id="${f.specialist}"]')`);
+    await navigate("/edit_client/"+f.client);
+    await evaluate("document.querySelector('#client-name').value='Browser edited client';window.__qaBeforeReload=true;document.querySelector('form[data-json-method=PUT]').requestSubmit();true");
+    await waitFor(async()=>await evaluate("document.readyState==='complete'&&!window.__qaBeforeReload"));
+    assert(await evaluate("document.body.textContent.includes('Browser edited client')"),"Client JSON edit failed");
+    await navigate("/clients");
+    await choose("delete client",'[data-ui-action="delete-client"][data-id="'+f.client+'"]',`!document.querySelector('[data-ui-action="delete-client"][data-id="${f.client}"]')`);
+    // Real native logout uses the meta-matching hidden token, not AJAX.
+    const directives=await evaluate("JSON.parse(sessionStorage.getItem('qa-csp-directives')||'[]')");
+    assert.deepEqual(directives,[],"CSP violation directives");
+    await evaluate("document.querySelector('form[action=\\\"/logout\\\"]').requestSubmit();true");
+    await waitFor(async()=>await evaluate("location.pathname==='/login'&&document.readyState==='complete'"));
+    assert(await evaluate("Boolean(document.querySelector('form[action=\\\"/login\\\"] input[name=_csrf]'))"),"Native logout/login screen failed");
+
 
   }finally{
     try{if(browserCdp)await browserCdp.send("Browser.close");}catch(_){}

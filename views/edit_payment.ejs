@@ -41,7 +41,7 @@
   <a href="/payments" class="btn btn-secondary mb-4">Скасувати</a>
 </form>
 
-<script>
+<script<% if(typeof cspNonce==='string'){ %> nonce="<%= cspNonce %>"<% } %>>
 document.getElementById("editForm").addEventListener("submit", function (e) {
   e.preventDefault();
   const data = Object.fromEntries(new FormData(e.target));

@@ -54,12 +54,13 @@ async function main() {
   if (!password) {
     throw new Error("Пароль не може бути порожнім");
   }
+  if(Buffer.byteLength(password,"utf8")>1024){console.error("Пароль не може перевищувати 1024 байти UTF-8.");process.exitCode=1;return;}
   const salt = crypto.randomBytes(16);
   const hash = crypto.scryptSync(password, salt, 64);
   process.stdout.write(`scrypt$${salt.toString("hex")}$${hash.toString("hex")}\n`);
 }
 
 main().catch((err) => {
-  console.error("Не вдалося створити хеш пароля:", err.message);
+  console.error("Не вдалося створити хеш пароля. Перевірте введення та повторіть.");
   process.exitCode = 1;
 });

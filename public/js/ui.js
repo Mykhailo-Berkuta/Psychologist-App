@@ -160,6 +160,10 @@
       return {error:"Не вдалося зберегти. Спробуйте пізніше"};
     }catch(error){return {error:text};}
   }
+  function csrfHeaders(extra={}){
+    const value=document.querySelector('meta[name="csrf-token"]')?.content;
+    return /^[0-9a-f]{64}$/.test(value||"")?{...extra,"X-CSRF-Token":value}:{...extra};
+  }
   function sameOriginPath(path){
     try{
       if(typeof path!=="string"||!path.startsWith("/")||path.startsWith("//"))return null;
@@ -185,7 +189,7 @@
       const body=new URLSearchParams(new FormData(form));
       const done=busy(form);if(!done)return;
       try{
-        const response=await fetch(form.action,{method:"POST",body,headers:{"Content-Type":"application/x-www-form-urlencoded","X-Requested-With":"fetch"},credentials:"same-origin"});
+        const response=await fetch(form.action,{method:"POST",body,headers:csrfHeaders({"Content-Type":"application/x-www-form-urlencoded","X-Requested-With":"fetch"}),credentials:"same-origin"});
         if(response.status===401){location.href="/login";return;}
         if(response.redirected&&response.ok){
           const target=new URL(response.url,location.href);
@@ -210,7 +214,7 @@
       if(form.querySelector('[name="topic_ids"]')&&!Object.hasOwn(body,"topic_ids"))body.topic_ids=[];
       const done=busy(form);if(!done)return;
       try{
-        const response=await fetch(form.action,{method,headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(body),credentials:"same-origin"});
+        const response=await fetch(form.action,{method,headers:csrfHeaders({"Content-Type":"application/json","Accept":"application/json"}),body:JSON.stringify(body),credentials:"same-origin"});
         if(response.status===401){location.href="/login";return;}
         if(!response.ok){showFormError(form,await responseError(response));return;}
         const result=await response.json();const target=sameOriginPath(result.redirect);
@@ -221,6 +225,7 @@
     });
   }
   window.ui = {
+    csrfHeaders,
     toast(message, type = "success") {
       return toast(message, type);
     },
@@ -240,6 +245,8 @@
     document.addEventListener("invalid",event=>{const details=event.target.closest?.("details");if(details)details.open=true;},true);
     document.querySelectorAll("main form[method]").forEach(handlePostForm);
     document.querySelectorAll("main form[data-json-method]").forEach(handleJsonForm);
+    const contact=document.getElementById("client-contact"),email=document.getElementById("client-email");
+    if(contact&&email){const sync=()=>{email.required=contact.value==="Email";};contact.addEventListener("change",sync);sync();}
   }
 
   if (document.readyState === "loading") {

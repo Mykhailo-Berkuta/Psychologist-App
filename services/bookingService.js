@@ -59,7 +59,7 @@ async function serviceDuration(conn, serviceId) {
   if (!rows.length) fail(404, "Послугу не знайдено", "service_id");
   if (Number(rows[0].is_archived)) fail(409, "Послугу архівовано", "service_id");
   const duration = Number(rows[0].duration_min);
-  if (!Number.isSafeInteger(duration) || duration < 1 || duration > 480) fail(409, "Некоректна тривалість послуги");
+  if (!Number.isSafeInteger(duration) || duration < 1 || duration > 480) fail(409, "Некоректна тривалість послуги","service_id");
   return duration;
 }
 
@@ -101,8 +101,8 @@ async function validateTopics(conn, ids, existing = []) {
   const previous = new Set(existing.map(Number));
   for (const topicId of sortedUnique(ids)) {
     const rows = await conn.query("SELECT is_archived FROM Topic WHERE topic_id = ? FOR UPDATE", [topicId]);
-    if (!rows.length) fail(404, "Тему консультації не знайдено");
-    if (Number(rows[0].is_archived) && !previous.has(topicId)) fail(409, "Архівовану тему не можна додати");
+    if (!rows.length) fail(404, "Тему консультації не знайдено","topic_ids");
+    if (Number(rows[0].is_archived) && !previous.has(topicId)) fail(409, "Архівовану тему не можна додати","topic_ids");
   }
 }
 

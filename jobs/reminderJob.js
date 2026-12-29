@@ -1,11 +1,12 @@
 "use strict";
 const cron=require("node-cron");
 const {runDBCommand}=require("../db/connection");
+const {logError}=require("../utils/respond");
 const {sendReminder,recoverClaim,reconcileConsultation}=require("../services/reminderService");
 let isRunning=false;
 async function checkReminders(){
   if(isRunning)return;isRunning=true;
-  const safe=async(fn,id)=>{try{await fn(id);}catch(err){console.error("[REMINDER JOB]",err.code||"ERROR");}};
+  const safe=async(fn,id)=>{try{await fn(id);}catch(err){logError("REMINDER_JOB",err);}};
   try{
     const claimed=await runDBCommand("SELECT reminder_id FROM Reminder WHERE dispatch_state='claimed' AND attempt_started_at<=DATE_SUB(NOW(),INTERVAL 5 MINUTE) ORDER BY attempt_started_at LIMIT 50");
     for(const r of claimed)await safe(recoverClaim,r.reminder_id);
@@ -21,7 +22,7 @@ async function checkReminders(){
       AND c.status IN ('Запланована','Підтверджена') AND c.consultation_date>NOW()
       ORDER BY r.scheduled_at,r.reminder_id LIMIT 50`);
     for(const r of due)await safe(id=>sendReminder(id,["Очікує"]),r.reminder_id);
-  }catch(err){console.error("[REMINDER JOB]",err.code||"ERROR");}
+  }catch(err){logError("REMINDER_JOB",err);}
   finally{isRunning=false;}
 }
 function startReminderJob(){const task=cron.schedule("* * * * *",checkReminders);void checkReminders();return task;}

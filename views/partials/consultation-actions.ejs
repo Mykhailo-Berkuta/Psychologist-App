@@ -25,9 +25,9 @@
   <% } else if (primary === "refund") { %>
     <a href="/add_payment?mode=refund&amp;consultation_id=<%= c.consultation_id %><%= ux?'&return_detail=1':'' %>" class="btn btn-sm btn-outline-danger">Повернення</a>
   <% } else if (primary === "complete") { %>
-    <button type="button" class="btn btn-sm btn-success" onclick="completeConsultation('<%= c.consultation_id %>')">Провести</button>
+    <button type="button" class="btn btn-sm btn-success" data-ui-action="complete-consultation" data-id="<%= c.consultation_id %>">Провести</button>
   <% } else if (primary === "confirm") { %>
-    <button type="button" class="btn btn-sm btn-primary" onclick="confirmConsultation('<%= c.consultation_id %>')">Підтвердити</button>
+    <button type="button" class="btn btn-sm btn-primary" data-ui-action="confirm-consultation" data-id="<%= c.consultation_id %>">Підтвердити</button>
   <% } else if (primary === "reschedule") { %>
     <a href="/consultations/<%= c.consultation_id %>/reschedule<%= ux?'?return_detail=1':'' %>" class="btn btn-sm btn-outline-warning">Перенести</a>
   <% } %>
@@ -35,19 +35,19 @@
     <div class="dropdown">
       <button type="button" class="btn btn-sm btn-light btn-more" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-label="Інші дії"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
       <ul class="dropdown-menu dropdown-menu-end">
-        <% if (canConfirm && primary !== "confirm") { %><li><button type="button" class="dropdown-item" onclick="confirmConsultation('<%= c.consultation_id %>')">Підтвердити</button></li><% } %>
-        <% if (canComplete && primary !== "complete") { %><li><button type="button" class="dropdown-item" onclick="completeConsultation('<%= c.consultation_id %>')">Провести</button></li><% } %>
-        <% if (canNoShow) { %><li><button type="button" class="dropdown-item" onclick="markNoShow('<%= c.consultation_id %>')">Позначити неявку</button></li><% } %>
+        <% if (canConfirm && primary !== "confirm") { %><li><button type="button" class="dropdown-item" data-ui-action="confirm-consultation" data-id="<%= c.consultation_id %>">Підтвердити</button></li><% } %>
+        <% if (canComplete && primary !== "complete") { %><li><button type="button" class="dropdown-item" data-ui-action="complete-consultation" data-id="<%= c.consultation_id %>">Провести</button></li><% } %>
+        <% if (canNoShow) { %><li><button type="button" class="dropdown-item" data-ui-action="no-show" data-id="<%= c.consultation_id %>">Позначити неявку</button></li><% } %>
         <% if (canPay && primary !== "payment") { %><li><a href="/add_payment?consultation_id=<%= c.consultation_id %><%= ux?'&return_detail=1':'' %>" class="dropdown-item">Додати оплату</a></li><% } %>
         <% if (canRefund && primary !== "refund") { %><li><a href="/add_payment?mode=refund&amp;consultation_id=<%= c.consultation_id %><%= ux?'&return_detail=1':'' %>" class="dropdown-item">Оформити повернення</a></li><% } %>
         <% if (canReschedule && primary !== "reschedule") { %><li><a href="/consultations/<%= c.consultation_id %>/reschedule<%= ux?'?return_detail=1':'' %>" class="dropdown-item">Перенести</a></li><% } %>
         <% if (active) { %>
           <li><a href="/edit_consultation/<%= c.consultation_id %>" class="dropdown-item">Редагувати</a></li>
           <li><hr class="dropdown-divider"></li>
-          <li><button type="button" class="dropdown-item text-danger" data-id="<%= c.consultation_id %>" data-title="<%= clientLabel %> · <%= fmtDateTime(c.consultation_date) %>" onclick="openCancelModal(this.dataset.id,this.dataset.title)">Скасувати консультацію</button></li>
+          <li><button type="button" class="dropdown-item text-danger" data-id="<%= c.consultation_id %>" data-title="<%= clientLabel %> · <%= fmtDateTime(c.consultation_date) %>" data-ui-action="cancel-consultation">Скасувати консультацію</button></li>
         <% } %>
         <% if (canDelete) { %>
-          <li><button type="button" class="dropdown-item text-danger" data-id="<%= c.consultation_id %>" onclick="deleteConsultation(this.dataset.id)">Видалити</button></li>
+          <li><button type="button" class="dropdown-item text-danger" data-id="<%= c.consultation_id %>" data-ui-action="delete-consultation">Видалити</button></li>
         <% } %>
       </ul>
     </div>

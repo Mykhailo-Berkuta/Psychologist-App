@@ -5,6 +5,7 @@ const cls=name=>errorField===name?" is-invalid":"";
 const fieldError=name=>errorField===name?error:null;
 %>
 <form action="<%= editing?'/clients/'+clientId:'/add_client' %>" method="post" class="consultation-form" data-success="<%= editing?'Зміни збережено':'Клієнта додано' %>" <% if(editing){ %>data-native data-json-method="PUT"<% } %>>
+  <%- include("csrf-field") %>
   <% if(editing){ %><input type="hidden" name="return_detail" value="1"><% } %>
   <% if(error){ %><div class="alert alert-danger form-error" role="alert" tabindex="-1"><%= error %></div><% } %>
   <div class="booking-layout">
@@ -22,7 +23,8 @@ const fieldError=name=>errorField===name?error:null;
             <% if(fieldError("phone")){ %><div class="invalid-feedback"><%= error %></div><% } %>
           </div>
           <div class="col-md-6"><label for="client-email" class="form-label">Email</label>
-            <input id="client-email" type="email" name="email" class="form-control<%= cls('email') %>" value="<%= val('email') %>" maxlength="255" autocomplete="email" aria-invalid="<%= errorField==='email' %>">
+            <input id="client-email" type="email" name="email" class="form-control<%= cls('email') %>" value="<%= val('email') %>" maxlength="255" autocomplete="email" <%= values.contact_method==="Email"?"required":"" %> aria-describedby="client-email-help" aria-invalid="<%= errorField==='email' %>">
+            <div class="form-text" id="client-email-help">Обов’язково, якщо обрано Email для зв’язку.</div>
             <% if(fieldError("email")){ %><div class="invalid-feedback"><%= error %></div><% } %>
           </div>
           <div class="col-md-6"><label for="client-contact" class="form-label">Бажаний спосіб зв'язку</label>

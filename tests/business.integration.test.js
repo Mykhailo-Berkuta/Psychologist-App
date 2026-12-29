@@ -39,6 +39,7 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
     process.env.PSYCHOLOGIST_SKIP_DOTENV = "1";
     process.env.REMINDER_JOB = "off";
     process.env.NODE_ENV = "test";
+    process.env.HOST="127.0.0.1";process.env.APP_ORIGIN="";process.env.TRUST_PROXY="";
     process.env.SESSION_SECRET = crypto.randomBytes(32).toString("hex");
     process.env.ADMIN_LOGIN = "step2-test";
     const password = crypto.randomBytes(16).toString("hex");
@@ -70,12 +71,28 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
       const listening = app.listen(0,"127.0.0.1",() => resolve(listening));
     });
     const base = "http://127.0.0.1:" + server.address().port;
-    const login = await fetch(base + "/login", {method:"POST",redirect:"manual",headers:{"Content-Type":"application/x-www-form-urlencoded"},
-      body:new URLSearchParams({login:"step2-test",password,next:"/consultations"})});
-    assert.equal(login.status,302);
-    const cookie = login.headers.get("set-cookie").split(";")[0];
+    function csrfFrom(html){const m=/<meta name="csrf-token" content="([0-9a-f]{64})">/.exec(html);assert(m,"Page CSRF token missing");return m[1];}
+    async function anonymousSession(){
+      const page=await fetch(base+"/login",{redirect:"manual"});assert.equal(page.status,200);
+      const html=await page.text(),csrf=csrfFrom(html),cookie=page.headers.get("set-cookie").split(";")[0];
+      assert(html.includes('name="_csrf" value="'+csrf+'"'));
+      assert.equal(page.headers.get("cache-control"),"no-store");
+      return {csrf,cookie};
+    }
+    async function newLogin(){
+      const anon=await anonymousSession();
+      const login=await fetch(base+"/login",{method:"POST",redirect:"manual",headers:{Cookie:anon.cookie,"Content-Type":"application/x-www-form-urlencoded"},
+        body:new URLSearchParams({login:"step2-test",password,next:"/consultations",_csrf:anon.csrf})});
+      assert.equal(login.status,302);
+      const cookie=login.headers.get("set-cookie").split(";")[0];assert.notEqual(cookie,anon.cookie);
+      const page=await fetch(base+"/consultations",{headers:{Cookie:cookie},redirect:"manual"});
+      assert.equal(page.status,200);const csrf=csrfFrom(await page.text());assert.notEqual(csrf,anon.csrf);
+      return {cookie,csrf,anon};
+    }
+    const session=await newLogin(),{cookie,csrf}=session;
     const request = async (url, body, method = "POST", asForm = false) => {
       const headers = asForm ? {Cookie:cookie} : {Cookie:cookie,Accept:"application/json"};
+      if(!["GET","HEAD","OPTIONS"].includes(method))headers["X-CSRF-Token"]=csrf;
       if (body !== undefined) headers["Content-Type"] = asForm ? "application/x-www-form-urlencoded" : "application/json";
       if (asForm) headers["X-Requested-With"] = "fetch";
       const r = await fetch(base + url,{method,headers,redirect:"manual",...(body === undefined ? {} : {body:asForm ? new URLSearchParams(body) : JSON.stringify(body)})});
@@ -107,6 +124,169 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
       return (await query("INSERT INTO Consultation(client_id,specialist_id,service_id,consultation_date,status,agreed_price,agreed_duration_min,cancel_reason) VALUES(?,?,?,?,?,?,?,?)",
         [clients[ci],specialists[si],serviceId,start.replace("T"," "),status,price,duration,status==="Скасована"?"Synthetic cancellation":null])).insertId;
     }
+
+    await t.test("CSRF, session rotation, origin/header guards and request limits",async()=>{
+      const tables=["Client","Specialist","ServiceType","Consultation","Topic","ConsultationTopic","Payment","Reminder"];
+      async function digest(){const h=crypto.createHash("sha256");for(const table of tables){h.update(JSON.stringify(await query("SELECT * FROM "+table+" ORDER BY 1,2")));}return h.digest("hex");}
+      const before=await digest();
+      const p1=await fetch(base+"/clients",{headers:{Cookie:cookie}}),p2=await fetch(base+"/calendar",{headers:{Cookie:cookie}});
+      const html1=await p1.text(),html2=await p2.text();
+      assert.equal(csrfFrom(html1),csrf);assert.equal(csrfFrom(html2),csrf);
+      assert.equal(p1.headers.get("cache-control"),"no-store");assert.equal(p1.headers.get("x-content-type-options"),"nosniff");
+      assert.equal(p1.headers.get("x-frame-options"),"DENY");assert.equal(p1.headers.get("x-powered-by"),null);
+      const csp=p1.headers.get("content-security-policy");assert(csp.includes("script-src-attr 'none'")&&csp.includes("frame-ancestors 'none'"));
+      assert(!csp.split(";").find(d=>d.trim().startsWith("script-src ")).includes("'unsafe-inline'"));
+      assert.notEqual(csp,p2.headers.get("content-security-policy"),"CSP nonce must change per response");
+      async function unsafe(method,url,sessionCookie,token,body,headers={}){
+        return fetch(base+url,{method,redirect:"manual",headers:{...(sessionCookie?{Cookie:sessionCookie}:{}),...(token===undefined?{}:{"X-CSRF-Token":token}),...(body===undefined?{}:{"Content-Type":"application/json"}),...headers},...(body===undefined?{}:{body})});
+      }
+      const wrong="0".repeat(64),existingClient=clients[0],existingSpecialist=specialists[0];
+      const ops=[["POST","/add_client"],["PUT","/clients/"+existingClient],["DELETE","/clients/"+existingClient],
+        ["POST","/add_specialist"],["PUT","/specialists/"+existingSpecialist],["DELETE","/specialists/"+existingSpecialist],
+        ["POST","/add_service"],["PUT","/services/"+serviceId],["PUT","/services/"+serviceId+"/archive"],["DELETE","/services/"+serviceId],
+        ["POST","/add_topic"],["PUT","/topics/"+topicId],["PUT","/topics/"+topicId+"/archive"],["DELETE","/topics/"+topicId],
+        ["POST","/add_consultation"],["PUT","/consultations/1"],["DELETE","/consultations/1"],["POST","/consultations/1/confirm"],
+        ["POST","/consultations/1/complete"],["POST","/consultations/1/no-show"],["POST","/consultations/1/cancel"],["POST","/consultations/1/reschedule"],
+        ["POST","/add_payment"],["PUT","/payments/1"],["DELETE","/payments/1"],["POST","/reminders/1/retry"],["POST","/logout"]];
+      for(const [method,url] of ops){
+        assert.equal((await unsafe(method,url,cookie,undefined,"{}")).status,403,method+" "+url+" missing token");
+        assert.equal((await unsafe(method,url,cookie,wrong,"{}")).status,403,method+" "+url+" invalid token");
+        assert.equal((await unsafe(method,url,null,csrf,"{}")).status,401,method+" "+url+" anonymous");
+      }
+      const op="/clients/"+existingClient;
+      for(const [hdr,body] of [
+        [{"Origin":"https://attacker.invalid"},"{}"],[{"Origin":"http://127.0.0.1:3000"},"{}"],
+        [{"Sec-Fetch-Site":"cross-site"},"{}"],[{"Sec-Fetch-Site":"same-site"},"{}"],
+        [{},JSON.stringify({_csrf:wrong})],[{},JSON.stringify({_csrf:[csrf]})]
+      ])assert.equal((await unsafe("DELETE",op,cookie,csrf,body,hdr)).status,403);
+      assert.equal((await unsafe("DELETE",op+"?_csrf="+csrf,cookie,undefined,"{}")).status,403);
+      const duplicateToken=new URLSearchParams();duplicateToken.append("_csrf",csrf);duplicateToken.append("_csrf",csrf);
+      assert.equal((await unsafe("DELETE",op,cookie,undefined,duplicateToken.toString(),{"Content-Type":"application/x-www-form-urlencoded"})).status,403);
+      assert.equal((await unsafe("DELETE",op,session.anon.cookie,session.anon.csrf,"{}")).status,401);
+      assert.equal((await unsafe("DELETE",op,cookie,session.anon.csrf,"{}")).status,403);
+      // Anonymous login must be supplied with its own stable pre-auth token.
+      const anon=await anonymousSession();
+      const form=new URLSearchParams({login:"step2-test",password,next:"/consultations"}).toString();
+      assert.equal((await unsafe("POST","/login",anon.cookie,undefined,form,{"Content-Type":"application/x-www-form-urlencoded"})).status,403);
+      assert.equal((await unsafe("POST","/login",anon.cookie,wrong,form,{"Content-Type":"application/x-www-form-urlencoded"})).status,403);
+      assert.equal((await unsafe("POST","/login",anon.cookie,anon.csrf,form,{"Content-Type":"application/x-www-form-urlencoded","Origin":"https://attacker.invalid"})).status,403);
+      const alias=await fetch(base+"/LOGIN/",{headers:{Cookie:anon.cookie}});assert.equal(alias.status,200);assert.equal(csrfFrom(await alias.text()),anon.csrf);
+      // Request parser does not expose a raw body or internal parser stack.
+      const malformed=await unsafe("POST","/add_client",cookie,csrf,'{"phone":"QA_PRIVATE_PARSER');
+      assert.equal(malformed.status,400);assert(!(await malformed.text()).includes("QA_PRIVATE_PARSER"));
+      assert.equal((await unsafe("POST","/add_client",cookie,csrf,JSON.stringify({name:"x".repeat(70000)}))).status,413);
+      assert.equal((await unsafe("POST","/add_client",cookie,csrf,"text",{"Content-Type":"text/plain"})).status,415);
+      assert.equal((await unsafe("POST","/add_client",cookie,csrf,"[]")).status,400);
+      assert.equal((await unsafe("POST","/add_client",cookie,csrf,'{"__proto__":{}}')).status,400);
+      const params=Array.from({length:513},(_,i)=>"f"+i+"=1").join("&");
+      assert.equal((await unsafe("POST","/add_client",cookie,csrf,params,{"Content-Type":"application/x-www-form-urlencoded"})).status,413);
+      // A separate natural login/logout session, not the primary fixture session.
+      const parallel=await newLogin();
+      const logoutCross=await unsafe("POST","/logout",parallel.cookie,parallel.csrf,"{}",{"Origin":"https://attacker.invalid"});
+      assert.equal(logoutCross.status,403);
+      const validLogout=new URLSearchParams({_csrf:parallel.csrf}).toString();
+      const out=await unsafe("POST","/logout",parallel.cookie,undefined,validLogout,{"Content-Type":"application/x-www-form-urlencoded"});
+      assert.equal(out.status,302);assert.equal(out.headers.get("location"),"/login");
+      assert.equal((await unsafe("DELETE",op,parallel.cookie,parallel.csrf,"{}")).status,401);
+      assert.equal(await digest(),before,"Rejected security requests changed DB");
+    });
+
+    await t.test("strict direct CRUD validation, safe canonical contacts, no-op and absent IDs",async()=>{
+      const clientBase={full_name:"Synthetic validation client",phone:"+380 (67)1234567",email:"Alias+tag@EXAMPLE.invalid",birth_date:"2000-01-01",
+        registration_date:today,gender:"Інше",contact_method:"Email",status:"Активний",contact_source:"Synthetic"};
+      for(const [patch,field] of [
+        [{full_name:"  "},"full_name"],[{phone:"067)1234567"},"phone"],[{email:""},"email"],
+        [{email:"a?bcc=x@example.invalid"},"email"],[{birth_date:day(1)},"birth_date"],[{registration_date:day(1)},"registration_date"],
+        [{birth_date:"2020-01-01",registration_date:"2019-12-31"},"registration_date"],[{gender:["Інше"]},"gender"]
+      ]){const r=await expect("/add_client",{...clientBase,...patch},400);assert.equal(r.json.field,field);}
+      const native=await fetch(base+"/add_topic",{method:"POST",headers:{Cookie:cookie,"Content-Type":"application/x-www-form-urlencoded"},redirect:"manual",
+        body:new URLSearchParams({_csrf:csrf,topic_name:"  ",category:"Retain draft category",description:"Retain draft note"})});
+      assert.equal(native.status,400);assert((await native.text()).includes("Retain draft category"));
+      await expect("/add_client",clientBase,302);
+      const client=await row("SELECT client_id,phone,email FROM Client WHERE full_name=?",[clientBase.full_name]);
+      assert.equal(client.phone,"+380671234567");assert.equal(client.email,"Alias+tag@example.invalid");
+      const cid=client.client_id;
+      for(const [patch,field] of [[{birth_date:day(1)},"birth_date"],[{registration_date:day(1)},"registration_date"],[{birth_date:"2020-01-01",registration_date:"2019-12-31"},"registration_date"]]){
+        const r=await expect("/clients/"+cid,{...clientBase,...patch},400,"PUT");assert.equal(r.json.field,field);
+      }
+      await expect("/clients/"+cid,clientBase,200,"PUT"); // identical/no-op still exists
+      await expect("/add_client",{...clientBase,full_name:"Synthetic shared family contact"},302);
+      const duplicate=await row("SELECT client_id FROM Client WHERE full_name='Synthetic shared family contact'");
+      const card=(await expect("/clients/"+cid,undefined,200,"GET")).text;assert(card.includes("спільні контакти дозволені"));
+      assert(!card.includes("Synthetic shared family contact"));
+      await expect("/clients/"+cid+"junk",undefined,400,"DELETE");
+      assert((await row("SELECT client_id FROM Client WHERE client_id=?",[cid])));
+      await expect("/clients/"+duplicate.client_id,undefined,200,"DELETE");
+      await expect("/clients/"+cid,undefined,200,"DELETE");
+      await expect("/clients/"+cid,undefined,404,"DELETE");
+      await expect("/clients/"+cid,clientBase,404,"PUT");
+
+      const specialistBase={full_name:"  Synthetic strict specialist  ",specialization:"Test",education:"Test",experience_years:"0",phone:"+380 (67)1234567",email:"Alias+tag@example.invalid",status:"Працює"};
+      for(const [patch,field] of [[{full_name:" "},"full_name"],[{specialization:""},"specialization"],[{education:"x".repeat(256)},"education"],[{experience_years:"1e2"},"experience_years"],[{experience_years:"0x10"},"experience_years"],[{phone:"123"},"phone"],[{email:"bad"},"email"]]){
+        const r=await expect("/add_specialist",{...specialistBase,...patch},400);assert.equal(r.json.field,field);
+      }
+      await expect("/add_specialist",specialistBase,302);
+      const sp=await row("SELECT specialist_id,full_name,phone FROM Specialist WHERE full_name='Synthetic strict specialist'");
+      assert.equal(sp.phone,"+380671234567");await expect("/specialists/"+sp.specialist_id,specialistBase,200,"PUT");
+      await expect("/specialists/"+sp.specialist_id+"junk",undefined,400,"DELETE");
+      await expect("/specialists/"+sp.specialist_id,undefined,200,"DELETE");
+      await expect("/specialists/"+sp.specialist_id,undefined,404,"DELETE");
+      await expect("/specialists/"+sp.specialist_id,specialistBase,404,"PUT");
+
+      const serviceBase={service_name:"  Synthetic strict service  ",format:"Онлайн",duration_min:"60",price:"0.00",description:"line 1\nline 2"};
+      for(const [patch,field] of [[{duration_min:"1e2"},"duration_min"],[{duration_min:"0x10"},"duration_min"],[{price:"1.234"},"price"],[{price:"1e2"},"price"],[{service_name:""},"service_name"]]){
+        const r=await expect("/add_service",{...serviceBase,...patch},400);assert.equal(r.json.field,field);
+      }
+      await expect("/add_service",serviceBase,302);await expect("/add_service",serviceBase,409);
+      const sv=await row("SELECT service_id,price,description FROM ServiceType WHERE service_name='Synthetic strict service'");
+      assert.equal(sv.price,"0.00");assert.equal(sv.description,"line 1\nline 2");
+      await expect("/services/"+sv.service_id,serviceBase,200,"PUT");await expect("/services/"+sv.service_id+"junk",serviceBase,400,"PUT");
+      await expect("/services/"+sv.service_id,undefined,200,"DELETE");await expect("/services/"+sv.service_id,undefined,404,"DELETE");
+      await expect("/services/"+sv.service_id,serviceBase,404,"PUT");
+
+      const topicBase={topic_name:"  Synthetic strict topic  ",category:"Test",description:"line 1\nline 2"};
+      for(const [patch,field] of [[{topic_name:" "},"topic_name"],[{category:"x".repeat(101)},"category"],[{description:"x".repeat(4001)},"description"]]){
+        const r=await expect("/add_topic",{...topicBase,...patch},400);assert.equal(r.json.field,field);
+      }
+      await expect("/add_topic",topicBase,302);await expect("/add_topic",topicBase,409);
+      const topic=await row("SELECT topic_id,description FROM Topic WHERE topic_name='Synthetic strict topic'");
+      assert.equal(topic.description,"line 1\nline 2");await expect("/topics/"+topic.topic_id,topicBase,200,"PUT");
+      await expect("/topics/"+topic.topic_id+"junk",undefined,400,"DELETE");
+      await expect("/topics/"+topic.topic_id,undefined,200,"DELETE");await expect("/topics/"+topic.topic_id,undefined,404,"DELETE");
+      await expect("/topics/"+topic.topic_id,topicBase,404,"PUT");
+      await expect("/edit_payment/2147483647",undefined,404,"GET");
+      await expect("/payments/2147483647",{},404,"PUT");await expect("/payments/2147483647",undefined,404,"DELETE");
+      await expect("/add_payment?mode=bad",undefined,400,"GET");
+      const consultBefore=Number((await row("SELECT COUNT(*) AS n FROM Consultation")).n);
+      const invalidTopic=await expect("/add_consultation",booking(0,0,date(70),{topic_ids:[topicId,2147483647]}),404);
+      assert.equal(invalidTopic.json.field,"topic_ids");
+      await expect("/add_consultation",booking(0,0,date(70),{topic_ids:[topicId,"junk"]}),400);
+      assert.equal(Number((await row("SELECT COUNT(*) AS n FROM Consultation")).n),consultBefore);
+      const validId=await create(0,0,date(71),{notes:"Allowed first line\nAllowed second line",meeting_place:"Synthetic"});
+      assert.equal((await cRow(validId)).notes,"Allowed first line\nAllowed second line");
+      await expect("/consultations/"+validId+"/cancel",{reason:"First line\nSecond line"},200);
+      assert.equal((await cRow(validId)).cancel_reason,"First line\nSecond line");
+      const draftPaymentConsultation=await create(1,1,date(72),{agreed_price:"100.00"});
+      const draftReceipt="NATIVE-DRAFT-RECEIPT";
+      const nativePayment=await fetch(base+"/add_payment",{method:"POST",headers:{Cookie:cookie,"Content-Type":"application/x-www-form-urlencoded"},redirect:"manual",
+        body:new URLSearchParams({_csrf:csrf,consultation_id:String(draftPaymentConsultation),payment_date:today,amount:"101.01",payment_method:"Картка",payment_type:"Оплата",receipt_number:draftReceipt})});
+      assert.equal(nativePayment.status,409);
+      const paymentHtml=await nativePayment.text();
+      assert(paymentHtml.includes('value="'+draftReceipt+'"'),"Native receipt must be retained");
+      assert(paymentHtml.includes('value="101.01"'),"Native amount must be retained");
+      assert(paymentHtml.includes('value="Картка" selected'),"Native method must be retained");
+      assert(new RegExp('name="payment_date"[^>]*value="'+today+'"').test(paymentHtml),"Native payment date must be retained");
+      assert.equal(Number((await row("SELECT COUNT(*) AS n FROM Payment WHERE receipt_number=?",[draftReceipt])).n),0);
+      const conflict=await create(2,1,date(73));
+      const draftReason="Retain native reason\nsecond line";
+      const nativeTransfer=await fetch(base+"/consultations/"+draftPaymentConsultation+"/reschedule",{method:"POST",headers:{Cookie:cookie,"Content-Type":"application/x-www-form-urlencoded"},redirect:"manual",
+        body:new URLSearchParams({_csrf:csrf,new_consultation_date:date(73),reason:draftReason})});
+      assert.equal(nativeTransfer.status,409);const transferHtml=await nativeTransfer.text();
+      assert(transferHtml.includes(date(73))&&transferHtml.includes(draftReason));
+      assert.equal((await cRow(draftPaymentConsultation)).status,"Запланована");
+      assert.equal(Number((await row("SELECT COUNT(*) AS n FROM Consultation WHERE rescheduled_from_id=?",[draftPaymentConsultation])).n),0);
+      assert(conflict>0);
+    });
 
     await t.test("parallel specialist/client overlap, half-open boundary and precise form rejection", async () => {
       let results = await Promise.all([
@@ -441,12 +621,12 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
       const conflict=await expect("/add_consultation",booking(3,0,conflictDate,{service_id:String(calendarServiceId)}),409);
       assert.equal(conflict.json.field,"consultation_date");
       const invalid=await expect("/add_consultation",booking(3,0,date(51,"11:00"),{agreed_price:"x"}),400);assert.equal(invalid.json.field,"agreed_price");
-      const response=await fetch(base+"/add_consultation",{method:"POST",headers:{Cookie:cookie,"Content-Type":"application/x-www-form-urlencoded"},redirect:"manual",body:new URLSearchParams(booking(3,0,conflictDate,{service_id:String(calendarServiceId),notes:"Retain draft on validation"}))});
+      const response=await fetch(base+"/add_consultation",{method:"POST",headers:{Cookie:cookie,"Content-Type":"application/x-www-form-urlencoded","X-CSRF-Token":csrf},redirect:"manual",body:new URLSearchParams(booking(3,0,conflictDate,{service_id:String(calendarServiceId),notes:"Retain draft on validation"}))});
       assert.equal(response.status,409);const nativeError=await response.text();
       assert(nativeError.includes("Retain draft on validation")&&nativeError.includes('aria-invalid="true"'));
-      const created=await fetch(base+"/add_consultation",{method:"POST",headers:{Cookie:cookie,"Content-Type":"application/json"},redirect:"manual",body:JSON.stringify(booking(3,0,date(51,"10:00"),{service_id:String(calendarServiceId),return_date:nextDay,return_view:"day",return_specialist:String(specialists[0]),returnTo:"https://example.invalid"}))});
+      const created=await fetch(base+"/add_consultation",{method:"POST",headers:{Cookie:cookie,"Content-Type":"application/json","X-CSRF-Token":csrf},redirect:"manual",body:JSON.stringify(booking(3,0,date(51,"10:00"),{service_id:String(calendarServiceId),return_date:nextDay,return_view:"day",return_specialist:String(specialists[0]),returnTo:"https://example.invalid"}))});
       assert.equal(created.status,302);assert(created.headers.get("location").startsWith("/calendar?"));
-      const unsafe=await fetch(base+"/add_consultation",{method:"POST",headers:{Cookie:cookie,"Content-Type":"application/json"},redirect:"manual",body:JSON.stringify(booking(4,0,date(51,"11:00"),{service_id:String(calendarServiceId),return_date:"https://example.invalid",return_view:"day",returnTo:"https://example.invalid"}))});
+      const unsafe=await fetch(base+"/add_consultation",{method:"POST",headers:{Cookie:cookie,"Content-Type":"application/json","X-CSRF-Token":csrf},redirect:"manual",body:JSON.stringify(booking(4,0,date(51,"11:00"),{service_id:String(calendarServiceId),return_date:"https://example.invalid",return_view:"day",returnTo:"https://example.invalid"}))});
       assert.equal(unsafe.status,302);assert.equal(unsafe.headers.get("location"),"/consultations");
 
       // One payment is reallocated to the successor; both origin and current
@@ -470,13 +650,45 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
       if(process.env.UX_BROWSER_TEST==="1"){
         const cancelFixture=await create(5,2,date(54,"12:00"),{service_id:String(calendarServiceId)});
         await expect("/add_payment",payment(cancelFixture,"75.00","Передоплата"),201);
-        await ux.test("real Edge desktop/tablet/mobile, PSF DOM identity and retained form errors",async()=>{
-          await require("./uxBrowser").runBrowser({base,cookie,day:nextDay,calendarPath,clientId:clients[0],specialistId:specialists[0],serviceId:calendarServiceId,otherClientId:clients[5],conflictDate,detailId:overnight,receipt,privateNote,cancelFixture});
+        const securityFixtures={
+          confirm:await create(0,0,date(75),{service_id:String(calendarServiceId)}),
+          complete:await legacy(1,1,date(-12),"0.00"),
+          noShow:await legacy(2,2,date(-13),"0.00"),
+          remove:await create(3,3,date(76),{service_id:String(calendarServiceId)}),
+          service:(await query("INSERT INTO ServiceType(service_name,format,duration_min,price) VALUES('Browser security service','Онлайн',60,100)")).insertId,
+          topic:(await query("INSERT INTO Topic(topic_name) VALUES('Browser security topic')")).insertId,
+          specialist:(await query("INSERT INTO Specialist(full_name,specialization,education,experience_years,phone,status) VALUES('Browser security specialist','Test','Test',1,'0678111111','Працює')")).insertId,
+          client:(await query("INSERT INTO Client(full_name,phone,contact_method,status) VALUES('Browser security client','0678222222','Телефон','Активний')")).insertId,
+        };
+        const retryConsultation=(await query("INSERT INTO Consultation(client_id,specialist_id,consultation_date,status,agreed_price,agreed_duration_min) VALUES(?,?,DATE_ADD(NOW(),INTERVAL 41 MINUTE),'Запланована',0,60)",[clients[0],specialists[3]])).insertId;
+        securityFixtures.reminder=(await query("INSERT INTO Reminder(consultation_id,reminder_type,channel,sent_time,scheduled_at,delivery_status,message_text) SELECT c.consultation_id,'За годину','SMS',DATE_SUB(c.consultation_date,INTERVAL 1 HOUR),DATE_SUB(c.consultation_date,INTERVAL 1 HOUR),'Помилка',CONCAT('Нагадуємо про консультацію ',DATE_FORMAT(c.consultation_date,'%d.%m.%Y о %H:%i'),' (психолог ',sp.full_name,')') FROM Consultation c JOIN Specialist sp ON sp.specialist_id=c.specialist_id WHERE c.consultation_id=?",[retryConsultation])).insertId;
+        await ux.test("real Edge desktop/tablet/mobile, CSP/CSRF login, actions, forms and logout",async()=>{
+          await require("./uxBrowser").runBrowser({base,loginName:"step2-test",password,day:nextDay,calendarPath,clientId:clients[0],specialistId:specialists[0],serviceId:calendarServiceId,otherClientId:clients[5],conflictDate,detailId:overnight,receipt,privateNote,cancelFixture,securityFixtures});
           assert.equal((await cRow(cancelFixture)).status,"Скасована");
           assert.equal(await net(cancelFixture),"75.00");
+          assert.equal((await cRow(securityFixtures.confirm)).status,"Підтверджена");
+          assert.equal((await cRow(securityFixtures.complete)).status,"Проведена");
+          assert.equal((await cRow(securityFixtures.noShow)).status,"Неявка");
+          assert.equal(await cRow(securityFixtures.remove),undefined);
+          assert.equal((await row("SELECT delivery_status FROM Reminder WHERE reminder_id=?",[securityFixtures.reminder])).delivery_status,"Надіслано");
+          for(const [table,column,key] of [["Client","client_id","client"],["Specialist","specialist_id","specialist"],["ServiceType","service_id","service"],["Topic","topic_id","topic"]]){
+            assert.equal(Number((await row("SELECT COUNT(*) AS n FROM "+table+" WHERE "+column+"=?",[securityFixtures[key]])).n),0);
+          }
         });
       }
     });
+    await t.test("login rate limiter blocks the fifth failed credential attempt",async()=>{
+      const anon=await anonymousSession();
+      for(let i=0;i<5;i++){
+        const r=await fetch(base+"/login",{method:"POST",redirect:"manual",headers:{Cookie:anon.cookie,"Content-Type":"application/x-www-form-urlencoded"},
+          body:new URLSearchParams({login:"step2-test",password:"Not the synthetic password",_csrf:anon.csrf})});
+        assert.equal(r.status,i===4?429:401);if(i===4)assert(Number(r.headers.get("retry-after"))>0);
+      }
+      const blocked=await fetch(base+"/login",{method:"POST",redirect:"manual",headers:{Cookie:anon.cookie,"Content-Type":"application/x-www-form-urlencoded"},
+        body:new URLSearchParams({login:"step2-test",password,_csrf:anon.csrf})});
+      assert.equal(blocked.status,429);
+    });
+
   } finally {
     if (server) await new Promise(resolve=>server.close(resolve));
     if (closePool) await closePool();

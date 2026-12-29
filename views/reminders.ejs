@@ -56,7 +56,7 @@
           <td class="cell-nowrap text-end actions-cell">
             <div class="actions">
             <% if (reminder.can_retry === undefined ? reminder.delivery_status === "Помилка" : Number(reminder.can_retry)) { %>
-              <button type="button" class="btn btn-sm btn-icon btn-soft-warning" data-reminder-id="<%= reminder.reminder_id %>" title="Повторна імітація відправки" aria-label="Повторити (тест)" onclick="retryReminder(this)"><i class="bi bi-send" aria-hidden="true"></i></button>
+              <button type="button" class="btn btn-sm btn-icon btn-soft-warning" data-reminder-id="<%= reminder.reminder_id %>" title="Повторна імітація відправки" aria-label="Повторити (тест)" data-ui-action="retry-reminder"><i class="bi bi-send" aria-hidden="true"></i></button>
             <% } %>
             </div>
           </td>
@@ -70,7 +70,7 @@
 </div>
 </div>
 
-<script>
+<script<% if(typeof cspNonce==='string'){ %> nonce="<%= cspNonce %>"<% } %>>
 async function retryReminder(button) {
   if (button.disabled) return;
   const shouldRetry = await ui.confirm({
@@ -84,8 +84,10 @@ async function retryReminder(button) {
   try {
     const response = await fetch("/reminders/" + encodeURIComponent(button.dataset.reminderId) + "/retry", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: ui.csrfHeaders({ "Content-Type": "application/json" }),
+      credentials:"same-origin",
     });
+    if(response.status===401){location.href="/login";return;}
     const result = await response.json();
     if (!response.ok) {
       ui.error(result.error || "Не вдалося повторити відправку");
