@@ -101,8 +101,13 @@ function isoDateValue(value) {
 </div>
 
 <script>
-function deleteClient(id) {
-  if (confirm("Видалити клієнта? Дію не можна скасувати.")) {
+async function deleteClient(id) {
+  if (await ui.confirm({
+    title: "Видалити клієнта?",
+    message: "Дію не можна скасувати.",
+    confirmText: "Видалити",
+    variant: "danger",
+  })) {
     sendRequest("/clients/" + id, "DELETE");
   }
 }

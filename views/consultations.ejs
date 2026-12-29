@@ -217,13 +217,14 @@ const emptyMessages = {
 </div>
 
 <script>
-function deleteConsultation(id, reminders, topics) {
+async function deleteConsultation(id, reminders, topics) {
   const reminderCount = Number(reminders);
   const topicCount = Number(topics);
   const message = reminderCount === 0 && topicCount === 0
     ? "Видалити консультацію?"
     : `Видалити консультацію? Разом з нею буде видалено нагадування (${reminderCount}) і прив'язки до тем (${topicCount}).`;
-  if (confirm(message)) {
+  const details = message.replace(/^Видалити консультацію\?\s*/, "");
+  if (await ui.confirm({ title: "Видалити консультацію?", message: details, confirmText: "Видалити", variant: "danger" })) {
     sendRequest("/consultations/" + id, "DELETE");
   }
 }

@@ -227,8 +227,8 @@ const debt = Number(metrics.debt || 0);
 
 <a href="/clients" class="btn btn-link mt-3">До списку клієнтів</a>
 <script>
-function deleteClientConsultation(id) {
-  if (confirm("Видалити консультацію?")) {
+async function deleteClientConsultation(id) {
+  if (await ui.confirm({ title: "Видалити консультацію?", confirmText: "Видалити", variant: "danger" })) {
     sendRequest("/consultations/" + id, "DELETE");
   }
 }

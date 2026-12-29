@@ -18,7 +18,7 @@
   </div>
 </div>
 
-<form action="/consultations/<%= consultation.consultation_id %>/reschedule" method="post">
+<form action="/consultations/<%= consultation.consultation_id %>/reschedule" method="post" data-success="Консультацію перенесено">
   <div class="mb-3">
     <label for="newConsultationDate" class="form-label">Нова дата й час</label>
     <input type="datetime-local" class="form-control" id="newConsultationDate" name="new_consultation_date" required>

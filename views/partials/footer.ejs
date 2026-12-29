@@ -2,7 +2,10 @@
 </div>
 </div>
 <%- include('cancel-modal') %>
+<%- include('confirm-modal') %>
+<div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 <script src="/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+<script src="/js/ui.js"></script>
 <script>
 document.querySelectorAll('.actions .btn-icon[title]').forEach(el => {
   new bootstrap.Tooltip(el);
@@ -11,25 +14,36 @@ document.querySelectorAll('.actions .btn-icon[title]').forEach(el => {
 </script>
 <script>
 async function completeConsultation(id) {
-  if (!confirm("Позначити консультацію проведеною?")) return;
+  const shouldComplete = await ui.confirm({
+    title: "Позначити консультацію проведеною?",
+    confirmText: "Провести",
+    variant: "primary",
+  });
+  if (!shouldComplete) return;
 
   try {
     const response = await fetch(`/consultations/${id}/complete`, { method: "POST" });
     const result = await response.json();
     if (!response.ok) {
-      alert(result.error || "Не вдалося позначити консультацію проведеною");
+      ui.error(result.error || "Не вдалося позначити консультацію проведеною");
       return;
     }
 
+    ui.flash(result.message || "Консультацію позначено проведеною");
     const balance = Number(result.balance || 0);
-    if (balance > 0 && confirm(`Залишок до сплати: ${balance.toFixed(2)} грн. Перейти до оплати?`)) {
+    if (balance > 0 && await ui.confirm({
+      title: "Залишок до сплати:",
+      message: `${balance.toFixed(2)} грн. Перейти до оплати?`,
+      confirmText: "До оплати",
+      cancelText: "Пізніше",
+    })) {
       window.location.href = `/add_payment?consultation_id=${encodeURIComponent(id)}`;
       return;
     }
     window.location.reload();
   } catch (error) {
     console.error(error);
-    alert("Не вдалося з'єднатися із сервером");
+    ui.error("Не вдалося з'єднатися із сервером");
   }
 }
 
@@ -76,25 +90,40 @@ document.getElementById("cancelConsultationForm").addEventListener("submit", asy
     });
     const result = await response.json();
     if (!response.ok) {
-      alert(result.error || "Не вдалося скасувати консультацію");
+      ui.error(result.error || "Не вдалося скасувати консультацію");
       return;
     }
 
     bootstrap.Modal.getInstance(document.getElementById("cancelConsultationModal")).hide();
-    alert(result.message);
-    if (Number(result.paid) > 0 && confirm("Перейти до оформлення повернення?")) {
+    ui.flash(result.message || "Консультацію скасовано");
+    if (Number(result.paid) > 0 && await ui.confirm({
+      title: "Перейти до оформлення повернення?",
+      confirmText: "До оплати",
+      cancelText: "Пізніше",
+    })) {
       window.location.href = `/add_payment?consultation_id=${encodeURIComponent(id)}`;
       return;
     }
     window.location.reload();
   } catch (error) {
     console.error(error);
-    alert("Не вдалося з'єднатися із сервером");
+    ui.error("Не вдалося з'єднатися із сервером");
   } finally {
     button.textContent = "Скасувати консультацію";
     button.disabled = !document.getElementById("cancelConsultationReason").value.trim();
   }
 });
+
+async function getRequestError(response) {
+  const text = (await response.text()).trim();
+  if (!text || text.startsWith("<")) return "Не вдалося виконати запит";
+  try {
+    const data = JSON.parse(text);
+    return data && data.error ? String(data.error) : "Не вдалося виконати запит";
+  } catch (error) {
+    return text;
+  }
+}
 
 // Надсилає запит на сервер (PUT, DELETE тощо) і переходить на сторінку з відповіді
 async function sendRequest(url, method, body) {
@@ -104,18 +133,30 @@ async function sendRequest(url, method, body) {
       headers: { "Content-Type": "application/json" },
       body: body ? JSON.stringify(body) : undefined,
     });
-    const result = await res.json();
     if (res.status === 401) {
-      alert("Помилка: " + result.error);
-      window.location.href = result.login || "/login";
+      window.location.href = "/login";
     } else if (res.ok) {
-      window.location.href = result.redirect;
+      let result = {};
+      try {
+        result = await res.json();
+      } catch (error) {
+        result = {};
+      }
+      const defaultMessage = method === "DELETE"
+        ? "Запис видалено"
+        : method === "PUT"
+          ? "Зміни збережено"
+          : "Готово";
+      ui.flash(result.message || defaultMessage);
+      if (result.redirect) window.location.href = result.redirect;
+      else window.location.reload();
     } else {
-      alert("Помилка: " + result.error);
+      const errorText = await getRequestError(res);
+      ui.error(`Помилка: ${errorText}`);
     }
   } catch (e) {
     console.error(e);
-    alert("Не вдалося з'єднатися із сервером");
+    ui.error("Не вдалося з'єднатися із сервером");
   }
 }
 </script>

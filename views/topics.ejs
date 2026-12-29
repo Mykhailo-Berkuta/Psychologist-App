@@ -44,12 +44,13 @@
 </div>
 
 <script>
-function deleteTopic(id, consultationCount) {
+async function deleteTopic(id, consultationCount) {
   const count = Number(consultationCount);
   const message = count > 0
     ? `Видалити тему? Її буде відв'язано від ${count} консультацій. Самі консультації не видалятимуться.`
     : "Видалити тему?";
-  if (confirm(message)) {
+  const details = message.replace(/^Видалити тему\?\s*/, "");
+  if (await ui.confirm({ title: "Видалити тему?", message: details, confirmText: "Видалити", variant: "danger" })) {
     sendRequest("/topics/" + id, "DELETE");
   }
 }

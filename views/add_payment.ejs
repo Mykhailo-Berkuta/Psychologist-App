@@ -1,6 +1,6 @@
 <%- include('partials/header', {title: 'Додати оплату'}) %>
 <h1 class="my-4">Додати оплату</h1>
-<form action="/add_payment" method="post">
+<form action="/add_payment" method="post" data-success="Оплату додано">
   <div class="mb-3">
     <label class="form-label">Консультація</label>
     <select class="form-select" name="consultation_id" required>

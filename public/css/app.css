@@ -88,6 +88,62 @@ h2 {
   box-shadow: var(--app-shadow);
 }
 
+.toast-container {
+  position: fixed;
+  z-index: 1090;
+  top: 1rem;
+  right: 1rem;
+  display: grid;
+  gap: .75rem;
+  width: min(380px, calc(100vw - 2rem));
+}
+
+.app-toast {
+  overflow: hidden;
+  border: 1px solid var(--app-border);
+  border-left-width: 4px;
+  border-radius: var(--app-radius);
+  box-shadow: var(--app-shadow);
+}
+
+.app-toast .toast-body {
+  font-size: .92rem;
+  overflow-wrap: anywhere;
+}
+
+.app-toast--success {
+  border-left-color: #16a34a;
+}
+
+.app-toast--danger {
+  border-left-color: #dc3545;
+}
+
+.app-toast--warning {
+  border-left-color: #f59e0b;
+}
+
+.app-toast--info {
+  border-left-color: #0d6efd;
+}
+
+.confirm-modal .modal-content {
+  overflow: hidden;
+  border-radius: var(--app-radius);
+}
+
+.confirm-modal .modal-title {
+  font-weight: 650;
+}
+
+.confirm-modal .modal-footer {
+  gap: .5rem;
+}
+
+.form-error {
+  margin-bottom: 1rem;
+}
+
 .app-card.attention {
   border-left: 4px solid #f59e0b;
   background: #fffbeb;

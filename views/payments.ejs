@@ -62,8 +62,8 @@ function isoDateTimeValue(value) {
 </div>
 
 <script>
-function deletePayment(id) {
-  if (confirm("Видалити оплату?")) {
+async function deletePayment(id) {
+  if (await ui.confirm({ title: "Видалити оплату?", confirmText: "Видалити", variant: "danger" })) {
     sendRequest("/payments/" + id, "DELETE");
   }
 }

@@ -52,8 +52,8 @@
 </div>
 
 <script>
-function deleteSpecialist(id) {
-  if (confirm("Видалити психолога?")) {
+async function deleteSpecialist(id) {
+  if (await ui.confirm({ title: "Видалити психолога?", confirmText: "Видалити", variant: "danger" })) {
     sendRequest("/specialists/" + id, "DELETE");
   }
 }

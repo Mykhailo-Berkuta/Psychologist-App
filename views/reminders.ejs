@@ -60,6 +60,13 @@
 <script>
 async function retryReminder(button) {
   if (button.disabled) return;
+  const shouldRetry = await ui.confirm({
+    title: "Повторити (тест)?",
+    message: "Повторна імітація відправки",
+    confirmText: "Повторити",
+  });
+  if (!shouldRetry) return;
+
   button.disabled = true;
   try {
     const response = await fetch("/reminders/" + encodeURIComponent(button.dataset.reminderId) + "/retry", {
@@ -68,15 +75,18 @@ async function retryReminder(button) {
     });
     const result = await response.json();
     if (!response.ok) {
-      alert(result.error || "Не вдалося повторити відправку");
+      ui.error(result.error || "Не вдалося повторити відправку");
       button.disabled = false;
       return;
     }
-    alert(result.ok ? "Нагадування оброблено (імітація відправки)" : result.message);
+    ui.flash(
+      result.ok ? "Нагадування оброблено (імітація відправки)" : result.message,
+      result.ok ? "success" : "warning"
+    );
     window.location.reload();
   } catch (error) {
     console.error(error);
-    alert("Не вдалося з'єднатися із сервером");
+    ui.error("Не вдалося з'єднатися із сервером");
     button.disabled = false;
   }
 }

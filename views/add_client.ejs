@@ -4,7 +4,7 @@
 <% if (error) { %>
     <div class="alert alert-danger" role="alert" aria-live="assertive"><%= error %></div>
 <% } %>
-<form action="/add_client" method="post">
+<form action="/add_client" method="post" data-success="Клієнта додано">
   <div class="mb-3">
     <label class="form-label">ПІБ</label>
       <input type="text" class="form-control" name="full_name" value="<%= values.full_name || '' %>" maxlength="150" required>

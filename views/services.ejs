@@ -42,12 +42,13 @@
 </div>
 
 <script>
-function deleteService(id, consultations) {
+async function deleteService(id, consultations) {
   const count = Number(consultations);
   const message = count > 0
     ? `Видалити послугу? У ${count} консультацій вид послуги буде очищено (значення «Уточнюється»)`
     : "Видалити послугу?";
-  if (confirm(message)) {
+  const details = message.replace(/^Видалити послугу\?\s*/, "");
+  if (await ui.confirm({ title: "Видалити послугу?", message: details, confirmText: "Видалити", variant: "danger" })) {
     sendRequest("/services/" + id, "DELETE");
   }
 }

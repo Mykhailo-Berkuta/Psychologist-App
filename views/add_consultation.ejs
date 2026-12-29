@@ -14,7 +14,7 @@
 <% if (inactiveClientWarning) { %>
   <div class="alert alert-warning" role="alert">Клієнт неактивний, обрати його неможливо</div>
 <% } %>
-<form action="/add_consultation" method="post">
+<form action="/add_consultation" method="post" data-success="Консультацію створено">
   <div class="mb-3">
     <label class="form-label">Клієнт</label>
     <select class="form-select" name="client_id" required>
