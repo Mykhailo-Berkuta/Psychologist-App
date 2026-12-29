@@ -1,6 +1,7 @@
 "use strict";
 
 const { runDBCommand } = require("../db/connection");
+const { LEDGER_JOIN, AMOUNTS, DEBT } = require("../services/reportingService");
 const consultationService = require("../services/consultationService");
 const { STATUS, isActive, id, isBusinessError, conflictFromDatabase } = require("../services/businessRules");
 const { isFkRestrict } = require("../db/errors");
@@ -29,7 +30,7 @@ exports.getConsultations = async (req, res, next) => {
     const conditions = {
       upcoming: "c.status IN ('Запланована','Підтверджена') AND DATE_ADD(c.consultation_date, INTERVAL c.agreed_duration_min MINUTE) > NOW()",
       overdue: "c.status IN ('Запланована','Підтверджена') AND DATE_ADD(c.consultation_date, INTERVAL c.agreed_duration_min MINUTE) <= NOW()",
-      debt: "c.status = 'Проведена' AND c.agreed_price - COALESCE(pt.paid_amount, 0.00) > 0",
+      debt: `(${DEBT}) > 0`,
       past: "c.status IN ('Проведена','Неявка')",
       cancelled: "c.status IN ('Скасована', 'Перенесена')",
     };
@@ -38,7 +39,7 @@ exports.getConsultations = async (req, res, next) => {
       overdue: { condition: conditions.overdue, orderBy: "c.consultation_date ASC" },
       debt: {
         condition: conditions.debt,
-        orderBy: "c.agreed_price - COALESCE(pt.paid_amount, 0.00) DESC, c.consultation_date ASC",
+        orderBy: `(${DEBT}) DESC, c.consultation_date ASC`,
       },
       past: { condition: conditions.past, orderBy: "c.consultation_date DESC" },
       cancelled: { condition: conditions.cancelled, orderBy: "c.consultation_date DESC" },
@@ -59,16 +60,7 @@ exports.getConsultations = async (req, res, next) => {
       FROM Consultation c
       JOIN Client cl ON c.client_id = cl.client_id
       JOIN Specialist sp ON c.specialist_id = sp.specialist_id
-      LEFT JOIN (
-        SELECT consultation_id,
-               SUM(CASE
-                 WHEN payment_type IN ('Передоплата', 'Оплата') THEN amount
-                 WHEN payment_type = 'Повернення' THEN -amount
-                 ELSE 0
-               END) AS paid_amount
-        FROM Payment
-        GROUP BY consultation_id
-      ) pt ON pt.consultation_id = c.consultation_id
+      ${LEDGER_JOIN}
     `);
     const countRow = tabCountRows[0];
     const tabCounts = {
@@ -90,11 +82,10 @@ exports.getConsultations = async (req, res, next) => {
              (SELECT child.consultation_id FROM Consultation child WHERE child.rescheduled_from_id=c.consultation_id) AS rescheduled_to_id,
              (EXISTS(SELECT 1 FROM Payment p WHERE p.consultation_id=c.consultation_id OR p.origin_consultation_id=c.consultation_id)
                OR EXISTS(SELECT 1 FROM Consultation child WHERE child.rescheduled_from_id=c.consultation_id)
-               OR EXISTS(SELECT 1 FROM Reminder r WHERE r.consultation_id=c.consultation_id AND r.delivery_status<>'Очікує')
+               OR EXISTS(SELECT 1 FROM Reminder r WHERE r.consultation_id=c.consultation_id AND (r.delivery_status<>'Очікує' OR r.dispatch_state IN ('claimed','unknown') OR r.attempt_count>0))
                OR c.rescheduled_from_id IS NOT NULL) AS has_history,
              c.meeting_place, c.cancel_reason, c.notes,
-             COALESCE(pt.paid_amount, 0.00) AS paid_amount,
-             c.agreed_price - COALESCE(pt.paid_amount, 0.00) AS balance,
+             ${AMOUNTS},
              topic_list.topic_names,
              (SELECT COUNT(*) FROM Reminder r WHERE r.consultation_id = c.consultation_id) AS reminder_count,
              (SELECT COUNT(*) FROM ConsultationTopic ct WHERE ct.consultation_id = c.consultation_id) AS topic_count
@@ -102,16 +93,7 @@ exports.getConsultations = async (req, res, next) => {
       JOIN Client cl ON c.client_id = cl.client_id
       JOIN Specialist sp ON c.specialist_id = sp.specialist_id
       LEFT JOIN ServiceType st ON c.service_id = st.service_id
-      LEFT JOIN (
-        SELECT consultation_id,
-               SUM(CASE
-                 WHEN payment_type IN ('Передоплата', 'Оплата') THEN amount
-                 WHEN payment_type = 'Повернення' THEN -amount
-                 ELSE 0
-               END) AS paid_amount
-        FROM Payment
-        GROUP BY consultation_id
-      ) pt ON pt.consultation_id = c.consultation_id
+      ${LEDGER_JOIN}
       LEFT JOIN (
         SELECT ct.consultation_id,
                GROUP_CONCAT(t.topic_name ORDER BY t.topic_name SEPARATOR ', ') AS topic_names

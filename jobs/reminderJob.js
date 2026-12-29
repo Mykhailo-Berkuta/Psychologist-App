@@ -1,62 +1,28 @@
-const cron = require("node-cron");
-const { runDBCommand } = require("../db/connection");
-const { sendReminder } = require("../services/reminderService");
-
-let isRunning = false;
-
-async function checkReminders() {
-  if (isRunning) return;
-  isRunning = true;
-
-  try {
-    await runDBCommand(
-      `UPDATE Reminder r
-       JOIN Consultation c ON c.consultation_id = r.consultation_id
-       SET r.delivery_status = 'Помилка'
-       WHERE r.delivery_status = 'Очікує'
-         AND c.consultation_date <= NOW()`
-    );
-
-    const reminders = await runDBCommand(
-      `SELECT r.reminder_id, r.channel, r.message_text, r.sent_time,
-              cl.phone, cl.email
-       FROM Reminder r
-       JOIN Consultation c ON c.consultation_id = r.consultation_id
-       JOIN Client cl ON cl.client_id = c.client_id
-       WHERE r.delivery_status = 'Очікує'
-         AND r.sent_time <= NOW()
-         AND c.status IN ('Запланована','Підтверджена')
-       ORDER BY r.sent_time ASC
-       LIMIT 50`
-    );
-
-    for (const reminder of reminders) {
-      try {
-        const result = await sendReminder(reminder.reminder_id, ["Очікує"]);
-        if (!result.ok) {
-          console.error(
-            `Не вдалося надіслати нагадування ${reminder.reminder_id}:`,
-            result.message
-          );
-        }
-      } catch (err) {
-        console.error(
-          `Помилка обробки нагадування ${reminder.reminder_id}:`,
-          err
-        );
-      }
-    }
-  } catch (err) {
-    console.error("Помилка перевірки нагадувань:", err);
-  } finally {
-    isRunning = false;
-  }
+"use strict";
+const cron=require("node-cron");
+const {runDBCommand}=require("../db/connection");
+const {sendReminder,recoverClaim,reconcileConsultation}=require("../services/reminderService");
+let isRunning=false;
+async function checkReminders(){
+  if(isRunning)return;isRunning=true;
+  const safe=async(fn,id)=>{try{await fn(id);}catch(err){console.error("[REMINDER JOB]",err.code||"ERROR");}};
+  try{
+    const claimed=await runDBCommand("SELECT reminder_id FROM Reminder WHERE dispatch_state='claimed' AND attempt_started_at<=DATE_SUB(NOW(),INTERVAL 5 MINUTE) ORDER BY attempt_started_at LIMIT 50");
+    for(const r of claimed)await safe(recoverClaim,r.reminder_id);
+    // Migrate legacy pending/failed tasks by current consultation data;
+    // expire any task for a started/closed consultation, retaining rows.
+    const stale=await runDBCommand(`SELECT DISTINCT r.consultation_id FROM Reminder r JOIN Consultation c ON c.consultation_id=r.consultation_id
+      WHERE r.dispatch_state IN ('ready','claimed') AND r.delivery_status IN ('Очікує','Помилка')
+      AND (r.scheduled_at IS NULL OR c.status NOT IN ('Запланована','Підтверджена') OR c.consultation_date<=NOW())
+      ORDER BY r.consultation_id LIMIT 50`);
+    for(const r of stale)await safe(reconcileConsultation,r.consultation_id);
+    const due=await runDBCommand(`SELECT r.reminder_id FROM Reminder r JOIN Consultation c ON c.consultation_id=r.consultation_id
+      WHERE r.dispatch_state='ready' AND r.delivery_status='Очікує' AND r.scheduled_at<=NOW()
+      AND c.status IN ('Запланована','Підтверджена') AND c.consultation_date>NOW()
+      ORDER BY r.scheduled_at,r.reminder_id LIMIT 50`);
+    for(const r of due)await safe(id=>sendReminder(id,["Очікує"]),r.reminder_id);
+  }catch(err){console.error("[REMINDER JOB]",err.code||"ERROR");}
+  finally{isRunning=false;}
 }
-
-function startReminderJob() {
-  const task = cron.schedule("* * * * *", checkReminders);
-  void checkReminders();
-  return task;
-}
-
-module.exports = { startReminderJob };
+function startReminderJob(){const task=cron.schedule("* * * * *",checkReminders);void checkReminders();return task;}
+module.exports={startReminderJob,checkReminders};

@@ -1,6 +1,6 @@
 <%- include('partials/header', {title: 'Аналіз видів послуг'}) %>
 <h1 class="my-4">Аналіз видів послуг</h1>
-<p class="text-muted">Кількість консультацій, середня узгоджена ціна та частка скасувань за кожним видом послуги.</p>
+<p class="text-muted">Проведені зустрічі та їх середня узгоджена ціна. Частка скасувань серед фінальних результатів (проведено, скасовано, неявка); відкриті й перенесені не входять у знаменник.</p>
 
 <% if (error) { %>
   <div class="alert alert-danger" role="alert"><%= error %></div>
@@ -27,7 +27,7 @@
           <th data-sort="text">Вид послуги</th>
           <th data-sort="text">Формат</th>
           <th data-sort="num">Базова ціна (грн)</th>
-          <th data-sort="num">Консультацій</th>
+          <th data-sort="num">Спроб</th><th data-sort="num">Проведено</th><th>Скасовано</th><th>Перенесено</th><th>Неявки</th><th>Відкриті</th>
           <th data-sort="num">Середня узгоджена ціна (грн)</th>
           <th data-sort="num">Скасовано (%)</th>
         </tr>
@@ -35,11 +35,11 @@
       <tbody>
         <% stats.forEach(function(s) { %>
           <tr>
-            <td><%= s.service_name %></td>
+            <td><%= s.service_name %><% if (Number(s.is_archived)) { %><div class="cell-sub">Архів</div><% } %></td>
             <td><%= s.format || "—" %></td>
-            <td data-v="<%= s.base_price == null ? '' : Number(s.base_price).toFixed(2) %>"><%= s.base_price == null ? "—" : Number(s.base_price).toFixed(2) %></td>
-            <td data-v="<%= s.consultations_count %>"><%= s.consultations_count %></td>
-            <td data-v="<%= s.average_agreed_price == null ? '' : Number(s.average_agreed_price).toFixed(2) %>"><%= s.average_agreed_price == null ? "—" : Number(s.average_agreed_price).toFixed(2) %></td>
+            <td data-v="<%= s.base_price == null ? '' : s.base_price %>"><%= s.base_price == null ? "—" : s.base_price %></td>
+            <td><%= s.consultations_total ?? s.consultations_count %></td><td data-v="<%= s.consultations_count %>"><%= s.consultations_count %></td><td><%= s.consultations_cancelled ?? "—" %></td><td><%= s.consultations_rescheduled ?? "—" %></td><td><%= s.consultations_no_show ?? "—" %></td><td><%= s.consultations_open ?? "—" %></td>
+            <td data-v="<%= s.average_agreed_price == null ? '' : s.average_agreed_price %>"><%= s.average_agreed_price == null ? "—" : s.average_agreed_price %></td>
             <td data-v="<%= s.cancelled_percent == null ? '' : Number(s.cancelled_percent).toFixed(1) %>"><%= s.cancelled_percent == null ? "—" : Number(s.cancelled_percent).toFixed(1) + "%" %></td>
           </tr>
         <% }); %>

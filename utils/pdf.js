@@ -54,8 +54,9 @@ function formatPdfDateTime(value) {
 }
 
 function formatPdfMoney(value) {
-  const amount = Number(value);
-  return Number.isFinite(amount) ? amount.toFixed(2) : "0.00";
+  const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(String(value ?? "0"));
+  if (!match) throw new Error("Некоректна десяткова сума у PDF");
+  return match[1] + match[2] + "." + (match[3] || "").padEnd(2,"0");
 }
 
 function ensureSpace(doc, minimumHeight) {
@@ -172,6 +173,11 @@ function drawTable(doc, columns, rows, options = {}) {
     y += headerHeight;
   }
 
+  const valuesFor = row => Array.isArray(row) ? row : columns.map(column=>row[column.key]);
+  const firstHeight = rows.length ? measureRowHeight(doc,valuesFor(rows[0]),columns,"DejaVu",fontSize):0;
+  if (y + headerHeight + firstHeight > doc.page.height - doc.page.margins.bottom) {
+    doc.addPage(); y=doc.page.margins.top;
+  }
   drawHeader();
   rows.forEach((row) => {
     const values = Array.isArray(row)
@@ -185,6 +191,7 @@ function drawTable(doc, columns, rows, options = {}) {
       fontSize
     );
     const bottom = doc.page.height - doc.page.margins.bottom;
+    if (rowHeight + headerHeight > bottom - doc.page.margins.top) throw new Error("Надто великий рядок PDF");
     if (y + rowHeight > bottom) {
       doc.addPage();
       doc.font("DejaVu");
@@ -207,16 +214,20 @@ function finishReport(doc) {
   for (let index = 0; index < pages.count; index += 1) {
     doc.switchToPage(pages.start + index);
     doc.font("DejaVu").fontSize(8).fillColor("#555555");
+    const previousBottom=doc.page.margins.bottom;
+    doc.page.margins.bottom=0;
     doc.text(`Сторінка ${index + 1} з ${pages.count}`, PAGE_MARGIN, doc.page.height - 28, {
       width: doc.page.width - PAGE_MARGIN * 2,
       align: "center",
       lineBreak: false,
     });
+    doc.page.margins.bottom=previousBottom;
   }
   doc.end();
 }
 
 function sendPdf(res, doc, filename) {
+  res.set("Cache-Control", "no-store");
   res.set("Content-Type", "application/pdf");
   res.set("Content-Disposition", `inline; filename="${filename}"`);
   doc.pipe(res);

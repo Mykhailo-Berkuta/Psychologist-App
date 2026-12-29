@@ -109,16 +109,18 @@ BEGIN
   VALUES (1, 1), (1, 2), (2, 2), (2, 4), (3, 3), (4, 6), (5, 7), (6, 5),
          (7, 3), (8, 5), (8, 1), (9, 4), (10, 6), (11, 4), (12, 8), (13, 3);
 
-  INSERT INTO Reminder (consultation_id, reminder_type, channel, sent_time, delivery_status, message_text)
+  INSERT INTO Reminder (consultation_id, reminder_type, channel, sent_time, scheduled_at, delivery_status, message_text)
   SELECT c.consultation_id, r.reminder_type,
     CASE cl.contact_method WHEN 'Телефон' THEN 'SMS' ELSE cl.contact_method END,
-    DATE_SUB(c.consultation_date, INTERVAL r.hours_before HOUR), 'Очікує',
-    CONCAT('Нагадуємо про консультацію ', DATE_FORMAT(c.consultation_date, '%d.%m.%Y о %H:%i'), '.')
+    DATE_SUB(c.consultation_date, INTERVAL r.hours_before HOUR), DATE_SUB(c.consultation_date, INTERVAL r.hours_before HOUR), 'Очікує',
+    CONCAT('Нагадуємо про консультацію ', DATE_FORMAT(c.consultation_date, '%d.%m.%Y о %H:%i'), ' (психолог ', sp.full_name, ')', IF(c.meeting_place IS NULL OR c.meeting_place='', '', CONCAT('\nМісце: ', c.meeting_place)))
   FROM Consultation c
   JOIN Client cl ON cl.client_id = c.client_id
+  JOIN Specialist sp ON sp.specialist_id=c.specialist_id
   CROSS JOIN (SELECT 'За добу' AS reminder_type, 24 AS hours_before
               UNION ALL SELECT 'За годину', 1) r
-  WHERE c.status IN ('Запланована', 'Підтверджена');
+  WHERE c.status IN ('Запланована', 'Підтверджена')
+    AND DATE_SUB(c.consultation_date, INTERVAL r.hours_before HOUR)>=NOW();
 
   COMMIT;
 END$$

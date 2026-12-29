@@ -1,15 +1,21 @@
 <%- include('partials/header', {title: 'Популярність тем'}) %>
 <h1 class="my-4">Популярність тем звернення</h1>
-<p class="text-muted">Кількість консультацій і різних клієнтів для кожної теми, включно з темами без використання.</p>
+<p class="text-muted">Лише проведені зустрічі за датою консультації і різні клієнти для теми, включно з темами без використання. Одна зустріч може мати кілька тем.</p>
 
-<% if (stats.length > 0) { %>
+<% if (typeof error !== "undefined" && error) { %><div class="alert alert-danger" role="alert"><%= error %></div><% } %>
+<form method="get" class="row g-3 mb-4"><div class="col-md-4"><label class="form-label" for="startDate">Період з</label>
+<input type="date" name="startDate" id="startDate" class="form-control" value="<%= typeof startDate === 'undefined' ? '' : startDate %>" required></div>
+<div class="col-md-4"><label class="form-label" for="endDate">По (включно)</label>
+<input type="date" name="endDate" id="endDate" class="form-control" value="<%= typeof endDate === 'undefined' ? '' : endDate %>" required></div>
+<div class="col-12"><button class="btn btn-success">Сформувати</button></div></form>
+<% if (stats && stats.length > 0) { %>
   <div class="table-responsive">
     <table class="table table-striped" data-psf>
       <thead>
         <tr>
           <th data-sort="text">Тема</th>
           <th data-sort="text">Категорія</th>
-          <th data-sort="num">Консультацій</th>
+          <th data-sort="num">Проведено</th>
           <th data-sort="num">Різних клієнтів</th>
         </tr>
       </thead>
@@ -25,7 +31,7 @@
       </tbody>
     </table>
   </div>
-<% } else { %>
+<% } else if (stats) { %>
   <p class="text-muted">За обраний період даних немає</p>
 <% } %>
 <%- include('partials/footer') %>

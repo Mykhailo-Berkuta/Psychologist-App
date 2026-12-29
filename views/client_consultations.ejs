@@ -27,6 +27,7 @@ const heldCount = Number(metrics.held_count || 0);
 const plannedCount = Number(metrics.planned_count || 0);
 const paidTotal = Number(metrics.paid_total || 0);
 const debt = Number(metrics.debt || 0);
+const modern = metrics.due_total !== undefined;
 %>
 <div class="page-header">
   <div>
@@ -88,13 +89,13 @@ const debt = Number(metrics.debt || 0);
 
 <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-5 g-3 mb-4">
   <div class="col"><div class="kpi"><div class="kpi-label">Проведено</div><div class="kpi-value"><%= heldCount %></div></div></div>
-  <div class="col"><div class="kpi"><div class="kpi-label">Заплановано</div><div class="kpi-value"><%= plannedCount %></div></div></div>
-  <div class="col"><div class="kpi"><div class="kpi-label">Сплачено</div><div class="kpi-value"><%= paidTotal.toFixed(2) %> <small>грн</small></div></div></div>
+  <div class="col"><div class="kpi"><div class="kpi-label">Відкриті записи</div><div class="kpi-value"><%= plannedCount %></div></div></div>
+  <div class="col"><div class="kpi"><div class="kpi-label">Сплачено нетто</div><div class="kpi-value"><%= modern ? metrics.paid_total : paidTotal.toFixed(2) %> <small>грн</small></div></div></div>
   <div class="col">
     <div class="kpi <%= debt > 0 ? 'kpi--debt' : 'kpi--clear' %>">
-      <div class="kpi-label">Борг</div>
+      <div class="kpi-label">Історичний борг</div>
       <% if (debt > 0) { %>
-        <div class="kpi-value"><%= debt.toFixed(2) %> <small>грн</small></div>
+        <div class="kpi-value"><%= modern ? metrics.debt : debt.toFixed(2) %> <small>грн</small></div>
       <% } else { %>
         <div class="kpi-value kpi-value--clear"><i class="bi bi-check-circle-fill" aria-hidden="true"></i> Боргів немає</div>
       <% } %>
@@ -108,6 +109,9 @@ const debt = Number(metrics.debt || 0);
   </div>
 </div>
 
+<% if (modern) { %>
+  <div class="alert alert-info">До сплати: <strong><%= metrics.due_total %></strong> грн (включно з історичним боргом); до повернення: <strong><%= metrics.refund_total %></strong> грн; записів для звірки: <%= metrics.anomaly_count %>.</div>
+<% } %>
 <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
   <h2 class="mb-0">Історія консультацій</h2>
   <span class="text-muted"><%= consultations.length %></span>
@@ -164,9 +168,14 @@ const debt = Number(metrics.debt || 0);
             <% } else { %>—<% } %>
           </td>
           <td class="cell-nowrap text-end" data-v="<%= c.agreed_price %>"><%= c.agreed_price %></td>
-          <td class="cell-nowrap text-end" data-v="<%= paidAmount.toFixed(2) %>"><%= paidAmount.toFixed(2) %></td>
+          <td class="cell-nowrap text-end" data-v="<%= paidAmount.toFixed(2) %>"><%= modern ? c.paid_amount : paidAmount.toFixed(2) %></td>
           <td class="cell-nowrap text-end" data-v="<%= isClosed ? '0' : balance.toFixed(2) %>">
-            <% if (isClosed) { %>
+            <% if (modern) { %>
+              <% if (Number(c.due_amount)>0) { %><div><%= c.due_amount %> <small>до сплати</small></div><% } %>
+              <% if (Number(c.refund_amount)>0) { %><div class="text-refund"><%= c.refund_amount %> <small>до повернення</small></div><% } %>
+              <% if (!Number(c.due_amount) && !Number(c.refund_amount)) { %>—<% } %>
+              <% if (Number(c.anomaly)) { %><div class="cell-sub text-danger">Потрібна звірка</div><% } %>
+            <% } else if (isClosed) { %>
               <span class="text-muted">—</span>
               <% if (paidAmount > 0) { %><div class="cell-sub text-refund">до повернення <%= paidAmount.toFixed(2) %> грн</div><% } %>
             <% } else if (c.status === "Проведена" && balance > 0) { %>

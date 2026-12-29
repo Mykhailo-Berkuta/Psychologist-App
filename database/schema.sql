@@ -137,6 +137,17 @@ CREATE TABLE Reminder (
   sent_time DATETIME NOT NULL COMMENT 'Планований час відправлення; після відправлення — фактичний час.',
   delivery_status VARCHAR(30) NOT NULL DEFAULT 'Очікує',
   message_text TEXT NOT NULL,
+  dispatch_state VARCHAR(12) NOT NULL DEFAULT 'ready' COMMENT 'ready, claimed, cancelled, unknown',
+  scheduled_at DATETIME NULL COMMENT 'Окремий плановий час; NULL для старих записів',
+  attempt_started_at DATETIME NULL,
+  simulated_at DATETIME NULL COMMENT 'Фактичний час успішної імітації, не зовнішньої доставки',
+  attempt_count INT UNSIGNED NOT NULL DEFAULT 0,
+  claim_token CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  active_dispatch VARCHAR(30) GENERATED ALWAYS AS (CASE WHEN scheduled_at IS NOT NULL AND dispatch_state IN ('ready','claimed') AND delivery_status IN ('Очікує','Помилка') THEN reminder_type ELSE NULL END) STORED,
+  CONSTRAINT chk_reminder_dispatch_state CHECK (dispatch_state IN ('ready','claimed','cancelled','unknown')),
+  CONSTRAINT chk_reminder_claim CHECK ((dispatch_state='claimed' AND claim_token IS NOT NULL AND attempt_started_at IS NOT NULL AND scheduled_at IS NOT NULL) OR (dispatch_state<>'claimed' AND claim_token IS NULL)),
+  CONSTRAINT uq_Reminder_active_dispatch UNIQUE (consultation_id, active_dispatch),
+  INDEX idx_Reminder_dispatch_due (dispatch_state, delivery_status, scheduled_at),
   CONSTRAINT chk_reminder_type
     CHECK (reminder_type IN ('За добу', 'За годину')),
   CONSTRAINT chk_reminder_channel

@@ -104,8 +104,8 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
       consultation_id:String(cid),payment_date:today,amount:String(amount),payment_method:"Готівка",payment_type:type,receipt_number:receipt,
     });
     async function legacy(ci,si,start,price="1000.00",status="Запланована",duration=50) {
-      return (await query("INSERT INTO Consultation(client_id,specialist_id,service_id,consultation_date,status,agreed_price,agreed_duration_min) VALUES(?,?,?,?,?,?,?)",
-        [clients[ci],specialists[si],serviceId,start.replace("T"," "),status,price,duration])).insertId;
+      return (await query("INSERT INTO Consultation(client_id,specialist_id,service_id,consultation_date,status,agreed_price,agreed_duration_min,cancel_reason) VALUES(?,?,?,?,?,?,?,?)",
+        [clients[ci],specialists[si],serviceId,start.replace("T"," "),status,price,duration,status==="Скасована"?"Synthetic cancellation":null])).insertId;
     }
 
     await t.test("parallel specialist/client overlap, half-open boundary and precise form rejection", async () => {
@@ -156,7 +156,8 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
       const moved = await row("SELECT consultation_id,origin_consultation_id FROM Payment WHERE payment_id=?",[oldPayment.payment_id]);
       assert.equal(moved.consultation_id,successor.consultation_id); assert.equal(moved.origin_consultation_id,old);
       assert.equal(Number(await net(old)),0); assert.equal(Number(await net(successor.consultation_id)),400);
-      assert.equal(Number((await row("SELECT COUNT(*) AS n FROM Reminder WHERE consultation_id=? AND delivery_status='Очікує'",[old])).n),0);
+      assert.equal(Number((await row("SELECT COUNT(*) AS n FROM Reminder WHERE consultation_id=? AND delivery_status='Очікує' AND dispatch_state IN ('ready','claimed')",[old])).n),0);
+      assert(Number((await row("SELECT COUNT(*) AS n FROM Reminder WHERE consultation_id=? AND dispatch_state='cancelled'",[old])).n)>0);
       await expect("/consultations/"+old+"/reschedule",{new_consultation_date:date(25),reason:"duplicate transfer"},409);
       await expect("/consultations/"+old,undefined,409,"DELETE");
       await expect("/consultations/"+successor.consultation_id,undefined,409,"DELETE");
@@ -295,6 +296,127 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
         await expect(url,undefined,200,"GET");
       }
     });
+    await t.test("report periods, actual workload, unique topics and exact cross-period cash",async()=>{
+      // Synthetic history: a January attempt transferred into a February
+      // completed appointment, with January advance and February balance.
+      const orig=await legacy(0,0,"2019-01-03T10:00","100.00","Перенесена",45);
+      const held=await legacy(0,0,"2019-02-01T10:00","100.00","Проведена",45);
+      await query("UPDATE Consultation SET reschedule_reason='Synthetic transfer' WHERE consultation_id=?",[orig]);
+      await query("UPDATE Consultation SET rescheduled_from_id=? WHERE consultation_id=?",[orig,held]);
+      const cancelled=await legacy(1,1,"2019-02-04T10:00","100.00","Скасована",60);
+      await query("UPDATE Consultation SET cancel_reason='Synthetic cancellation' WHERE consultation_id=?",[cancelled]);
+      const ns=await legacy(2,2,"2019-02-05T10:00","0.00","Неявка",60);
+      const noService=(await query("INSERT INTO Consultation(client_id,specialist_id,consultation_date,status,agreed_price,agreed_duration_min) VALUES(?,?,'2019-02-28 23:59:59','Проведена',0,35)",[clients[3],specialists[3]])).insertId;
+      const topic2=(await query("INSERT INTO Topic(topic_name) VALUES('Synthetic extra topic')")).insertId;
+      for(const cid of [orig,held,cancelled,ns])await query("INSERT INTO ConsultationTopic(consultation_id,topic_id) VALUES(?,?),(?,?)",[cid,topicId,cid,topic2]);
+      let n=0;
+      for(const [cid,origin,pdate,amount,type] of [
+        [held,orig,"2019-01-10","40.01","Передоплата"],
+        [held,held,"2019-02-01","59.99","Оплата"],
+        [cancelled,cancelled,"2019-02-02","20.50","Передоплата"],
+        [cancelled,cancelled,"2019-03-01","10.25","Повернення"]
+      ])await query("INSERT INTO Payment(consultation_id,origin_consultation_id,payment_date,amount,payment_method,payment_type,receipt_number) VALUES(?,?,?,?, 'Картка',?,?)",[cid,origin,pdate,amount,type,"S3-"+(++n)]);
+      const p="/stats/specialists?startDate=2019-02-01&endDate=2019-02-28&granularity=day";
+      const html=(await expect(p,undefined,200,"GET")).text;
+      assert(html.includes("80.49")&&html.includes("0 год 45 хв")&&html.includes("0 год 35 хв"));
+      const jan=(await expect("/stats/specialists?startDate=2019-01-01&endDate=2019-01-31",undefined,200,"GET")).text;
+      assert(jan.includes("40.01"));
+      const mar=(await expect("/stats/specialists?startDate=2019-03-01&endDate=2019-03-31",undefined,200,"GET")).text;
+      assert(mar.includes("-10.25"));
+      for(const url of [
+        "/stats/services?startDate=2019-02-01&endDate=2019-02-28",
+        "/stats/clients?startDate=2019-02-01&endDate=2019-02-28",
+        "/stats/topics?startDate=2019-02-01&endDate=2019-02-28",
+        "/reports","/reminders","/clients"
+      ])await expect(url,undefined,200,"GET");
+      const ctl=require("../controllers/statController");
+      async function render(fn,query){let rendered;const res={status(){return this;},render(_view,data){rendered=data;}};
+        await fn({query},res,err=>{throw err;});return rendered;}
+      const feb={startDate:"2019-02-01",endDate:"2019-02-28"};
+      const stats=await render(ctl.getSpecialistsStat,feb);
+      assert.equal(stats.summary.consultations_held,2);assert.equal(stats.summary.duration_minutes,80);
+      assert.equal(stats.summary.consultations_cancelled,1);assert.equal(stats.summary.consultations_no_show,1);
+      assert.deepEqual(stats.cash,{income:"80.49",refunds:"0.00",net:"80.49"});
+      const sj=await render(ctl.getSpecialistsStat,{startDate:"2019-01-01",endDate:"2019-01-31"});
+      assert.equal(sj.summary.consultations_held,0);assert.equal(sj.summary.consultations_rescheduled,1);
+      assert.equal(sj.cash.net,"40.01");
+      const serviceStats=(await render(ctl.getServicesStat,feb)).stats;
+      const sRow=serviceStats.find(r=>r.service_id===serviceId);
+      assert.equal(Number(sRow.consultations_count),1);assert.equal(sRow.average_agreed_price,"100.00");
+      assert.equal(Number(sRow.cancelled_percent),33.3);
+      assert.equal(Number(serviceStats.find(r=>r.service_id===null).consultations_count),1);
+      const topicStats=(await render(ctl.getTopicsStat,feb)).stats;
+      for(const tid of [topicId,topic2])assert.equal(Number(topicStats.find(r=>r.topic_id===tid).consultations_count),1);
+      const clientStats=(await render(ctl.getClientsStat,feb)).stats;
+      const client=clientStats.find(r=>r.client_id===clients[1]);assert.equal(client.net_paid,"20.50");
+      assert(Number(client.refund_total)>=10.25);
+      const empty=await render(ctl.getSpecialistsStat,{startDate:"1800-01-01",endDate:"1800-01-02"});
+      assert.deepEqual(empty.cash,{income:"0.00",refunds:"0.00",net:"0.00"});assert.equal(empty.summary.consultations_held,0);
+      for(const url of ["/stats/topics?startDate=2019-02-29&endDate=2019-03-01","/stats/services?startDate=2019-03-01&endDate=2019-02-28","/stats/clients?startDate=2019-02-01","/stats/specialists?granularity=week","/reports/financial?from=2019-02-29&to=2019-03-01"])
+        await expect(url,undefined,400,"GET");
+      for(const url of ["/reports/financial?from=2019-02-01&to=2019-02-28","/reports/financial?from=1800-01-01&to=1800-01-02","/reports/client/"+clients[0]]){
+        const res=await fetch(base+url,{headers:{Cookie:cookie}});
+        assert.equal(res.status,200);assert.equal(res.headers.get("content-type"),"application/pdf");assert.equal(res.headers.get("cache-control"),"no-store");
+        const pdf=Buffer.from(await res.arrayBuffer());assert(pdf.subarray(0,4).equals(Buffer.from("%PDF")));
+      }
+    });
+    await t.test("reminder 0/1/2 scheduling, durable claim, revalidation, retries and uncertainty",async()=>{
+      const svc=require("../services/reminderService"),stub=require("../services/senderStub");
+      const {transaction}=require("../services/businessRules"),{lockExisting}=require("../services/bookingService");
+      const {checkReminders}=require("../jobs/reminderJob");
+      async function upcoming(minutes,ci,si){
+        return (await query("INSERT INTO Consultation(client_id,specialist_id,consultation_date,status,agreed_price,agreed_duration_min) VALUES(?,?,DATE_ADD(NOW(),INTERVAL ? MINUTE),'Запланована',0,60)",[clients[ci],specialists[si],minutes])).insertId;
+      }
+      async function sync(cid){await transaction(async conn=>{await lockExisting(conn,cid);await svc.syncRemindersForConsultation(conn,cid);});}
+      async function task(cid,type="За годину",channel="SMS",delivery="Очікує"){
+        // Synthetic due task, produced using current SQL wall clock and message.
+        return (await query(`INSERT INTO Reminder(consultation_id,reminder_type,channel,sent_time,scheduled_at,delivery_status,message_text)
+          SELECT c.consultation_id,?,?,DATE_SUB(c.consultation_date,INTERVAL 1 HOUR),DATE_SUB(c.consultation_date,INTERVAL 1 HOUR),?,
+          CONCAT('Нагадуємо про консультацію ',DATE_FORMAT(c.consultation_date,'%d.%m.%Y о %H:%i'),' (психолог ',sp.full_name,')')
+          FROM Consultation c JOIN Specialist sp ON sp.specialist_id=c.specialist_id WHERE c.consultation_id=?`,[type,channel,delivery,cid])).insertId;
+      }
+      const c2=await upcoming(1800,0,0),c1=await upcoming(120,1,1),c0=await upcoming(25,2,2);
+      for(const [cid,count] of [[c2,2],[c1,1],[c0,0]]){
+        await sync(cid);assert.equal(Number((await row("SELECT COUNT(*) AS n FROM Reminder WHERE consultation_id=? AND dispatch_state='ready'",[cid])).n),count);
+      }
+      const beforeIds=await query("SELECT reminder_id FROM Reminder WHERE consultation_id=? ORDER BY reminder_id",[c2]);
+      await expect("/consultations/"+c2+"/confirm",undefined,200);
+      assert.deepEqual(await query("SELECT reminder_id FROM Reminder WHERE consultation_id=? ORDER BY reminder_id",[c2]),beforeIds);
+      const due=await task(c0);
+      let sends=0;const actualSend=stub.send;
+      stub.send=async()=>{sends++;return {simulated:true};};
+      try{
+        const results=await Promise.all([svc.sendReminder(due,["Очікує"]),svc.sendReminder(due,["Очікує"]),checkReminders()]);
+        assert.equal(sends,1);assert(results.slice(0,2).filter(x=>x.ok).length<=1);
+        let done=await row("SELECT dispatch_state,delivery_status,attempt_count,simulated_at,scheduled_at FROM Reminder WHERE reminder_id=?",[due]);
+        assert.equal(done.delivery_status,"Надіслано");assert.equal(done.attempt_count,1);assert(done.simulated_at&&done.scheduled_at);
+        // Even a manually inserted duplicate ready task is not re-sent.
+        const duplicate=await task(c0);assert.equal((await svc.sendReminder(duplicate,["Очікує"])).ok,false);assert.equal(sends,1);
+        const cancel=await upcoming(26,3,3),cancelTask=await task(cancel);
+        let claimed=await svc.claimReminder(cancelTask,["Очікує"]);assert(claimed.ok);
+        await expect("/consultations/"+cancel+"/cancel",{reason:"After claim"},200);
+        assert.equal((await svc.finishClaim(cancelTask,claimed.token)).ok,false);assert.equal(sends,1);
+        const uncertain=await upcoming(28,4,0),uncertainTask=await task(uncertain);
+        claimed=await svc.claimReminder(uncertainTask,["Очікує"]);assert(claimed.ok);
+        await assert.rejects(svc.finishClaim(uncertainTask,claimed.token,async()=>{sends++;throw Error("synthetic crash after simulation");}));
+        await query("UPDATE Reminder SET attempt_started_at=DATE_SUB(NOW(),INTERVAL 6 MINUTE) WHERE reminder_id=?",[uncertainTask]);
+        await svc.recoverClaim(uncertainTask);
+        assert.equal((await row("SELECT dispatch_state FROM Reminder WHERE reminder_id=?",[uncertainTask])).dispatch_state,"unknown");
+        assert.equal((await svc.sendReminder(uncertainTask,["Очікує","Помилка"])).ok,false);assert.equal(sends,2);
+        // A pre-send validation failure is the only automatically safe retry.
+        await query("UPDATE Client SET contact_method='Email',email=NULL WHERE client_id=?",[clients[5]]);
+        const failed=await upcoming(29,5,1),failedTask=await task(failed,"За годину","Email");
+        const failedResult=await svc.sendReminder(failedTask,["Очікує"]);assert.equal(failedResult.statusCode,422);
+        assert.equal((await row("SELECT delivery_status FROM Reminder WHERE reminder_id=?",[failedTask])).delivery_status,"Помилка");
+        // Change same channel contact; force invalidates old failed version.
+        await expect("/clients/"+clients[5],{full_name:"Test client",phone:"0679000005",email:"test@example.invalid",contact_method:"Email",registration_date:today,status:"Активний"},200,"PUT");
+        assert.equal((await row("SELECT dispatch_state FROM Reminder WHERE reminder_id=?",[failedTask])).dispatch_state,"cancelled");
+        await expect("/reminders/"+failedTask+"/retry",undefined,409);
+        assert.equal(sends,2);
+      }finally{stub.send=actualSend;}
+      await expect("/reminders",undefined,200,"GET");
+    });
+
   } finally {
     if (server) await new Promise(resolve=>server.close(resolve));
     if (closePool) await closePool();

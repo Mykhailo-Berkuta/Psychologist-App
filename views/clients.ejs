@@ -69,10 +69,12 @@ function isoDateValue(value) {
         </td>
         <td class="cell-nowrap text-end" data-v="<%= Number(c.debt || 0) %>">
           <% if (Number(c.debt || 0) > 0) { %>
-            <span class="text-danger fw-semibold"><%= Number(c.debt).toFixed(2) %> грн</span>
+            <span class="text-danger fw-semibold"><%= c.debt %> грн</span>
           <% } else { %>
             <span class="text-muted">—</span>
           <% } %>
+          <% if (Number(c.refund_total)>0) { %><div class="cell-sub text-refund">до повернення <%= c.refund_total %> грн</div><% } %>
+          <% if (Number(c.anomaly_count)>0) { %><div class="cell-sub text-danger">потрібна звірка</div><% } %>
         </td>
         <td class="cell-nowrap text-end actions-cell">
           <div class="actions">

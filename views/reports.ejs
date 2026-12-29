@@ -14,6 +14,10 @@
           <input type="date" class="form-control" id="to" name="to" value="<%= to %>" required>
         </div>
         <div class="col-md-4">
+          <label for="granularity" class="form-label">Деталізація</label>
+          <select class="form-select" name="granularity" id="granularity"><option value="day">День</option><option value="month" selected>Місяць</option><option value="year">Рік</option></select>
+        </div>
+        <div class="col-12">
           <button type="submit" class="btn btn-primary">Сформувати PDF</button>
         </div>
       </div>

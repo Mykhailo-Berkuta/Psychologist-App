@@ -7,11 +7,16 @@
 </div>
 <div class="d-flex flex-wrap gap-3 mb-3">
   <span class="badge bg-warning text-dark">Очікує: <%= summary["Очікує"] %></span>
-  <span class="badge bg-success">Надіслано: <%= summary["Надіслано"] %></span>
+  <span class="badge bg-success">Імітація: <%= summary["Надіслано"] %></span>
   <span class="badge bg-danger">Помилка: <%= summary["Помилка"] %></span>
+  <% if (summary["Обробляється"] !== undefined) { %>
+    <span class="badge bg-secondary">Обробляється: <%= summary["Обробляється"] %></span>
+    <span class="badge bg-secondary">Неактуальні: <%= summary["Скасовано"] + summary["Старе (неактуальне)"] %></span>
+    <span class="badge bg-dark">Невідомий результат: <%= summary["Невідомий результат"] %></span>
+  <% } %>
 </div>
 <div class="alert alert-info" role="note">
-  <i class="bi bi-info-circle me-2" aria-hidden="true"></i>Режим імітації: нагадування не доставляються клієнтам, відправка виконується тестовою заглушкою (запис у консоль сервера). Для реальної доставки потрібно підключити SMS/Telegram/Email-сервіс.
+  <i class="bi bi-info-circle me-2" aria-hidden="true"></i>Режим імітації: нагадування не доставляються клієнтам, виконується лише локальна імітація (у консоль — ідентифікатор і канал, без контактів/тексту). Невизначений результат не повторюється автоматично. Для реальної доставки потрібно підключити SMS/Telegram/Email-сервіс.
 </div>
 <div class="list-results">
 <div class="table-responsive app-card p-0 list-table">
@@ -23,7 +28,7 @@
         <th class="cell-nowrap" data-sort="date">Консультація (дата й час)</th>
         <th class="cell-nowrap" data-sort="text">Тип</th>
         <th class="cell-nowrap" data-sort="text">Канал</th>
-        <th class="cell-nowrap" data-sort="date">Час відправки</th>
+        <th class="cell-nowrap" data-sort="date">План / спроба / імітація</th>
         <th class="cell-nowrap" data-sort="text">Статус</th>
         <th class="cell-long--message" data-sort="text">Текст</th>
         <th class="cell-nowrap text-end actions-cell">Дії</th>
@@ -37,12 +42,20 @@
           <td class="cell-nowrap" data-v="<%= reminder.consultation_date_iso %>"><%= fmtDateTime(reminder.consultation_date) %></td>
           <td class="cell-nowrap"><%= reminder.reminder_type %></td>
           <td class="cell-nowrap"><%- include('partials/status-badge', {value: reminder.channel}) %></td>
-          <td class="cell-nowrap" data-v="<%= reminder.sent_time_iso %>"><%= fmtDateTime(reminder.sent_time) %></td>
-          <td class="cell-nowrap"><%- include('partials/status-badge', {value: reminder.delivery_status}) %></td>
+          <td class="cell-nowrap" data-v="<%= reminder.scheduled_at || reminder.sent_time_iso %>">
+            <% if (reminder.display_status === undefined) { %><%= fmtDateTime(reminder.sent_time) %>
+            <% } else if (!reminder.scheduled_at) { %><div>Старий час: <%= fmtDateTime(reminder.sent_time) %></div><div class="cell-sub">План/факт не підтверджено</div>
+            <% } else { %>
+              <div>План: <%= fmtDateTime(reminder.scheduled_at) %></div>
+              <% if (reminder.attempt_started_at) { %><div class="cell-sub">Спроба: <%= fmtDateTime(reminder.attempt_started_at) %> (#<%= reminder.attempt_count %>)</div><% } %>
+              <% if (reminder.simulated_at) { %><div class="cell-sub">Імітація: <%= fmtDateTime(reminder.simulated_at) %></div><% } %>
+            <% } %>
+          </td>
+          <td class="cell-nowrap"><%- include('partials/status-badge', {value: reminder.display_status || reminder.delivery_status}) %></td>
           <td class="cell-long--message"><div class="cell-clamp" title="<%= reminder.message_text %>"><%= reminder.message_text %></div></td>
           <td class="cell-nowrap text-end actions-cell">
             <div class="actions">
-            <% if (reminder.delivery_status === "Помилка") { %>
+            <% if (reminder.can_retry === undefined ? reminder.delivery_status === "Помилка" : Number(reminder.can_retry)) { %>
               <button type="button" class="btn btn-sm btn-icon btn-soft-warning" data-reminder-id="<%= reminder.reminder_id %>" title="Повторна імітація відправки" aria-label="Повторити (тест)" onclick="retryReminder(this)"><i class="bi bi-send" aria-hidden="true"></i></button>
             <% } %>
             </div>

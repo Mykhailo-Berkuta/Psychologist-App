@@ -1,4 +1,5 @@
 const { runDBCommand } = require("../db/connection");
+const { LEDGER_JOIN, NET, DUE, DEBT, REFUND, ANOMALY, BILLABLE, AMOUNTS, consultationTotals, snapshot } = require("../services/reportingService");
 const { transaction, isBusinessError, fail, id } = require("../services/businessRules");
 const { checkDeactivation } = require("../services/bookingService");
 const { isFkRestrict } = require("../db/errors");
@@ -44,47 +45,22 @@ function validateClientInput(body) {
 exports.getClients = async (req, res, next) => {
   try {
     const clients = await runDBCommand(`
-      SELECT cl.*,
-             TIMESTAMPDIFF(YEAR, cl.birth_date, CURDATE()) AS age,
-             (SELECT COUNT(*)
-              FROM Consultation c
-              WHERE c.client_id = cl.client_id) AS consultations_count,
-             (SELECT COUNT(*)
-              FROM Consultation c
-              WHERE c.client_id = cl.client_id
-                AND c.status = 'Проведена') AS held_count,
-             COALESCE(
-               (SELECT SUM(c.agreed_price)
-                FROM Consultation c
-                WHERE c.client_id = cl.client_id
-                  AND c.status NOT IN ('Скасована', 'Перенесена')),
-               0
-             ) AS total_cost,
-             (SELECT DATEDIFF(DATE(MIN(c.consultation_date)), CURDATE())
-              FROM Consultation c
-              WHERE c.client_id = cl.client_id
-                AND c.status IN ('Запланована','Підтверджена')
-                AND DATE(c.consultation_date) >= CURDATE()) AS days_to_next,
-             COALESCE(debt_summary.debt, 0.00) AS debt
-      FROM Client cl
-      LEFT JOIN (
-        SELECT c.client_id,
-               SUM(c.agreed_price - COALESCE(pt.paid_amount, 0.00)) AS debt
-        FROM Consultation c
-        LEFT JOIN (
-          SELECT consultation_id,
-                 SUM(CASE
-                   WHEN payment_type IN ('Передоплата', 'Оплата') THEN amount
-                   WHEN payment_type = 'Повернення' THEN -amount
-                   ELSE 0
-                 END) AS paid_amount
-          FROM Payment
-          GROUP BY consultation_id
-        ) pt ON pt.consultation_id = c.consultation_id
-        WHERE c.status = 'Проведена'
-          AND c.agreed_price - COALESCE(pt.paid_amount, 0.00) > 0
-        GROUP BY c.client_id
-      ) debt_summary ON debt_summary.client_id = cl.client_id
+      SELECT cl.*, TIMESTAMPDIFF(YEAR,cl.birth_date,CURDATE()) AS age,
+        COALESCE(summary.consultations_count,0) AS consultations_count,
+        COALESCE(summary.held_count,0) AS held_count,
+        COALESCE(summary.total_cost,0.00) AS total_cost,
+        COALESCE(summary.debt,0.00) AS debt,
+        COALESCE(summary.due_total,0.00) AS due_total,
+        COALESCE(summary.refund_total,0.00) AS refund_total,
+        COALESCE(summary.anomaly_count,0) AS anomaly_count,
+        DATEDIFF(DATE(summary.nearest),CURDATE()) AS days_to_next
+      FROM Client cl LEFT JOIN (
+        SELECT c.client_id,COUNT(*) AS consultations_count,SUM(c.status='Проведена') AS held_count,
+          SUM(CASE WHEN ${BILLABLE} THEN c.agreed_price ELSE 0 END) AS total_cost,
+          SUM(${DUE}) AS due_total,SUM(${DEBT}) AS debt,SUM(${REFUND}) AS refund_total,SUM(${ANOMALY}) AS anomaly_count,
+          MIN(CASE WHEN c.status IN ('Запланована','Підтверджена') AND c.consultation_date>NOW() THEN c.consultation_date END) AS nearest
+        FROM Consultation c ${LEDGER_JOIN} GROUP BY c.client_id
+      ) summary ON summary.client_id=cl.client_id
     `);
     res.render("clients", { clients });
   } catch (err) {
@@ -137,93 +113,54 @@ exports.addClient = async (req, res, next) => {
 // Консультації конкретного клієнта
 exports.getClientConsultations = async (req, res, next) => {
   try {
-    const clients = await runDBCommand(
-      `SELECT cl.*,
-              TIMESTAMPDIFF(YEAR, cl.birth_date, CURDATE()) AS age
-       FROM Client cl
-       WHERE cl.client_id = ?`,
-      [req.params.id]
-    );
-    if (clients.length === 0) {
-      return res.status(404).render("error", {
-        title: "Клієнта не знайдено",
-        message: "Клієнта з таким ідентифікатором не існує.",
-      });
-    }
-    const metricsRows = await runDBCommand(
-      `SELECT
-         COALESCE(SUM(CASE WHEN c.status = 'Проведена' THEN 1 ELSE 0 END), 0) AS held_count,
-         COALESCE(SUM(CASE WHEN c.status IN ('Запланована','Підтверджена') THEN 1 ELSE 0 END), 0) AS planned_count,
-         COALESCE(SUM(COALESCE(pt.paid_amount, 0.00)), 0.00) AS paid_total,
-         COALESCE(SUM(CASE
-           WHEN c.status = 'Проведена'
-             AND c.agreed_price - COALESCE(pt.paid_amount, 0.00) > 0
-           THEN c.agreed_price - COALESCE(pt.paid_amount, 0.00)
-           ELSE 0
-         END), 0.00) AS debt,
-         MIN(CASE
-           WHEN c.status IN ('Запланована','Підтверджена') AND c.consultation_date >= NOW()
-           THEN c.consultation_date
-           ELSE NULL
-         END) AS nearest_consultation
-       FROM Consultation c
-       LEFT JOIN (
-         SELECT consultation_id,
-                SUM(CASE
-                  WHEN payment_type IN ('Передоплата', 'Оплата') THEN amount
-                  WHEN payment_type = 'Повернення' THEN -amount
-                  ELSE 0
-                END) AS paid_amount
-         FROM Payment
-         GROUP BY consultation_id
-       ) pt ON pt.consultation_id = c.consultation_id
-       WHERE c.client_id = ?`,
-      [req.params.id]
-    );
-    const consultations = await runDBCommand(
-      `SELECT c.consultation_id, c.consultation_date,
-             DATE_ADD(c.consultation_date, INTERVAL c.agreed_duration_min MINUTE) AS end_time,
-             (c.consultation_date <= NOW()) AS has_started,
-             (DATE_ADD(c.consultation_date, INTERVAL c.agreed_duration_min MINUTE) <= NOW()) AS has_ended,
-             c.rescheduled_from_id,c.reschedule_reason,c.cancel_reason,
-             (SELECT child.consultation_id FROM Consultation child WHERE child.rescheduled_from_id=c.consultation_id) AS rescheduled_to_id,
-             (EXISTS(SELECT 1 FROM Payment p WHERE p.consultation_id=c.consultation_id OR p.origin_consultation_id=c.consultation_id)
-               OR EXISTS(SELECT 1 FROM Consultation child WHERE child.rescheduled_from_id=c.consultation_id)
-               OR EXISTS(SELECT 1 FROM Reminder r WHERE r.consultation_id=c.consultation_id AND r.delivery_status<>'Очікує')
-               OR c.rescheduled_from_id IS NOT NULL) AS has_history,
-             c.status, c.notes, c.agreed_price,
-              COALESCE(pt.paid_amount, 0.00) AS paid_amount,
-              c.agreed_price - COALESCE(pt.paid_amount, 0.00) AS balance,
-              sp.full_name AS specialist_name, st.service_name, st.format,
-              topic_list.topic_names
-       FROM Consultation c
-       JOIN Specialist sp ON c.specialist_id = sp.specialist_id
-       LEFT JOIN ServiceType st ON c.service_id = st.service_id
-       LEFT JOIN (
-         SELECT consultation_id,
-                SUM(CASE
-                  WHEN payment_type IN ('Передоплата', 'Оплата') THEN amount
-                  WHEN payment_type = 'Повернення' THEN -amount
-                  ELSE 0
-                END) AS paid_amount
-         FROM Payment
-         GROUP BY consultation_id
-       ) pt ON pt.consultation_id = c.consultation_id
-       LEFT JOIN (
-         SELECT ct.consultation_id,
-                GROUP_CONCAT(t.topic_name ORDER BY t.topic_name SEPARATOR ', ') AS topic_names
-         FROM ConsultationTopic ct
-         JOIN Topic t ON t.topic_id = ct.topic_id
-         GROUP BY ct.consultation_id
-       ) topic_list ON topic_list.consultation_id = c.consultation_id
-       WHERE c.client_id = ?
-       ORDER BY
-         CASE WHEN c.status IN ('Запланована','Підтверджена') THEN 0 ELSE 1 END ASC,
-         CASE WHEN c.status IN ('Запланована','Підтверджена') THEN c.consultation_date END ASC,
-         CASE WHEN c.status NOT IN ('Запланована','Підтверджена') THEN c.consultation_date END DESC`,
-      [req.params.id]
-    );
-    res.render("client_consultations", { client: clients[0], metrics: metricsRows[0], consultations });
+    const data = await snapshot(async query => {
+      const clients = await query(
+        `SELECT cl.*,
+                TIMESTAMPDIFF(YEAR, cl.birth_date, CURDATE()) AS age
+         FROM Client cl
+         WHERE cl.client_id = ?`,
+        [req.params.id]
+      );
+      if (!clients.length) return null;
+
+      const consultations = await query(
+        `SELECT c.consultation_id, c.consultation_date,
+               DATE_ADD(c.consultation_date, INTERVAL c.agreed_duration_min MINUTE) AS end_time,
+               (c.consultation_date <= NOW()) AS has_started,
+               (DATE_ADD(c.consultation_date, INTERVAL c.agreed_duration_min MINUTE) <= NOW()) AS has_ended,
+               c.rescheduled_from_id,c.reschedule_reason,c.cancel_reason,
+               (SELECT child.consultation_id FROM Consultation child WHERE child.rescheduled_from_id=c.consultation_id) AS rescheduled_to_id,
+               (EXISTS(SELECT 1 FROM Payment p WHERE p.consultation_id=c.consultation_id OR p.origin_consultation_id=c.consultation_id)
+                 OR EXISTS(SELECT 1 FROM Consultation child WHERE child.rescheduled_from_id=c.consultation_id)
+                 OR EXISTS(SELECT 1 FROM Reminder r WHERE r.consultation_id=c.consultation_id AND (r.delivery_status<>'Очікує' OR r.dispatch_state IN ('claimed','unknown') OR r.attempt_count>0))
+                 OR c.rescheduled_from_id IS NOT NULL) AS has_history,
+               c.status, c.notes, c.agreed_price,
+                ${AMOUNTS},
+                sp.full_name AS specialist_name, st.service_name, st.format,
+                topic_list.topic_names
+         FROM Consultation c
+         JOIN Specialist sp ON c.specialist_id = sp.specialist_id
+         LEFT JOIN ServiceType st ON c.service_id = st.service_id
+         ${LEDGER_JOIN}
+         LEFT JOIN (
+           SELECT ct.consultation_id,
+                  GROUP_CONCAT(t.topic_name ORDER BY t.topic_name SEPARATOR ', ') AS topic_names
+           FROM ConsultationTopic ct
+           JOIN Topic t ON t.topic_id = ct.topic_id
+           GROUP BY ct.consultation_id
+         ) topic_list ON topic_list.consultation_id = c.consultation_id
+         WHERE c.client_id = ?
+         ORDER BY
+           CASE WHEN c.status IN ('Запланована','Підтверджена') THEN 0 ELSE 1 END ASC,
+           CASE WHEN c.status IN ('Запланована','Підтверджена') THEN c.consultation_date END ASC,
+           CASE WHEN c.status NOT IN ('Запланована','Підтверджена') THEN c.consultation_date END DESC`,
+        [req.params.id]
+      );
+
+      return {client:clients[0],metrics:consultationTotals(consultations),consultations};
+    });
+    if(!data)return res.status(404).render("error",{title:"Клієнта не знайдено",message:"Клієнта з таким ідентифікатором не існує."});
+    res.render("client_consultations",data);
   } catch (err) {
     return next(err);
   }

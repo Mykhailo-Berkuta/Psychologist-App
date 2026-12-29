@@ -1,6 +1,6 @@
 <%- include('partials/header', {title: 'Завантаження психологів'}) %>
 <h1 class="my-4">Завантаження психологів</h1>
-<p class="text-muted">Кількість і тривалість консультацій психологів та нетто-дохід за обраний період.</p>
+<p class="text-muted">Записи і тривалість проведених — за датою консультації; чисті надходження — за датою платежу. Перенос є окремою спробою, не проведеною зустріччю. Тривалість за збереженим погодженим значенням; старі оцінки позначено.</p>
 
 <% if (error) { %>
   <div class="alert alert-danger" role="alert"><%= error %></div>
@@ -14,6 +14,9 @@
     <label class="form-label" for="endDate">по</label>
     <input type="date" class="form-control" id="endDate" name="endDate" value="<%= endDate %>" required>
   </div>
+  <div class="col-md-4"><label for="granularity" class="form-label">Деталізація руху коштів</label><select class="form-select" id="granularity" name="granularity">
+    <% [["day","День"],["month","Місяць"],["year","Рік"]].forEach(function(g){ %><option value="<%= g[0] %>" <%= (typeof granularity === "undefined" ? "month":granularity)===g[0] ? "selected":"" %>><%= g[1] %></option><% }) %>
+  </select></div>
   <div class="col-12">
     <button type="submit" class="btn btn-success">Сформувати</button>
   </div>
@@ -26,11 +29,11 @@
         <tr>
           <th data-sort="text">Психолог</th>
           <th data-sort="text">Статус</th>
-          <th data-sort="num">Консультацій усього</th>
+          <th data-sort="num">Спроб усього</th>
           <th data-sort="num">Проведено</th>
-          <th data-sort="num">Скасовано</th>
+          <th data-sort="num">Скасовано</th><th data-sort="num">Перенесено</th><th data-sort="num">Неявки</th><th data-sort="num">Відкриті</th>
           <th data-sort="num">Тривалість проведених</th>
-          <th data-sort="num">Отриманий дохід (грн)</th>
+          <th data-sort="num">Нетто за датою оплати, грн</th>
         </tr>
       </thead>
       <tbody>
@@ -40,9 +43,9 @@
             <td><%= s.status %></td>
             <td data-v="<%= s.consultations_total %>"><%= s.consultations_total %></td>
             <td data-v="<%= s.consultations_held %>"><%= s.consultations_held %></td>
-            <td data-v="<%= s.consultations_cancelled %>"><%= s.consultations_cancelled %></td>
-            <td data-v="<%= s.duration_minutes %>"><%= s.duration_display %></td>
-            <td data-v="<%= Number(s.income).toFixed(2) %>"><%= Number(s.income).toFixed(2) %></td>
+            <td data-v="<%= s.consultations_cancelled %>"><%= s.consultations_cancelled %></td><td><%= s.consultations_rescheduled ?? 0 %></td><td><%= s.consultations_no_show ?? 0 %></td><td><%= s.consultations_open ?? 0 %></td>
+            <td data-v="<%= s.duration_minutes %>"><%= s.duration_display %><% if (Number(s.estimated_count)>0) { %><div class="cell-sub">оцінено: <%= s.estimated_count %></div><% } %></td>
+            <td data-v="<%= s.income %>"><%= s.income %></td>
           </tr>
         <% }); %>
       </tbody>
@@ -51,14 +54,21 @@
           <td colspan="2">Разом</td>
           <td data-v="<%= summary.consultations_total %>"><%= summary.consultations_total %></td>
           <td data-v="<%= summary.consultations_held %>"><%= summary.consultations_held %></td>
-          <td data-v="<%= summary.consultations_cancelled %>"><%= summary.consultations_cancelled %></td>
+          <td data-v="<%= summary.consultations_cancelled %>"><%= summary.consultations_cancelled %></td><td><%= summary.consultations_rescheduled ?? 0 %></td><td><%= summary.consultations_no_show ?? 0 %></td><td><%= summary.consultations_open ?? 0 %></td>
           <td><%= summary.duration_display %></td>
-          <td data-v="<%= Number(summary.income).toFixed(2) %>"><%= Number(summary.income).toFixed(2) %></td>
+          <td data-v="<%= summary.income %>"><%= summary.income %></td>
         </tr>
       </tfoot>
     </table>
   </div>
 <% } else if (stats) { %>
   <p class="text-muted">За обраний період даних немає</p>
+<% } %>
+<% if (typeof cash !== "undefined" && cash) { %>
+  <h2 class="h5 mt-4">Рух коштів за датою платежу</h2>
+  <p>Надходження: <%= cash.income %> грн; повернення: <%= cash.refunds %> грн; нетто: <%= cash.net %> грн.</p>
+  <% if (cashGroups.length) { %><div class="table-responsive"><table class="table table-striped"><thead><tr><th>Період</th><th>Надходження</th><th>Повернення</th><th>Нетто</th></tr></thead><tbody>
+  <% cashGroups.forEach(function(row){ %><tr><td><%= row.period %></td><td><%= row.income %></td><td><%= row.refunds %></td><td><%= row.net %></td></tr><% }) %></tbody></table></div><% } else { %><p>За період руху коштів немає.</p><% } %>
+  <a href="/reports/financial?from=<%= startDate %>&amp;to=<%= endDate %>&amp;granularity=<%= granularity %>" target="_blank" class="btn btn-outline-secondary">Фінансовий PDF за цей період</a>
 <% } %>
 <%- include('partials/footer') %>

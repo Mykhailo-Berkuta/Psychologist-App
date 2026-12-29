@@ -93,7 +93,7 @@ async function update(rawId, body) {
     await conn.query(
       "UPDATE Consultation SET client_id=?, specialist_id=?, service_id=?, meeting_place=?, agreed_price=?, agreed_duration_min=?, agreed_duration_is_estimated=?, notes=? WHERE consultation_id=?",
       [data.clientId, data.specialistId, data.serviceId, data.meetingPlace, decimal(data.price), duration, estimated, data.notes, consultationId]);
-    await syncRemindersForConsultation(conn, consultationId);
+    await syncRemindersForConsultation(conn, consultationId, {force:clientChanged || specialistChanged});
   });
 }
 
@@ -193,7 +193,7 @@ async function remove(rawId) {
       fail(409, "Видалити можна лише майбутню непідтверджену консультацію. Для історії використовуйте скасування.");
     }
     const linked = await conn.query(
-      "SELECT (EXISTS(SELECT 1 FROM Payment WHERE consultation_id=? OR origin_consultation_id=?) OR EXISTS(SELECT 1 FROM Consultation WHERE rescheduled_from_id=?) OR EXISTS(SELECT 1 FROM Reminder WHERE consultation_id=? AND delivery_status<>'Очікує')) AS has_history",
+      "SELECT (EXISTS(SELECT 1 FROM Payment WHERE consultation_id=? OR origin_consultation_id=?) OR EXISTS(SELECT 1 FROM Consultation WHERE rescheduled_from_id=?) OR EXISTS(SELECT 1 FROM Reminder WHERE consultation_id=? AND (delivery_status<>'Очікує' OR dispatch_state IN ('claimed','unknown') OR attempt_count>0))) AS has_history",
       [consultationId, consultationId, consultationId, consultationId]);
     if (current.rescheduled_from_id != null || Number(linked[0].has_history)) fail(409, "Консультацію з фінансовою історією, перенесенням або відправленим нагадуванням видаляти не можна");
     await conn.query("DELETE FROM Consultation WHERE consultation_id=?", [consultationId]);

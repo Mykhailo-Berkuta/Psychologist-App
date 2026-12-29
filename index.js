@@ -163,12 +163,16 @@ if (require.main === module) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     throw new Error("PORT має бути цілим числом від 0 до 65535");
   }
-  app.listen(port, process.env.HOST || undefined, () => {
+  require("./database/migrations/002_reminder_dispatch").assertReady(require("./db/connection").runDBCommand).then(() => app.listen(port, process.env.HOST || undefined, () => {
     console.log(`Сервер запущено на порту ${port}`);
     // Для навчального проєкту достатньо стандартного сховища сесій у пам'яті процесу.
     if ((process.env.REMINDER_JOB || "on").trim().toLowerCase() !== "off") {
       require("./jobs/reminderJob").startReminderJob();
     }
+  })).catch(async err => {
+    console.error("Запуск зупинено: " + (err.code || err.message) + ". Перевірте налаштування БД і міграцію 002 за README.");
+    await require("./db/connection").closePool().catch(()=>{});
+    process.exitCode = 1;
   });
 }
 

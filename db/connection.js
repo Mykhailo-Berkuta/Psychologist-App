@@ -29,6 +29,8 @@ async function runDBTransaction(callback, options = {}) {
   try {
     if (options.isolation === "READ COMMITTED") {
       await connection.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
+    } else if (options.isolation === "REPEATABLE READ") {
+      await connection.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
     } else if (options.isolation != null) {
       throw new Error("Unsupported transaction isolation");
     }

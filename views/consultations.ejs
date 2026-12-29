@@ -95,6 +95,7 @@ const emptyMessages = {
       const balance = Number(c.balance || 0);
       const paidAmount = Number(c.paid_amount || 0);
       const agreedPrice = Number(c.agreed_price || 0);
+      const modern = c.due_amount !== undefined;
     %>
       <tr class="<%= isTodayScheduled ? 'row-today' : '' %> <%= needsMark ? 'row-overdue' : '' %>">
         <td class="col-id cell-nowrap text-end"><%= c.consultation_id %></td>
@@ -119,7 +120,13 @@ const emptyMessages = {
           <% } %>
         </td>
         <td class="text-end" data-v="<%= c.agreed_price %>"><%= c.agreed_price %>
-          <% if (isClosed) { %>
+          <% if (modern) { %>
+            <div class="cell-sub">нетто <%= c.paid_amount %> грн</div>
+            <% if (Number(c.anomaly)) { %><div class="cell-sub text-danger">Потрібна звірка</div><% }
+            else if (!isClosed && agreedPrice===0) { %><div class="cell-sub">Безкоштовно</div><% }
+            else if (!isClosed && balance===0) { %><span class="payment-badge payment-badge--paid">Сплачено</span><% }
+            else if (!isClosed && paidAmount>0) { %><span class="payment-badge payment-badge--partial">Частково</span><% } %>
+          <% } else if (isClosed) { %>
             <% if (paidAmount > 0) { %>
               <div class="cell-sub text-refund">до повернення <%= paidAmount.toFixed(2) %> грн</div>
             <% } %>
@@ -135,8 +142,12 @@ const emptyMessages = {
             </div>
           <% } %>
         </td>
-        <td class="cell-nowrap text-end" data-v="<%= isClosed ? '0' : balance.toFixed(2) %>">
-          <% if (isClosed) { %>
+        <td class="cell-nowrap text-end" data-v="<%= modern ? c.due_amount : isClosed ? '0' : balance.toFixed(2) %>">
+          <% if (modern) { %>
+            <% if (Number(c.due_amount)>0) { %><div><%= c.due_amount %> <small>до сплати</small></div><% } %>
+            <% if (Number(c.refund_amount)>0) { %><div class="text-refund"><%= c.refund_amount %> <small>до повернення</small></div><% } %>
+            <% if (!Number(c.due_amount)&&!Number(c.refund_amount)) { %>—<% } %>
+          <% } else if (isClosed) { %>
             <span class="text-muted">—</span>
           <% } else if (c.status === "Проведена" && balance > 0) { %>
             <span class="text-danger fw-semibold"><%= balance.toFixed(2) %></span>

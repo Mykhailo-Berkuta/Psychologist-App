@@ -31,7 +31,7 @@ try {
   & $mysqld --no-defaults --initialize-insecure "--basedir=$base" "--datadir=$data" "--log-error=$log" 2>$null
   if ($LASTEXITCODE -ne 0) { throw 'Isolated MySQL initialization failed.' }
   Start-Process -FilePath $mysqld -ArgumentList @('--no-defaults',('--basedir="' + $base + '"'),('--datadir="' + $data + '"'),
-    ('--log-error="' + $log + '"'),"--port=$port",'--bind-address=127.0.0.1','--mysqlx=OFF','--skip-log-bin','--secure-file-priv=NULL') -WindowStyle Hidden
+    ('--log-error="' + $log + '"'),"--port=$port",'--bind-address=127.0.0.1','--mysqlx=OFF','--event-scheduler=OFF','--skip-log-bin','--secure-file-priv=NULL') -WindowStyle Hidden
 
   $rootArgs = @('--no-defaults','--host=127.0.0.1',"--port=$port",'--protocol=TCP','--user=root','--skip-password','--default-character-set=utf8mb4','--batch','--raw','--skip-column-names','--connect-timeout=2')
   for ($i=0; $i -lt 50; $i++) {
@@ -79,8 +79,10 @@ const mysql=require("mysql2/promise"), path=require("node:path");
     const [r]=await c.query("SELECT @@datadir AS data_dir,@@port AS port");
     if(path.resolve(r[0].data_dir).toLowerCase()!==path.resolve(process.env.BUSINESS_TEST_DATADIR).toLowerCase() || Number(r[0].port)!==Number(process.env.DB_PORT)) throw new Error("Wrong private server; no administrative SQL");
     await c.query("CREATE DATABASE Psychologist_step2_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+    await c.query("CREATE DATABASE Psychologist_step3_migration_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
     await c.query("CREATE USER 'step2_tester'@'localhost' IDENTIFIED BY ?",[process.env.DB_PASSWORD]);
     await c.query("GRANT ALL PRIVILEGES ON Psychologist_step2_test.* TO 'step2_tester'@'localhost'");
+    await c.query("GRANT ALL PRIVILEGES ON Psychologist_step3_migration_test.* TO 'step2_tester'@'localhost'");
   } finally {await c.end();}
 })().catch(err=>{console.error(err.code || err.message);process.exitCode=1;});
 '@
@@ -95,7 +97,40 @@ const fs=require("node:fs"), path=require("node:path"), mysql=require("mysql2/pr
   try {
     const [rows]=await c.query("SELECT @@datadir AS data_dir,@@port AS port,DATABASE() AS db");
     if(path.resolve(rows[0].data_dir).toLowerCase()!==path.resolve(process.env.BUSINESS_TEST_DATADIR).toLowerCase() || Number(rows[0].port)!==Number(process.env.DB_PORT) || rows[0].db.toLowerCase()!=="psychologist_step2_test") throw new Error("Wrong target; schema not applied");
-    await c.query(fs.readFileSync("database/schema.sql","utf8"));
+    const schema=fs.readFileSync("database/schema.sql","utf8");
+    await c.query(schema);
+    const migration=require("./database/migrations/002_reminder_dispatch"),assert=require("node:assert/strict");
+    const q=async(sql,args=[]) => (await c.query(sql,args))[0];
+    try { await migration.assertReady(q); } catch (e) { console.error((await q("SHOW CREATE TABLE Reminder"))[0]["Create Table"]); throw e; }
+    console.log("Fresh 002 schema verified.");
+    await c.query("USE Psychologist_step3_migration_test");
+    const start=schema.indexOf("  dispatch_state VARCHAR(12)"),end=schema.indexOf("  CONSTRAINT chk_reminder_type",start);
+    assert(start>=0&&end>start,"Expected fresh Reminder block");
+    await c.query(schema.slice(0,start)+schema.slice(end));
+    assert.equal(await migration.inspect(q),"old");
+    await assert.rejects(migration.assertReady(q),/002/);
+    await c.query("INSERT INTO Client(full_name,phone,contact_method,status) VALUES('Synthetic migration client','0679000000','Телефон','Активний')");
+    await c.query("INSERT INTO Specialist(full_name,specialization,education,experience_years,phone,status) VALUES('Synthetic migration specialist','Test','Test',1,'0678000000','Працює')");
+    await c.query("INSERT INTO Consultation(client_id,specialist_id,consultation_date,status,agreed_price,agreed_duration_min) VALUES(1,1,DATE_ADD(NOW(),INTERVAL 3 DAY),'Запланована',0,60)");
+    await c.query("INSERT INTO Reminder(consultation_id,reminder_type,channel,sent_time,delivery_status,message_text) VALUES(1,'За добу','SMS',DATE_ADD(NOW(),INTERVAL 2 DAY),'Очікує','Synthetic'),(1,'За годину','SMS',NOW(),'Надіслано','Synthetic'),(1,'За годину','Email',NOW(),'Помилка','Synthetic')");
+    const original="SELECT reminder_id,consultation_id,reminder_type,channel,DATE_FORMAT(sent_time,'%Y-%m-%d %H:%i:%s') AS sent_time,delivery_status,message_text FROM Reminder ORDER BY reminder_id";
+    const before=await q(original);
+    const args=["--database","Psychologist_step3_migration_test"];
+    await migration.main([...args,"--check"]);
+    assert.equal(await migration.inspect(q),"old");
+    await assert.rejects(migration.main([...args,"--apply"]),/backup-confirmed/);
+    await migration.main([...args,"--apply","--backup-confirmed","--writers-stopped"]);
+    await migration.assertReady(q);
+    assert.deepEqual(await q(original),before);
+    assert.equal(Number((await q("SELECT COUNT(*) AS n FROM Reminder WHERE scheduled_at IS NULL AND attempt_count=0 AND simulated_at IS NULL"))[0].n),3);
+    await migration.main([...args,"--check"]);
+    await migration.main([...args,"--apply","--backup-confirmed","--writers-stopped"]);
+    assert.deepEqual(await q(original),before);
+    await c.query("ALTER TABLE Reminder ALTER CHECK chk_reminder_claim NOT ENFORCED");
+    await assert.rejects(migration.assertReady(q),/CHECK|schema|metadata/i);
+    await c.query("ALTER TABLE Reminder ALTER CHECK chk_reminder_claim ENFORCED");
+    await migration.assertReady(q);
+    console.log("Migration 002 old→new, read-only check, repeated apply, historical rows and tamper guard verified.");
   } finally {await c.end();}
 })().catch(err=>{console.error(err.code || err.message);process.exitCode=1;});
 '@
