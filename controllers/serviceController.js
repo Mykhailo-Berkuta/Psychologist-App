@@ -1,5 +1,7 @@
 const { runDBCommand } = require("../db/connection");
 const { serverError } = require("../utils/respond");
+const { isFkRestrict } = require("../db/errors");
+const { isBusinessError, id, transaction, fail } = require("../services/businessRules");
 const duplicateServiceMessage = "Послуга з такою назвою та форматом уже існує";
 const {
   validateRequiredText,
@@ -107,9 +109,29 @@ exports.updateService = async (req, res) => {
 // Видалення послуги (запит DELETE)
 exports.deleteService = async (req, res) => {
   try {
-    await runDBCommand("DELETE FROM ServiceType WHERE service_id = ?", [req.params.id]);
+    const result = await runDBCommand("DELETE FROM ServiceType WHERE service_id = ?", [id(req.params.id, "Послуга")]);
+    if (!result.affectedRows) fail(404, "Послугу не знайдено");
     res.json({ redirect: "/services" });
   } catch (err) {
+    if (isFkRestrict(err)) return res.status(409).json({error:"Послуга має історію консультацій. Заархівуйте її замість видалення."});
+    if (isBusinessError(err)) return res.status(err.statusCode).json({error:err.message});
     serverError(res, err, "Видалення послуги", true);
+  }
+};
+
+exports.setArchive = async (req, res) => {
+  try {
+    const serviceId = id(req.params.id, "Послуга");
+    const archived = (req.body || {}).archived;
+    if (typeof archived !== "boolean") fail(400, "Оберіть стан архіву");
+    await transaction(async conn => {
+      const rows = await conn.query("SELECT service_id FROM ServiceType WHERE service_id=? FOR UPDATE", [serviceId]);
+      if (!rows.length) fail(404,"Послугу не знайдено");
+      await conn.query("UPDATE ServiceType SET is_archived=? WHERE service_id=?", [archived ? 1 : 0, serviceId]);
+    });
+    res.json({redirect:"/services",message:archived ? "Послугу заархівовано" : "Послугу відновлено"});
+  } catch (error) {
+    if (isBusinessError(error)) return res.status(error.statusCode).json({error:error.message});
+    serverError(res,error,"Архів послуги",true);
   }
 };

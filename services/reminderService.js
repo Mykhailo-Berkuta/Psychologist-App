@@ -106,7 +106,7 @@ async function syncRemindersForConsultation(conn, consultationId) {
     throw new Error("Консультацію для синхронізації нагадувань не знайдено");
   }
   const consultation = rows[0];
-  if (consultation.status !== "Запланована") {
+  if (!["Запланована", "Підтверджена"].includes(consultation.status)) {
     return [];
   }
 
@@ -137,7 +137,7 @@ async function syncRemindersForClient(conn, clientId) {
     `SELECT consultation_id
      FROM Consultation
      WHERE client_id = ?
-       AND status = 'Запланована'
+       AND status IN ('Запланована','Підтверджена')
        AND consultation_date > NOW()`,
     [clientId]
   );
@@ -151,7 +151,7 @@ async function syncRemindersForSpecialist(conn, specialistId) {
     `SELECT consultation_id
      FROM Consultation
      WHERE specialist_id = ?
-       AND status = 'Запланована'
+       AND status IN ('Запланована','Підтверджена')
        AND consultation_date > NOW()`,
     [specialistId]
   );

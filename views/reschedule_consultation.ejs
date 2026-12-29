@@ -12,6 +12,8 @@
       <dd class="col-sm-9"><%= consultation.service_name %><%= consultation.format ? ` (${consultation.format})` : "" %></dd>
       <dt class="col-sm-3">Поточна дата й час</dt>
       <dd class="col-sm-9"><%= fmtDateTime(consultation.consultation_date) %></dd>
+      <dt class="col-sm-3">Узгоджена тривалість</dt>
+      <dd class="col-sm-9"><%= consultation.agreed_duration_min %> хв</dd>
       <dt class="col-sm-3">Ціна</dt>
       <dd class="col-sm-9"><%= Number(consultation.agreed_price).toFixed(2) %> грн</dd>
     </dl>
@@ -25,7 +27,7 @@
   </div>
   <div class="mb-3">
     <label for="reason" class="form-label">Причина переносу</label>
-    <textarea class="form-control" id="reason" name="reason" rows="3" maxlength="255"></textarea>
+    <textarea class="form-control" id="reason" name="reason" rows="3" maxlength="255" required></textarea>
   </div>
   <button type="submit" class="btn btn-primary mb-4">Перенести консультацію</button>
   <a href="/consultations" class="btn btn-secondary mb-4">Скасувати</a>

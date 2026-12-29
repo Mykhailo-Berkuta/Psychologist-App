@@ -19,7 +19,7 @@
     <% if (services.length) { services.forEach(function(s) { %>
       <tr>
         <td class="col-id cell-nowrap text-end"><%= s.service_id %></td>
-        <td class="cell-long"><div class="cell-clamp" title="<%= s.service_name %>"><%= s.service_name %></div></td>
+        <td class="cell-long"><div class="cell-clamp" title="<%= s.service_name %>"><%= s.service_name %></div><% if (Number(s.is_archived)) { %><div class="cell-sub text-muted">Архівовано</div><% } %></td>
         <td class="cell-nowrap"><%= s.format %></td>
         <td class="cell-nowrap text-end"><%= s.duration_min %></td>
         <td class="cell-nowrap text-end"><%= s.price %></td>
@@ -28,7 +28,10 @@
         <td class="cell-nowrap text-end actions-cell">
           <div class="actions">
             <a href="/edit_service/<%= s.service_id %>" class="btn btn-sm btn-icon btn-soft-primary" role="button" title="Оновити" aria-label="Оновити"><i class="bi bi-pencil-square" aria-hidden="true"></i></a>
-            <button class="btn btn-sm btn-icon btn-soft-danger" data-id="<%= s.service_id %>" data-consultations="<%= s.consultation_count %>" onclick="deleteService(this.dataset.id, this.dataset.consultations)" title="Видалити" aria-label="Видалити"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-id="<%= s.service_id %>" data-archive="<%= Number(s.is_archived) ? '0' : '1' %>" onclick="archiveService(this.dataset.id, this.dataset.archive === '1')"><%= Number(s.is_archived) ? "Відновити" : "Архівувати" %></button>
+            <% if (Number(s.consultation_count) === 0) { %>
+              <button type="button" class="btn btn-sm btn-icon btn-soft-danger" data-id="<%= s.service_id %>" onclick="deleteService(this.dataset.id)" title="Видалити" aria-label="Видалити"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+            <% } %>
           </div>
         </td>
       </tr>
@@ -42,15 +45,14 @@
 </div>
 
 <script>
-async function deleteService(id, consultations) {
-  const count = Number(consultations);
-  const message = count > 0
-    ? `Видалити послугу? У ${count} консультацій вид послуги буде очищено (значення «Уточнюється»)`
-    : "Видалити послугу?";
-  const details = message.replace(/^Видалити послугу\?\s*/, "");
-  if (await ui.confirm({ title: "Видалити послугу?", message: details, confirmText: "Видалити", variant: "danger" })) {
-    sendRequest("/services/" + id, "DELETE");
+
+async function archiveService(id, archived) {
+  if (await ui.confirm({title:archived ? "Заархівувати послугу?" : "Відновити послугу?", message:archived ? "Вона залишиться в історії, але не буде доступна для нових записів." : "", confirmText:archived ? "Архівувати" : "Відновити"})) {
+    sendRequest("/services/" + id + "/archive", "PUT", {archived});
   }
+}
+async function deleteService(id) {
+  if (await ui.confirm({title:"Видалити невикористану послугу?",confirmText:"Видалити",variant:"danger"})) sendRequest("/services/" + id, "DELETE");
 }
 </script>
 <%- include('partials/footer') %>

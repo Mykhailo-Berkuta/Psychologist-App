@@ -1,4 +1,6 @@
-const { runDBCommand, runDBTransaction } = require("../db/connection");
+const { runDBCommand } = require("../db/connection");
+const { transaction, isBusinessError, fail, id } = require("../services/businessRules");
+const { checkDeactivation } = require("../services/bookingService");
 const { syncRemindersForSpecialist } = require("../services/reminderService");
 const { serverError } = require("../utils/respond");
 
@@ -101,11 +103,15 @@ exports.updateSpecialist = async (req, res) => {
       return res.status(400).json({ error: validationError });
     }
 
-    await runDBTransaction(async (conn) => {
+    await transaction(async (conn) => {
       const existingSpecialists = await conn.query(
-        "SELECT full_name FROM Specialist WHERE specialist_id = ?",
-        [req.params.id]
+        "SELECT full_name,status FROM Specialist WHERE specialist_id = ? FOR UPDATE",
+        [id(req.params.id, "Психолог")]
       );
+      if (!existingSpecialists.length) fail(404, "Психолога не знайдено");
+      if (status !== "Працює" && existingSpecialists[0].status !== status) {
+        await checkDeactivation(conn, "specialist_id", id(req.params.id, "Психолог"));
+      }
       await conn.query(
         `UPDATE Specialist
          SET full_name = ?, specialization = ?, education = ?, experience_years = ?,
@@ -126,6 +132,7 @@ exports.updateSpecialist = async (req, res) => {
     if (err.code === "ER_CHECK_CONSTRAINT_VIOLATED") {
       return res.status(400).json({ error: invalidDataMessage });
     }
+    if (isBusinessError(err)) return res.status(err.statusCode).json({error:err.message});
     serverError(res, err, "Оновлення психолога", true);
   }
 };

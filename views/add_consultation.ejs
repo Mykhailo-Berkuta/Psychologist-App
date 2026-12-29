@@ -36,7 +36,7 @@
     <select class="form-select" id="serviceSelect" name="service_id">
       <option value="" <%= !values.service_id ? "selected" : "" %>>Уточнюється</option>
       <% services.forEach(function(s) { %>
-        <option value="<%= s.service_id %>" data-price="<%= s.price %>" <%= String(s.service_id) === String(values.service_id || "") ? "selected" : "" %>><%= s.service_name %> (<%= s.format %>)</option>
+        <option value="<%= s.service_id %>" data-price="<%= s.price %>" <%= String(s.service_id) === String(values.service_id || "") ? "selected" : "" %>><%= s.service_name %> (<%= s.format %>, <%= s.duration_min %> хв)</option>
       <% }); %>
     </select>
   </div>
@@ -60,12 +60,8 @@
   </div>
   <div class="mb-3">
     <label class="form-label">Статус</label>
-    <select class="form-select" id="statusSelect" name="status" required>
-      <option value="Запланована" <%= (values.status || "Запланована") === "Запланована" ? "selected" : "" %>>Запланована</option>
-      <option value="Проведена" <%= values.status === "Проведена" ? "selected" : "" %>>Проведена</option>
-      <option value="Скасована" <%= values.status === "Скасована" ? "selected" : "" %>>Скасована</option>
-      <option value="Перенесена" <%= values.status === "Перенесена" ? "selected" : "" %>>Перенесена</option>
-    </select>
+    <p class="form-control-plaintext">Запланована</p>
+    <input type="hidden" name="status" value="Запланована">
   </div>
   <div class="mb-3">
     <label class="form-label">Місце проведення</label>
@@ -73,14 +69,7 @@
   </div>
   <div class="mb-3">
     <label class="form-label">Узгоджена ціна (грн)</label>
-    <input type="number" class="form-control" id="agreedPrice" name="agreed_price" value="<%= values.agreed_price || '' %>" step="0.01" min="0" max="99999.99" required>
-  </div>
-  <div class="mb-3" id="cancelReasonGroup" hidden>
-    <label class="form-label">Причина скасування</label>
-    <textarea class="form-control <%= errorField === 'cancel_reason' ? 'is-invalid' : '' %>" id="cancelReason" name="cancel_reason" rows="3" maxlength="255"><%= values.cancel_reason || '' %></textarea>
-    <% if (errorField === "cancel_reason") { %>
-      <div class="invalid-feedback">Вкажіть причину скасування.</div>
-    <% } %>
+    <input type="number" class="form-control" id="agreedPrice" name="agreed_price" value="<%= values.agreed_price ?? '' %>" step="0.01" min="0" max="99999.99" required>
   </div>
   <div class="mb-3">
     <label class="form-label">Нотатки</label>
@@ -98,16 +87,5 @@ serviceSelect.addEventListener("change", function () {
   if (price !== undefined) agreedPrice.value = price;
 });
 
-const statusSelect = document.getElementById("statusSelect");
-const cancelReasonGroup = document.getElementById("cancelReasonGroup");
-const cancelReason = document.getElementById("cancelReason");
-function updateCancelReason() {
-  const isCancelled = statusSelect.value === "Скасована";
-  cancelReasonGroup.hidden = !isCancelled;
-  cancelReason.required = isCancelled;
-  if (!isCancelled) cancelReason.value = "";
-}
-statusSelect.addEventListener("change", updateCancelReason);
-updateCancelReason();
 </script>
 <%- include('partials/footer') %>

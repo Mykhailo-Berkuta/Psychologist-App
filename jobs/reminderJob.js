@@ -25,7 +25,7 @@ async function checkReminders() {
        JOIN Client cl ON cl.client_id = c.client_id
        WHERE r.delivery_status = 'Очікує'
          AND r.sent_time <= NOW()
-         AND c.status = 'Запланована'
+         AND c.status IN ('Запланована','Підтверджена')
        ORDER BY r.sent_time ASC
        LIMIT 50`
     );

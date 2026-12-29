@@ -1,5 +1,7 @@
 const { runDBCommand } = require("../db/connection");
 const { serverError } = require("../utils/respond");
+const { isFkRestrict } = require("../db/errors");
+const { isBusinessError, id, transaction, fail } = require("../services/businessRules");
 
 const duplicateTopicMessage = "Тема з такою назвою вже існує";
 const suggestedCategories = [
@@ -22,11 +24,11 @@ async function getCategories() {
 exports.getTopics = async (req, res, next) => {
   try {
     const topics = await runDBCommand(`
-      SELECT t.topic_id, t.topic_name, t.category, t.description,
+      SELECT t.topic_id, t.topic_name, t.category, t.description, t.is_archived,
              COUNT(ct.consultation_id) AS consultation_count
       FROM Topic t
       LEFT JOIN ConsultationTopic ct ON ct.topic_id = t.topic_id
-      GROUP BY t.topic_id, t.topic_name, t.category, t.description
+      GROUP BY t.topic_id, t.topic_name, t.category, t.description, t.is_archived
       ORDER BY t.topic_name
     `);
     res.render("topics", { topics });
@@ -101,9 +103,29 @@ exports.updateTopic = async (req, res) => {
 // Видалення теми
 exports.deleteTopic = async (req, res) => {
   try {
-    await runDBCommand("DELETE FROM Topic WHERE topic_id = ?", [req.params.id]);
+    const result = await runDBCommand("DELETE FROM Topic WHERE topic_id = ?", [id(req.params.id, "Тема")]);
+    if (!result.affectedRows) fail(404, "Тему не знайдено");
     res.json({ redirect: "/topics" });
   } catch (err) {
+    if (isFkRestrict(err)) return res.status(409).json({error:"Тема має історію консультацій. Заархівуйте її замість видалення."});
+    if (isBusinessError(err)) return res.status(err.statusCode).json({error:err.message});
     serverError(res, err, "Видалення теми", true);
+  }
+};
+
+exports.setArchive = async (req, res) => {
+  try {
+    const topicId = id(req.params.id, "Тема");
+    const archived = (req.body || {}).archived;
+    if (typeof archived !== "boolean") fail(400, "Оберіть стан архіву");
+    await transaction(async conn => {
+      const rows = await conn.query("SELECT topic_id FROM Topic WHERE topic_id=? FOR UPDATE", [topicId]);
+      if (!rows.length) fail(404,"Тему не знайдено");
+      await conn.query("UPDATE Topic SET is_archived=? WHERE topic_id=?", [archived ? 1 : 0, topicId]);
+    });
+    res.json({redirect:"/topics",message:archived ? "Тему заархівовано" : "Тему відновлено"});
+  } catch (error) {
+    if (isBusinessError(error)) return res.status(error.statusCode).json({error:error.message});
+    serverError(res,error,"Архів теми",true);
   }
 };

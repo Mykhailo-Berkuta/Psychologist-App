@@ -23,14 +23,17 @@
     <% if (topics.length) { topics.forEach(function(topic) { %>
       <tr>
         <td class="col-id cell-nowrap text-end"><%= topic.topic_id %></td>
-        <td class="cell-long"><div class="cell-clamp" title="<%= topic.topic_name %>"><%= topic.topic_name %></div></td>
+        <td class="cell-long"><div class="cell-clamp" title="<%= topic.topic_name %>"><%= topic.topic_name %></div><% if (Number(topic.is_archived)) { %><div class="cell-sub text-muted">Архівовано</div><% } %></td>
         <td><%= topic.category || "—" %></td>
         <td class="cell-long--wide"><div class="cell-clamp" title="<%= topic.description || '—' %>"><%= topic.description || "—" %></div></td>
         <td class="cell-nowrap text-end" data-v="<%= topic.consultation_count %>"><%= topic.consultation_count %></td>
         <td class="cell-nowrap text-end actions-cell">
           <div class="actions">
             <a href="/edit_topic/<%= topic.topic_id %>" class="btn btn-sm btn-icon btn-soft-primary" role="button" title="Оновити" aria-label="Оновити"><i class="bi bi-pencil-square" aria-hidden="true"></i></a>
-            <button class="btn btn-sm btn-icon btn-soft-danger" data-id="<%= topic.topic_id %>" data-consultation-count="<%= topic.consultation_count %>" onclick="deleteTopic(this.dataset.id, this.dataset.consultationCount)" title="Видалити" aria-label="Видалити"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-id="<%= topic.topic_id %>" data-archive="<%= Number(topic.is_archived) ? '0' : '1' %>" onclick="archiveTopic(this.dataset.id, this.dataset.archive === '1')"><%= Number(topic.is_archived) ? "Відновити" : "Архівувати" %></button>
+            <% if (Number(topic.consultation_count) === 0) { %>
+              <button type="button" class="btn btn-sm btn-icon btn-soft-danger" data-id="<%= topic.topic_id %>" onclick="deleteTopic(this.dataset.id)" title="Видалити" aria-label="Видалити"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+            <% } %>
           </div>
         </td>
       </tr>
@@ -44,15 +47,14 @@
 </div>
 
 <script>
-async function deleteTopic(id, consultationCount) {
-  const count = Number(consultationCount);
-  const message = count > 0
-    ? `Видалити тему? Її буде відв'язано від ${count} консультацій. Самі консультації не видалятимуться.`
-    : "Видалити тему?";
-  const details = message.replace(/^Видалити тему\?\s*/, "");
-  if (await ui.confirm({ title: "Видалити тему?", message: details, confirmText: "Видалити", variant: "danger" })) {
-    sendRequest("/topics/" + id, "DELETE");
+
+async function archiveTopic(id, archived) {
+  if (await ui.confirm({title:archived ? "Заархівувати тему?" : "Відновити тему?", message:archived ? "Вона залишиться в історії, але не буде доступна для нових записів." : "",confirmText:archived ? "Архівувати" : "Відновити"})) {
+    sendRequest("/topics/" + id + "/archive", "PUT", {archived});
   }
+}
+async function deleteTopic(id) {
+  if (await ui.confirm({title:"Видалити невикористану тему?",confirmText:"Видалити",variant:"danger"})) sendRequest("/topics/" + id, "DELETE");
 }
 </script>
 <%- include('partials/footer') %>

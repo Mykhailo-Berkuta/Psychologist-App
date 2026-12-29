@@ -135,14 +135,12 @@ const debt = Number(metrics.debt || 0);
     </thead>
     <tbody>
       <% consultations.forEach(function(c) {
-        const actionBalance = Number(c.balance || 0);
-        const canReschedule = c.status === "Запланована" && new Date(c.consultation_date).getTime() > Date.now();
-        const paymentIsPrimary = c.status === "Проведена" && actionBalance > 0;
-        const isClosed = c.status === "Скасована" || c.status === "Перенесена";
+        const active = c.status === "Запланована" || c.status === "Підтверджена";
+        const isClosed = ["Скасована", "Перенесена", "Неявка"].includes(c.status);
         const consultationDate = new Date(c.consultation_date);
         const hasValidDate = !Number.isNaN(consultationDate.getTime());
-        const isTodayScheduled = c.status === "Запланована" && hasValidDate && isSameLocalDay(consultationDate, new Date());
-        const needsMark = c.status === "Запланована" && hasValidDate && consultationDate.getTime() < Date.now();
+        const isTodayScheduled = active && hasValidDate && isSameLocalDay(consultationDate, new Date());
+        const needsMark = active && Boolean(Number(c.has_ended));
         const balance = Number(c.balance || 0);
         const paidAmount = Number(c.paid_amount || 0);
         const topics = c.topic_names ? String(c.topic_names).split(",").map(topic => topic.trim()).filter(Boolean) : [];
@@ -173,43 +171,24 @@ const debt = Number(metrics.debt || 0);
               <% if (paidAmount > 0) { %><div class="cell-sub text-refund">до повернення <%= paidAmount.toFixed(2) %> грн</div><% } %>
             <% } else if (c.status === "Проведена" && balance > 0) { %>
               <span class="text-danger fw-semibold"><%= balance.toFixed(2) %></span>
-            <% } else if (c.status === "Запланована" && balance > 0) { %>
+            <% } else if (active && balance > 0) { %>
               <span class="text-muted"><%= balance.toFixed(2) %></span><div class="cell-sub">до сплати</div>
             <% } else { %><span><%= balance.toFixed(2) %></span><% } %>
           </td>
           <td class="cell-nowrap" data-v="<%= c.status %>">
-            <% if (needsMark) { %><span class="badge-status badge-status--attention">Потребує відмітки</span><% } else { %>
-              <%- include('partials/status-badge', {value: c.status}) %>
-            <% } %>
+            <%- include('partials/status-badge', {value: c.status}) %>
+            <% if (needsMark) { %><div class="cell-sub text-danger">Потребує відмітки</div><% } %>
           </td>
-          <td class="cell-long--wide"><% if (c.notes) { %><div class="cell-clamp" title="<%= c.notes %>"><%= c.notes %></div><% } else { %>—<% } %></td>
+          <td class="cell-long--wide">
+            <% if (c.cancel_reason) { %><div class="cell-sub text-danger"><%= c.cancel_reason %></div><% } %>
+            <% if (c.reschedule_reason) { %><div class="cell-sub">Причина переносу: <%= c.reschedule_reason %></div><% } %>
+            <% if (c.rescheduled_from_id) { %><div class="cell-sub">Перенесено з №<%= c.rescheduled_from_id %></div><% } %>
+            <% if (c.rescheduled_to_id) { %><div class="cell-sub">Перенесено до №<%= c.rescheduled_to_id %></div><% } %>
+            <% if (c.notes) { %><div class="cell-clamp" title="<%= c.notes %>"><%= c.notes %></div><% } %>
+            <% if (!c.notes && !c.cancel_reason && !c.reschedule_reason && !c.rescheduled_from_id && !c.rescheduled_to_id) { %>—<% } %>
+          </td>
           <td class="cell-nowrap text-end actions-cell">
-            <div class="actions">
-              <% if (paymentIsPrimary) { %>
-                <a href="/add_payment?consultation_id=<%= c.consultation_id %>" class="btn btn-sm btn-success">Оплата</a>
-              <% } else if (needsMark) { %>
-                <button type="button" class="btn btn-sm btn-success" onclick="completeConsultation('<%= c.consultation_id %>')">Провести</button>
-              <% } else if (canReschedule) { %>
-                <a href="/consultations/<%= c.consultation_id %>/reschedule" class="btn btn-sm btn-outline-warning">Перенести</a>
-              <% } %>
-              <div class="dropdown">
-                <button type="button" class="btn btn-sm btn-light btn-more" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-label="Інші дії"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
-                <ul class="dropdown-menu dropdown-menu-end">
-                  <% if (c.status === "Запланована") { %>
-                    <li><button type="button" class="dropdown-item text-danger" data-id="<%= c.consultation_id %>" data-title="<%= client.full_name %> · <%= fmtDateTime(c.consultation_date) %>" onclick="openCancelModal(this.dataset.id, this.dataset.title)"><i class="bi bi-x-circle" aria-hidden="true"></i>Скасувати консультацію</button></li>
-                  <% } %>
-                  <% if (!paymentIsPrimary && actionBalance > 0 && !isClosed) { %>
-                    <li><a href="/add_payment?consultation_id=<%= c.consultation_id %>" class="dropdown-item"><i class="bi bi-cash-coin" aria-hidden="true"></i>Додати оплату</a></li>
-                  <% } %>
-                  <% if (canReschedule && !paymentIsPrimary) { %>
-                    <li><a href="/consultations/<%= c.consultation_id %>/reschedule" class="dropdown-item"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Перенести</a></li>
-                  <% } %>
-                  <li><a href="/edit_consultation/<%= c.consultation_id %>" class="dropdown-item"><i class="bi bi-pencil-square" aria-hidden="true"></i>Редагувати</a></li>
-                  <li><hr class="dropdown-divider"></li>
-                  <li><button type="button" class="dropdown-item text-danger" data-id="<%= c.consultation_id %>" onclick="deleteClientConsultation(this.dataset.id)"><i class="bi bi-trash3" aria-hidden="true"></i>Видалити</button></li>
-                </ul>
-              </div>
-            </div>
+            <%- include('partials/consultation-actions', {c, clientLabel: client.full_name}) %>
           </td>
         </tr>
       <% }); %>
@@ -226,11 +205,5 @@ const debt = Number(metrics.debt || 0);
 <% } %>
 
 <a href="/clients" class="btn btn-link mt-3">До списку клієнтів</a>
-<script>
-async function deleteClientConsultation(id) {
-  if (await ui.confirm({ title: "Видалити консультацію?", confirmText: "Видалити", variant: "danger" })) {
-    sendRequest("/consultations/" + id, "DELETE");
-  }
-}
-</script>
+
 <%- include('partials/footer') %>

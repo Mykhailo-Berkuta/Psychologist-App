@@ -21,14 +21,14 @@ exports.getDashboard = async (req, res, next) => {
       runDBCommand(
         `SELECT COUNT(*) AS total
          FROM Consultation
-         WHERE status = 'Запланована'
+         WHERE status IN ('Запланована','Підтверджена')
            AND consultation_date >= CURDATE()
            AND consultation_date < DATE_ADD(CURDATE(), INTERVAL 1 DAY)`
       ),
       runDBCommand(
         `SELECT COUNT(*) AS total
          FROM Consultation
-         WHERE status = 'Запланована'
+         WHERE status IN ('Запланована','Підтверджена')
            AND consultation_date >= CURDATE()
            AND consultation_date < DATE_ADD(CURDATE(), INTERVAL 7 DAY)`
       ),
@@ -60,7 +60,7 @@ exports.getDashboard = async (req, res, next) => {
          JOIN Client cl ON cl.client_id = c.client_id
          JOIN Specialist sp ON sp.specialist_id = c.specialist_id
          LEFT JOIN ServiceType st ON st.service_id = c.service_id
-         WHERE c.status = 'Запланована'
+         WHERE c.status IN ('Запланована','Підтверджена')
            AND c.consultation_date >= NOW()
          ORDER BY c.consultation_date ASC
          LIMIT 8`
@@ -92,20 +92,21 @@ exports.getDashboard = async (req, res, next) => {
         `SELECT c.consultation_id, c.client_id,
                 c.consultation_date,
                 DATE_FORMAT(c.consultation_date, '%d.%m.%Y %H:%i') AS consultation_date_label,
-                cl.full_name AS client_name, sp.full_name AS specialist_name
+                cl.full_name AS client_name, sp.full_name AS specialist_name,
+                c.agreed_price - COALESCE((SELECT SUM(CASE WHEN p.payment_type='Повернення' THEN -p.amount ELSE p.amount END) FROM Payment p WHERE p.consultation_id=c.consultation_id),0.00) AS balance
          FROM Consultation c
          JOIN Client cl ON cl.client_id = c.client_id
          JOIN Specialist sp ON sp.specialist_id = c.specialist_id
-         WHERE c.status = 'Запланована'
-           AND c.consultation_date < NOW()
+         WHERE c.status IN ('Запланована','Підтверджена')
+           AND DATE_ADD(c.consultation_date, INTERVAL c.agreed_duration_min MINUTE) <= NOW()
          ORDER BY c.consultation_date ASC
          LIMIT 6`
       ),
       runDBCommand(
         `SELECT COUNT(*) AS total
          FROM Consultation
-         WHERE status = 'Запланована'
-           AND consultation_date < NOW()`
+         WHERE status IN ('Запланована','Підтверджена')
+           AND DATE_ADD(consultation_date, INTERVAL agreed_duration_min MINUTE) <= NOW()`
       ),
     ]);
 

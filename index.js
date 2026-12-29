@@ -1,4 +1,4 @@
-require("dotenv").config();
+if (process.env.PSYCHOLOGIST_SKIP_DOTENV !== "1") require("dotenv").config();
 const express = require("express");
 const path = require("path");
 const session = require("express-session");
@@ -163,7 +163,7 @@ if (require.main === module) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     throw new Error("PORT має бути цілим числом від 0 до 65535");
   }
-  app.listen(port, () => {
+  app.listen(port, process.env.HOST || undefined, () => {
     console.log(`Сервер запущено на порту ${port}`);
     // Для навчального проєкту достатньо стандартного сховища сесій у пам'яті процесу.
     if ((process.env.REMINDER_JOB || "on").trim().toLowerCase() !== "off") {

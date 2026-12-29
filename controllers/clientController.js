@@ -1,4 +1,6 @@
-const { runDBCommand, runDBTransaction } = require("../db/connection");
+const { runDBCommand } = require("../db/connection");
+const { transaction, isBusinessError, fail, id } = require("../services/businessRules");
+const { checkDeactivation } = require("../services/bookingService");
 const { isFkRestrict } = require("../db/errors");
 const { syncRemindersForClient } = require("../services/reminderService");
 const { serverError } = require("../utils/respond");
@@ -61,7 +63,7 @@ exports.getClients = async (req, res, next) => {
              (SELECT DATEDIFF(DATE(MIN(c.consultation_date)), CURDATE())
               FROM Consultation c
               WHERE c.client_id = cl.client_id
-                AND c.status = 'Запланована'
+                AND c.status IN ('Запланована','Підтверджена')
                 AND DATE(c.consultation_date) >= CURDATE()) AS days_to_next,
              COALESCE(debt_summary.debt, 0.00) AS debt
       FROM Client cl
@@ -151,7 +153,7 @@ exports.getClientConsultations = async (req, res, next) => {
     const metricsRows = await runDBCommand(
       `SELECT
          COALESCE(SUM(CASE WHEN c.status = 'Проведена' THEN 1 ELSE 0 END), 0) AS held_count,
-         COALESCE(SUM(CASE WHEN c.status = 'Запланована' THEN 1 ELSE 0 END), 0) AS planned_count,
+         COALESCE(SUM(CASE WHEN c.status IN ('Запланована','Підтверджена') THEN 1 ELSE 0 END), 0) AS planned_count,
          COALESCE(SUM(COALESCE(pt.paid_amount, 0.00)), 0.00) AS paid_total,
          COALESCE(SUM(CASE
            WHEN c.status = 'Проведена'
@@ -160,7 +162,7 @@ exports.getClientConsultations = async (req, res, next) => {
            ELSE 0
          END), 0.00) AS debt,
          MIN(CASE
-           WHEN c.status = 'Запланована' AND c.consultation_date >= NOW()
+           WHEN c.status IN ('Запланована','Підтверджена') AND c.consultation_date >= NOW()
            THEN c.consultation_date
            ELSE NULL
          END) AS nearest_consultation
@@ -180,7 +182,15 @@ exports.getClientConsultations = async (req, res, next) => {
     );
     const consultations = await runDBCommand(
       `SELECT c.consultation_id, c.consultation_date,
-             DATE_ADD(c.consultation_date, INTERVAL st.duration_min MINUTE) AS end_time,
+             DATE_ADD(c.consultation_date, INTERVAL c.agreed_duration_min MINUTE) AS end_time,
+             (c.consultation_date <= NOW()) AS has_started,
+             (DATE_ADD(c.consultation_date, INTERVAL c.agreed_duration_min MINUTE) <= NOW()) AS has_ended,
+             c.rescheduled_from_id,c.reschedule_reason,c.cancel_reason,
+             (SELECT child.consultation_id FROM Consultation child WHERE child.rescheduled_from_id=c.consultation_id) AS rescheduled_to_id,
+             (EXISTS(SELECT 1 FROM Payment p WHERE p.consultation_id=c.consultation_id OR p.origin_consultation_id=c.consultation_id)
+               OR EXISTS(SELECT 1 FROM Consultation child WHERE child.rescheduled_from_id=c.consultation_id)
+               OR EXISTS(SELECT 1 FROM Reminder r WHERE r.consultation_id=c.consultation_id AND r.delivery_status<>'Очікує')
+               OR c.rescheduled_from_id IS NOT NULL) AS has_history,
              c.status, c.notes, c.agreed_price,
               COALESCE(pt.paid_amount, 0.00) AS paid_amount,
               c.agreed_price - COALESCE(pt.paid_amount, 0.00) AS balance,
@@ -208,9 +218,9 @@ exports.getClientConsultations = async (req, res, next) => {
        ) topic_list ON topic_list.consultation_id = c.consultation_id
        WHERE c.client_id = ?
        ORDER BY
-         CASE WHEN c.status = 'Запланована' THEN 0 ELSE 1 END ASC,
-         CASE WHEN c.status = 'Запланована' THEN c.consultation_date END ASC,
-         CASE WHEN c.status <> 'Запланована' THEN c.consultation_date END DESC`,
+         CASE WHEN c.status IN ('Запланована','Підтверджена') THEN 0 ELSE 1 END ASC,
+         CASE WHEN c.status IN ('Запланована','Підтверджена') THEN c.consultation_date END ASC,
+         CASE WHEN c.status NOT IN ('Запланована','Підтверджена') THEN c.consultation_date END DESC`,
       [req.params.id]
     );
     res.render("client_consultations", { client: clients[0], metrics: metricsRows[0], consultations });
@@ -254,13 +264,17 @@ exports.updateClient = async (req, res) => {
     } = req.body;
     const updatedPhone = phone.trim();
     const updatedEmail = email && email.trim() ? email.trim() : null;
-    await runDBTransaction(async (conn) => {
+    await transaction(async (conn) => {
       const existingClients = await conn.query(
-        `SELECT phone, email, contact_method
+        `SELECT phone, email, contact_method, status
          FROM Client
-         WHERE client_id = ?`,
-        [req.params.id]
+         WHERE client_id = ? FOR UPDATE`,
+        [id(req.params.id, "Клієнт")]
       );
+      if (!existingClients.length) fail(404, "Клієнта не знайдено");
+      if (status !== "Активний" && existingClients[0].status !== status) {
+        await checkDeactivation(conn, "client_id", id(req.params.id, "Клієнт"));
+      }
       await conn.query(
         `UPDATE Client
          SET full_name = ?, birth_date = ?, gender = ?, phone = ?, email = ?, contact_source = ?,
@@ -285,6 +299,7 @@ exports.updateClient = async (req, res) => {
     });
     res.json({ redirect: "/clients" });
   } catch (err) {
+    if (isBusinessError(err)) return res.status(err.statusCode).json({error:err.message});
     serverError(res, err, "Оновлення клієнта", true);
   }
 };

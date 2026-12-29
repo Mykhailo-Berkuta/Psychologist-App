@@ -14,36 +14,43 @@ document.querySelectorAll('.actions .btn-icon[title]').forEach(el => {
 </script>
 <script>
 async function completeConsultation(id) {
-  const shouldComplete = await ui.confirm({
+  if (await ui.confirm({
     title: "Позначити консультацію проведеною?",
-    confirmText: "Провести",
-    variant: "primary",
-  });
-  if (!shouldComplete) return;
+    message: "Консультація має завершитися та бути повністю сплаченою.",
+    confirmText: "Провести", variant: "primary",
+  })) sendRequest("/consultations/" + encodeURIComponent(id) + "/complete", "POST");
+}
 
+async function confirmConsultation(id) {
+  if (await ui.confirm({title:"Підтвердити консультацію?", message:"Це не реєструє оплату.",confirmText:"Підтвердити"})) {
+    sendRequest("/consultations/" + encodeURIComponent(id) + "/confirm", "POST");
+  }
+}
+
+async function markNoShow(id) {
+  if (!await ui.confirm({ title: "Позначити неявку?", message: "Якщо була оплата, вона залишиться до оформлення повернення.", confirmText: "Неявка", variant: "danger" })) return;
   try {
-    const response = await fetch(`/consultations/${id}/complete`, { method: "POST" });
+    const response = await fetch("/consultations/" + encodeURIComponent(id) + "/no-show", {method:"POST"});
     const result = await response.json();
-    if (!response.ok) {
-      ui.error(result.error || "Не вдалося позначити консультацію проведеною");
-      return;
-    }
-
-    ui.flash(result.message || "Консультацію позначено проведеною");
-    const balance = Number(result.balance || 0);
-    if (balance > 0 && await ui.confirm({
-      title: "Залишок до сплати:",
-      message: `${balance.toFixed(2)} грн. Перейти до оплати?`,
-      confirmText: "До оплати",
-      cancelText: "Пізніше",
+    if (!response.ok) return ui.error(result.error || "Не вдалося позначити неявку");
+    ui.flash(result.message);
+    if (Number(result.pendingRefund) > 0 && await ui.confirm({
+      title: "До повернення: " + result.pendingRefund + " грн",
+      confirmText: "Оформити повернення", cancelText: "Пізніше",
     })) {
-      window.location.href = `/add_payment?consultation_id=${encodeURIComponent(id)}`;
+      window.location.href = "/add_payment?mode=refund&consultation_id=" + encodeURIComponent(id);
       return;
     }
     window.location.reload();
   } catch (error) {
     console.error(error);
     ui.error("Не вдалося з'єднатися із сервером");
+  }
+}
+
+async function deleteConsultation(id) {
+  if (await ui.confirm({title:"Видалити консультацію?", message:"Видалення доступне лише для майбутнього непідтвердженого запису без історії.",confirmText:"Видалити",variant:"danger"})) {
+    sendRequest("/consultations/" + encodeURIComponent(id), "DELETE");
   }
 }
 
@@ -98,10 +105,10 @@ document.getElementById("cancelConsultationForm").addEventListener("submit", asy
     ui.flash(result.message || "Консультацію скасовано");
     if (Number(result.paid) > 0 && await ui.confirm({
       title: "Перейти до оформлення повернення?",
-      confirmText: "До оплати",
+      confirmText: "Оформити повернення",
       cancelText: "Пізніше",
     })) {
-      window.location.href = `/add_payment?consultation_id=${encodeURIComponent(id)}`;
+      window.location.href = `/add_payment?mode=refund&consultation_id=${encodeURIComponent(id)}`;
       return;
     }
     window.location.reload();

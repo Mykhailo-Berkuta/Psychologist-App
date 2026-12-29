@@ -1,0 +1,303 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mysql = require("mysql2/promise");
+const path = require("node:path");
+const os = require("node:os");
+const crypto = require("node:crypto");
+
+const isolated = process.env.BUSINESS_TEST_ISOLATED === "1";
+
+test("HTTP consultation, booking and payment invariants on isolated MySQL", { skip: !isolated && "Requires an explicitly isolated MySQL test instance (README)", timeout: 90000 }, async t => {
+  // Before any DML or importing app (which creates a pool), verify the target.
+  // A normal app/database, a working .env and default MySQL port are rejected.
+  const port = Number(process.env.DB_PORT);
+  assert.equal(process.env.DB_HOST, "127.0.0.1");
+  assert(Number.isInteger(port) && port > 0 && port <= 65535 && port !== 3306 && port !== 33060);
+  assert.equal(process.env.DB_NAME, "Psychologist_step2_test");
+  assert(process.env.DB_USER && process.env.DB_PASSWORD !== undefined);
+  const targetDir = path.resolve(process.env.BUSINESS_TEST_DATADIR || "");
+  const tempDir = path.resolve(os.tmpdir()) + path.sep;
+  assert(targetDir.toLowerCase().startsWith(tempDir.toLowerCase()));
+  assert(path.basename(path.dirname(targetDir)).startsWith("psychologist-step2-"));
+  const db = await mysql.createConnection({
+    host: "127.0.0.1", port, user: process.env.DB_USER, password: process.env.DB_PASSWORD,
+    database: process.env.DB_NAME, charset: "utf8mb4",
+  });
+  let server, closePool;
+  const query = async (sql, args = []) => (await db.query(sql, args))[0];
+  const row = async (sql, args = []) => (await query(sql, args))[0];
+  try {
+    const target = await row("SELECT @@datadir AS data_dir, @@port AS port, DATABASE() AS db");
+    assert.equal(Number(target.port), port);
+    assert.equal(target.db.toLowerCase(), "psychologist_step2_test");
+    assert.equal(path.resolve(target.data_dir).toLowerCase(), targetDir.toLowerCase());
+    for (const table of ["Client","Specialist","ServiceType","Consultation","Topic","ConsultationTopic","Payment","Reminder"]) {
+      assert.equal(Number((await row("SELECT COUNT(*) AS n FROM " + table)).n), 0, "Test schema must be newly created and empty");
+    }
+    process.env.PSYCHOLOGIST_SKIP_DOTENV = "1";
+    process.env.REMINDER_JOB = "off";
+    process.env.NODE_ENV = "test";
+    process.env.SESSION_SECRET = crypto.randomBytes(32).toString("hex");
+    process.env.ADMIN_LOGIN = "step2-test";
+    const password = crypto.randomBytes(16).toString("hex");
+    const salt = crypto.randomBytes(16).toString("hex");
+    process.env.ADMIN_PASSWORD_HASH = "scrypt$" + salt + "$" + crypto.scryptSync(password, Buffer.from(salt, "hex"), 64).toString("hex");
+
+    const today = (await row("SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS d")).d;
+    function day(offset) {
+      const dt = new Date(today + "T00:00:00Z");
+      dt.setUTCDate(dt.getUTCDate() + offset);
+      return dt.toISOString().slice(0,10);
+    }
+    function date(offset, time = "10:00") { return day(offset) + "T" + time; }
+    const clients = [], specialists = [];
+    for (let i=0; i<6; i++) clients.push((await query(
+      "INSERT INTO Client(full_name,phone,contact_method,status) VALUES(?,?,'Телефон','Активний')",
+      ["Test client " + i,"06790000" + String(i).padStart(2,"0")])).insertId);
+    for (let i=0; i<4; i++) specialists.push((await query(
+      "INSERT INTO Specialist(full_name,specialization,education,experience_years,phone,status) VALUES(?,'Test','Test',1,?,'Працює')",
+      ["Test specialist " + i,"06780000" + String(i).padStart(2,"0")])).insertId);
+    const serviceId = (await query("INSERT INTO ServiceType(service_name,format,duration_min,price) VALUES('Test session','Онлайн',50,1000.00)")).insertId;
+    const topicId = (await query("INSERT INTO Topic(topic_name) VALUES('Test topic')")).insertId;
+    const archivedService = (await query("INSERT INTO ServiceType(service_name,format,duration_min,price,is_archived) VALUES('Archived','Онлайн',50,100,1)")).insertId;
+    const archivedTopic = (await query("INSERT INTO Topic(topic_name,is_archived) VALUES('Archived topic',1)")).insertId;
+
+    const app = require("../index");
+    closePool = require("../db/connection").closePool;
+    server = await new Promise(resolve => {
+      const listening = app.listen(0,"127.0.0.1",() => resolve(listening));
+    });
+    const base = "http://127.0.0.1:" + server.address().port;
+    const login = await fetch(base + "/login", {method:"POST",redirect:"manual",headers:{"Content-Type":"application/x-www-form-urlencoded"},
+      body:new URLSearchParams({login:"step2-test",password,next:"/consultations"})});
+    assert.equal(login.status,302);
+    const cookie = login.headers.get("set-cookie").split(";")[0];
+    const request = async (url, body, method = "POST", asForm = false) => {
+      const headers = asForm ? {Cookie:cookie} : {Cookie:cookie,Accept:"application/json"};
+      if (body !== undefined) headers["Content-Type"] = asForm ? "application/x-www-form-urlencoded" : "application/json";
+      if (asForm) headers["X-Requested-With"] = "fetch";
+      const r = await fetch(base + url,{method,headers,redirect:"manual",...(body === undefined ? {} : {body:asForm ? new URLSearchParams(body) : JSON.stringify(body)})});
+      const text = await r.text();
+      let json; try { json = JSON.parse(text); } catch {}
+      return { status:r.status, text, json };
+    };
+    const expect = async (url, body, status, method = "POST", form = false) => {
+      const result = await request(url,body,method,form);
+      assert.equal(result.status,status,url + ": " + result.text.slice(0,250));
+      return result;
+    };
+    const booking = (ci, si, start, extras = {}) => ({client_id:String(clients[ci]),specialist_id:String(specialists[si]),service_id:String(serviceId),
+      consultation_date:start,status:"Запланована",agreed_price:"1000.00",meeting_place:"Test",topic_ids:[topicId],notes:"Test notes",...extras});
+    const lookup = async (ci, si, start) => Number((await row(
+      "SELECT consultation_id FROM Consultation WHERE client_id=? AND specialist_id=? AND consultation_date=?",
+      [clients[ci],specialists[si],start.replace("T"," ")])).consultation_id);
+    const create = async (ci,si,start,extras = {}) => {
+      await expect("/add_consultation",booking(ci,si,start,extras),302);
+      return lookup(ci,si,start);
+    };
+    const cRow = cid => row("SELECT c.*,DATE_FORMAT(consultation_date,'%Y-%m-%dT%H:%i:%s') AS dt FROM Consultation c WHERE consultation_id=?",[cid]);
+    const net = async cid => (await row("SELECT COALESCE(SUM(CASE WHEN payment_type='Повернення' THEN -amount ELSE amount END),0) AS net FROM Payment WHERE consultation_id=?",[cid])).net;
+    let receiptCount = 0;
+    const payment = (cid, amount, type="Оплата", receipt="TEST-" + (++receiptCount)) => ({
+      consultation_id:String(cid),payment_date:today,amount:String(amount),payment_method:"Готівка",payment_type:type,receipt_number:receipt,
+    });
+    async function legacy(ci,si,start,price="1000.00",status="Запланована",duration=50) {
+      return (await query("INSERT INTO Consultation(client_id,specialist_id,service_id,consultation_date,status,agreed_price,agreed_duration_min) VALUES(?,?,?,?,?,?,?)",
+        [clients[ci],specialists[si],serviceId,start.replace("T"," "),status,price,duration])).insertId;
+    }
+
+    await t.test("parallel specialist/client overlap, half-open boundary and precise form rejection", async () => {
+      let results = await Promise.all([
+        request("/add_consultation",booking(0,0,date(20,"10:00"))),
+        request("/add_consultation",booking(1,0,date(20,"10:30"))),
+      ]);
+      assert.deepEqual(results.map(r=>r.status).sort(),[302,409]);
+      const first = await row("SELECT DATE_FORMAT(consultation_date,'%H:%i') AS start FROM Consultation WHERE specialist_id=? AND DATE(consultation_date)=?",[specialists[0],day(20)]);
+      const endpoint = first.start==="10:00" ? "10:50" : "11:20";
+      await create(2,0,date(20,endpoint));
+      results = await Promise.all([
+        request("/add_consultation",booking(3,1,date(21,"10:00"))),
+        request("/add_consultation",booking(3,2,date(21,"10:20"))),
+      ]);
+      assert.deepEqual(results.map(r=>r.status).sort(),[302,409]);
+      const bad = await expect("/add_consultation",{...booking(4,3,date(22)),status:"Проведена",topic_ids:String(topicId)},400,"POST",true);
+      assert.match(bad.json.error,/Запланована/);
+      await expect("/add_consultation",booking(4,3,date(22),{service_id:String(archivedService)}),409);
+      await expect("/add_consultation",booking(4,3,date(22),{topic_ids:[archivedTopic]}),409);
+    });
+
+    await t.test("confirmation independent of money; immutable snapshot; reschedule reason and transfer", async () => {
+      const old = await create(0,0,date(23));
+      await expect("/consultations/"+old+"/confirm",undefined,200);
+      assert.equal((await cRow(old)).status,"Підтверджена");
+      assert.equal(Number(await net(old)),0);
+      assert(Number((await row("SELECT COUNT(*) AS n FROM Reminder WHERE consultation_id=? AND delivery_status='Очікує'",[old])).n)>0);
+      await expect("/add_payment",payment(old,"400","Передоплата"),201);
+      const oldPayment = await row("SELECT payment_id,origin_consultation_id FROM Payment WHERE consultation_id=?",[old]);
+      await query("UPDATE ServiceType SET duration_min=90 WHERE service_id=?",[serviceId]);
+      assert.equal((await cRow(old)).agreed_duration_min,50);
+      await create(1,0,date(23,"10:50")); // old duration remains 50, new service duration 90
+      await expect("/consultations/"+old,booking(2,0,date(23),{status:"Підтверджена",agreed_price:"1000.00"}),409,"PUT");
+      await expect("/consultations/"+old,booking(0,0,date(23),{status:"Проведена"}),409,"PUT");
+      await expect("/consultations/"+old,booking(0,0,date(24),{status:"Підтверджена"}),409,"PUT");
+      await expect("/consultations/"+old,booking(0,0,date(23),{status:"Підтверджена",agreed_price:"399.99"}),409,"PUT");
+      // Form-level errors must be JSON when the existing ui.js intercepts a form.
+      const bad = await expect("/consultations/"+old+"/reschedule",{new_consultation_date:date(24),reason:"  "},400,"POST",true);
+      assert.match(bad.json.error,/Причина/);
+      await expect("/consultations/"+old+"/reschedule",{new_consultation_date:date(24),reason:"Test transfer"},302);
+      const previous = await cRow(old);
+      const successor = await row("SELECT * FROM Consultation WHERE rescheduled_from_id=?",[old]);
+      assert.equal(previous.status,"Перенесена"); assert.equal(previous.reschedule_reason,"Test transfer");
+      assert.equal(previous.notes,"Test notes"); assert.equal(successor.status,"Запланована");
+      assert.equal(successor.agreed_duration_min,50); assert.equal(successor.agreed_price,"1000.00");
+      assert.equal((await row("SELECT COUNT(*) AS n FROM ConsultationTopic WHERE consultation_id=?",[successor.consultation_id])).n,1);
+      const moved = await row("SELECT consultation_id,origin_consultation_id FROM Payment WHERE payment_id=?",[oldPayment.payment_id]);
+      assert.equal(moved.consultation_id,successor.consultation_id); assert.equal(moved.origin_consultation_id,old);
+      assert.equal(Number(await net(old)),0); assert.equal(Number(await net(successor.consultation_id)),400);
+      assert.equal(Number((await row("SELECT COUNT(*) AS n FROM Reminder WHERE consultation_id=? AND delivery_status='Очікує'",[old])).n),0);
+      await expect("/consultations/"+old+"/reschedule",{new_consultation_date:date(25),reason:"duplicate transfer"},409);
+      await expect("/consultations/"+old,undefined,409,"DELETE");
+      await expect("/consultations/"+successor.consultation_id,undefined,409,"DELETE");
+      await expect("/payments/"+oldPayment.payment_id,payment(successor.consultation_id,"1"),409,"PUT");
+      await expect("/payments/"+oldPayment.payment_id,undefined,409,"DELETE");
+      await expect("/add_payment",payment(old,"1"),409);
+      // A linked successor without payments also protects the reschedule chain.
+      const empty = await create(4,3,date(26));
+      await expect("/consultations/"+empty+"/reschedule",{new_consultation_date:date(27),reason:"Test chain"},302);
+      const child = await row("SELECT consultation_id FROM Consultation WHERE rescheduled_from_id=?",[empty]);
+      await expect("/consultations/"+child.consultation_id,undefined,409,"DELETE");
+    });
+
+    await t.test("concurrent payment limit, duplicate receipts, confirmation/complete timing", async () => {
+      const cid = await create(1,1,date(28));
+      const first = payment(cid,"700","Передоплата");
+      const second = payment(cid,"700","Передоплата");
+      const results = await Promise.all([request("/add_payment",first),request("/add_payment",second)]);
+      assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
+      const accepted = results[0].status===201 ? first : second;
+      await expect("/add_payment",accepted,200);
+      await expect("/add_payment",{...accepted,amount:"600"},409);
+      assert.equal(Number(await net(cid)),700);
+      const invalid = await expect("/add_payment",{...payment(cid,"301","Передоплата")},409,"POST",true);
+      assert.match(invalid.json.error,/залишок/);
+      await expect("/consultations/"+cid+"/complete",undefined,409);
+      await expect("/consultations/"+cid+"/no-show",undefined,409);
+      const malformed = await expect("/add_payment",payment(cid,"1e2"),400);
+      assert.match(malformed.json.error,/десяткове/);
+    });
+
+    await t.test("complete requires end and exact payment; free and legacy debt", async () => {
+      const nowRow=await row("SELECT DATE_FORMAT(DATE_SUB(NOW(),INTERVAL 5 MINUTE),'%Y-%m-%dT%H:%i:%s') AS dt");
+      const inProgress=await legacy(2,2,nowRow.dt,"0.00");
+      await expect("/consultations/"+inProgress+"/complete",undefined,409);
+      const cid=await legacy(5,3,date(-1),"1000.00");
+      await expect("/consultations/"+cid+"/complete",undefined,409);
+      await expect("/add_payment",payment(cid,"400"),201);
+      await expect("/consultations/"+cid+"/complete",undefined,409);
+      await expect("/add_payment",payment(cid,"600"),201);
+      await expect("/consultations/"+cid+"/complete",undefined,200);
+      assert.equal((await cRow(cid)).status,"Проведена"); assert.equal(Number(await net(cid)),1000);
+      await expect("/consultations/"+cid+"/complete",undefined,409);
+      await expect("/add_payment",payment(cid,"0.01","Повернення"),409);
+      await expect("/consultations/"+cid,undefined,409,"DELETE");
+      const free=await legacy(0,0,date(-2),"0.00");
+      await expect("/consultations/"+free+"/complete",undefined,200);
+      assert.equal((await cRow(free)).status,"Проведена");
+      const debt=await legacy(3,1,date(-3),"1000.00","Проведена");
+      await expect("/add_payment",payment(debt,"1000"),201);
+      assert.equal(Number(await net(debt)),1000);
+    });
+
+    await t.test("cancel and refund are distinct; concurrent refund caps; no-show after end", async () => {
+      const cid=await create(2,2,date(29));
+      await expect("/add_payment",payment(cid,"500","Передоплата"),201);
+      const cancelled=await expect("/consultations/"+cid+"/cancel",{reason:"Test cancellation"},200);
+      assert.equal(cancelled.json.pendingRefund,"500.00");
+      assert.equal(Number(await net(cid)),500, "cancel did not invent refund");
+      await expect("/add_payment",payment(cid,"1"),409);
+      const results=await Promise.all([request("/add_payment",payment(cid,"400","Повернення")),request("/add_payment",payment(cid,"400","Повернення"))]);
+      assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
+      assert.equal(Number(await net(cid)),100);
+      await expect("/add_payment",payment(cid,"100","Повернення"),201);
+      assert.equal(Number(await net(cid)),0);
+      const ns=await legacy(3,3,date(-4),"100.00");
+      await expect("/add_payment",payment(ns,"100"),201);
+      const response=await expect("/consultations/"+ns+"/no-show",undefined,200);
+      assert.equal(response.json.pendingRefund,"100.00");
+      assert.equal((await cRow(ns)).status,"Неявка");
+      await expect("/add_payment",payment(ns,"100","Повернення"),201);
+    });
+
+    await t.test("racing complete/refund and cancel/payment cannot create incoherent ledger", async () => {
+      const cid=await legacy(4,2,date(-5),"1000.00");
+      await expect("/add_payment",payment(cid,"1000"),201);
+      let result=await Promise.all([request("/consultations/"+cid+"/complete"),request("/add_payment",payment(cid,"100","Повернення"))]);
+      const status=(await cRow(cid)).status;
+      assert(result.some(r=>r.status===409));
+      assert(status==="Проведена" ? Number(await net(cid))===1000 : status==="Запланована" && Number(await net(cid))===900);
+      const upcoming=await create(3,3,date(30));
+      result=await Promise.all([request("/consultations/"+upcoming+"/cancel",{reason:"Concurrent cancellation"}),request("/add_payment",payment(upcoming,"250","Передоплата"))]);
+      assert.equal(result[0].status,200);
+      assert([201,409].includes(result[1].status));
+      assert.equal((await cRow(upcoming)).status,"Скасована");
+      assert.equal(Number(await net(upcoming)),Number(result[0].json.pendingRefund));
+    });
+
+    await t.test("concurrent transfer/payment and permitted deletion of a new unpaid future booking", async () => {
+      const old=await create(4,1,date(32));
+      await expect("/add_payment",payment(old,"200","Передоплата"),201);
+      const competing=payment(old,"100","Передоплата");
+      const results=await Promise.all([
+        request("/consultations/"+old+"/reschedule",{new_consultation_date:date(33),reason:"Concurrent transfer"}),
+        request("/add_payment",competing),
+      ]);
+      assert.equal(results[0].status,302);
+      assert([201,409].includes(results[1].status));
+      assert.equal((await cRow(old)).status,"Перенесена");
+      assert.equal(Number(await net(old)),0);
+      const successor=await row("SELECT consultation_id FROM Consultation WHERE rescheduled_from_id=?",[old]);
+      assert.equal(Number(await net(successor.consultation_id)),results[1].status===201?300:200);
+      const origins=await query("SELECT origin_consultation_id FROM Payment WHERE consultation_id=?",[successor.consultation_id]);
+      assert(origins.every(p=>Number(p.origin_consultation_id)===old));
+      const deletable=await create(4,2,date(34));
+      await expect("/consultations/"+deletable,undefined,200,"DELETE");
+      assert(!(await cRow(deletable)));
+    });
+    await t.test("archive used service/topic preserves history and blocks only new choices", async () => {
+      const current=await create(0,0,date(35));
+      await expect("/services/"+serviceId,undefined,409,"DELETE");
+      await expect("/topics/"+topicId,undefined,409,"DELETE");
+      await expect("/services/"+serviceId+"/archive",{archived:true},200,"PUT");
+      await expect("/topics/"+topicId+"/archive",{archived:true},200,"PUT");
+      assert.equal((await cRow(current)).service_id,serviceId);
+      assert.equal(Number((await row("SELECT COUNT(*) AS n FROM ConsultationTopic WHERE consultation_id=? AND topic_id=?",[current,topicId])).n),1);
+      await expect("/add_consultation",booking(0,0,date(36)),409);
+      // Rescheduling preserves an already agreed archived service/topic;
+      // neither the catalogue nor the original consultation is rewritten.
+      await expect("/consultations/"+current+"/reschedule",{new_consultation_date:date(37),reason:"Archived catalogue preservation"},302);
+      const successor=await row("SELECT * FROM Consultation WHERE rescheduled_from_id=?",[current]);
+      assert.equal(successor.service_id,serviceId);
+      assert.equal(Number((await row("SELECT COUNT(*) AS n FROM ConsultationTopic WHERE consultation_id=? AND topic_id=?",[successor.consultation_id,topicId])).n),1);
+      await expect("/services/"+serviceId+"/archive",{archived:false},200,"PUT");
+      await expect("/add_consultation",booking(0,0,date(38)),409); // archived topic
+      await expect("/topics/"+topicId+"/archive",{archived:false},200,"PUT");
+      await create(0,0,date(38));
+      await expect("/services",undefined,200,"GET");
+      await expect("/topics",undefined,200,"GET");
+    });
+    await t.test("participant status guards and real EJS pages", async () => {
+      const idToGuard=await create(5,1,date(31));
+      await expect("/clients/"+clients[5],{full_name:"Test client",phone:"0679000005",contact_method:"Телефон",registration_date:today,status:"На паузі"},409,"PUT");
+      await expect("/specialists/"+specialists[1],{full_name:"Test specialist",specialization:"Test",education:"Test",experience_years:1,phone:"0678000001",status:"У відпустці"},409,"PUT");
+      for(const url of ["/","/consultations?view=all","/clients/"+clients[5],"/add_consultation","/edit_consultation/"+idToGuard,"/add_payment","/add_payment?mode=refund","/payments","/consultations/"+idToGuard+"/reschedule"]) {
+        await expect(url,undefined,200,"GET");
+      }
+    });
+  } finally {
+    if (server) await new Promise(resolve=>server.close(resolve));
+    if (closePool) await closePool();
+    await db.end();
+  }
+});

@@ -112,7 +112,14 @@ const dashboardDate = `${weekdayNames[today.getDay()]}, ${today.getDate()} ${mon
           <div class="cell-sub"><%= consultation.consultation_date_label %> · <%= consultation.specialist_name %></div>
         </div>
         <div class="d-flex flex-wrap justify-content-end gap-2">
-          <button type="button" class="btn btn-sm btn-success" onclick="completeConsultation('<%= consultation.consultation_id %>')">Провести</button>
+          <% if (Number(consultation.balance) > 0) { %>
+            <a class="btn btn-sm btn-success" href="/add_payment?consultation_id=<%= consultation.consultation_id %>">Оплатити</a>
+          <% } else if (Number(consultation.balance) === 0) { %>
+            <button type="button" class="btn btn-sm btn-success" onclick="completeConsultation('<%= consultation.consultation_id %>')">Провести</button>
+          <% } else { %>
+            <a class="btn btn-sm btn-outline-danger" href="/add_payment?mode=refund&amp;consultation_id=<%= consultation.consultation_id %>">Повернення</a>
+          <% } %>
+          <button type="button" class="btn btn-sm btn-outline-secondary" onclick="markNoShow('<%= consultation.consultation_id %>')">Неявка</button>
           <button type="button" class="btn btn-sm btn-outline-danger" data-id="<%= consultation.consultation_id %>" data-title="<%= consultation.client_name %> · <%= consultation.consultation_date_label %>" onclick="openCancelModal(this.dataset.id, this.dataset.title)">Скасувати</button>
         </div>
       </div>

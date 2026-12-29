@@ -59,7 +59,7 @@ exports.retryReminder = async (req, res) => {
       });
     }
     if (
-      reminder.consultation_status !== "Запланована"
+      !["Запланована", "Підтверджена"].includes(reminder.consultation_status)
       || !Number(reminder.consultation_is_future)
     ) {
       return res.status(409).json({
