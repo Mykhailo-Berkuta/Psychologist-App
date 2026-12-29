@@ -1,0 +1,13 @@
+<%
+  const statSections=[
+    ["specialists","Завантаження психологів"],
+    ["clients","Активність клієнтів"],
+    ["services","Аналіз послуг"],
+    ["topics","Популярність тем"]
+  ];
+%>
+<nav class="view-tabs analytics-tabs" aria-label="Розділи статистики">
+  <% statSections.forEach(([key,label])=>{ %>
+    <a class="view-tab <%= activeStat===key?'active':'' %>" href="/stats/<%= key %>" <% if(activeStat===key){ %>aria-current="page"<% } %>><%= label %></a>
+  <% }); %>
+</nav>

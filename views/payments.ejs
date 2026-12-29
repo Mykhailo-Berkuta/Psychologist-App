@@ -41,11 +41,11 @@ function isoDateTimeValue(value) {
     <% if (payments.length) { payments.forEach(function(p) { %>
       <tr>
         <td class="col-id cell-nowrap text-end"><%= p.payment_id %></td>
-        <td class="cell-nowrap"><%= p.receipt_number %></td>
+        <td class="cell-nowrap ledger-receipt"><%= p.receipt_number %></td>
         <td class="cell-long"><div class="cell-clamp" title="<%= p.client_name %>"><%= p.client_name %></div></td>
         <td class="cell-nowrap" data-v="<%= isoDateTimeValue(p.consultation_date) %>"><%= fmtDateTime(p.consultation_date) %></td>
         <td class="cell-nowrap" data-v="<%= p.payment_date %>"><%= fmtDate(p.payment_date) %></td>
-        <td class="cell-nowrap text-end" data-v="<%= p.amount %>"><%= Number(p.amount).toFixed(2) %></td>
+        <td class="cell-nowrap text-end ledger-amount <%= p.payment_type==='Повернення'?'text-danger':'' %>" data-v="<%= p.amount %>"><%= Number(p.amount).toFixed(2) %></td>
         <td class="cell-nowrap"><%= p.payment_method %></td>
         <td class="cell-nowrap"><%- include('partials/status-badge', {value: p.payment_type}) %></td>
         <td class="cell-nowrap text-end">

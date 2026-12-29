@@ -27,11 +27,12 @@
   const success=editing?"Зміни збережено":kind==="service"?"Послугу додано":kind==="specialist"?"Психолога додано":"Тему додано";
   const val=name=>typeof values[name]==="string"||typeof values[name]==="number"?String(values[name]):"";
 %>
-<form action="<%= action %>" method="post" class="app-card payment-form" data-success="<%= success %>" <% if(editing){ %>data-native data-json-method="PUT"<% } %>>
+<form action="<%= action %>" method="post" class="app-card payment-form catalog-form" data-success="<%= success %>" <% if(editing){ %>data-native data-json-method="PUT"<% } %>>
   <%- include("csrf-field") %>
   <% if(error){ %><div class="alert alert-danger form-error" role="alert" tabindex="-1"><%= error %></div><% } %>
+  <div class="editor-fields">
   <% definitions[kind].forEach(field=>{const fid="catalog-"+field.name,invalid=field.name===errorField; %>
-    <div class="mb-3">
+    <div class="editor-field <%= kind==='topic'||field.type==='textarea'||['service_name','full_name','specialization','education','price'].includes(field.name)?'editor-field--wide':'' %>">
       <label class="form-label" for="<%= fid %>"><%= field.label %><%= field.required?" *":"" %></label>
       <% if(field.options){ %>
         <select id="<%= fid %>" class="form-select <%= invalid?'is-invalid':'' %>" name="<%= field.name %>" <%= field.required?'required':'' %> aria-invalid="<%= invalid %>">
@@ -49,7 +50,8 @@
       <% if(invalid){ %><div class="invalid-feedback"><%= error %></div><% } %>
     </div>
   <% }); %>
-  <button type="submit" class="btn btn-primary"><%= editing?"Зберегти зміни":"Зберегти" %></button>
-  <a href="<%= path %>" class="btn btn-outline-secondary">Скасувати</a>
+  </div>
+  <div class="form-actions"><button type="submit" class="btn btn-primary"><%= editing?"Зберегти зміни":"Зберегти" %></button>
+  <a href="<%= path %>" class="btn btn-outline-secondary">Скасувати</a></div>
   <% if(editing){ %><noscript><p class="small text-danger mt-2">Для збереження потрібно увімкнути JavaScript.</p></noscript><% } %>
 </form>

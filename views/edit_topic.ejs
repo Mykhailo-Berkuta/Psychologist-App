@@ -1,4 +1,4 @@
 <%- include('partials/header',{title:'Редагувати тему'}) %>
-<h1 class="my-4">Редагувати тему</h1>
+<div class="page-header"><div><p class="workspace-kicker">Довідники</p><h1>Редагувати тему</h1></div></div>
 <%- include('partials/dictionary-form',{kind:'topic',editing:true,recordId:topic.topic_id,values:topic,error:null,errorField:null,categories}) %>
 <%- include('partials/footer') %>

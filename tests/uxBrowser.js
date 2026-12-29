@@ -223,6 +223,19 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
           const reachable=await evaluate(`(()=>[...document.querySelectorAll('.finance-head')].map(h=>{h.scrollIntoView({block:'center',inline:'start',behavior:'instant'});const b=h.querySelector('button'),r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}))()`);
           assert(reachable.every(Boolean),"Financial header not independently reachable "+JSON.stringify(reachable));
         }
+        // Reach a clamped full-name link through genuine keyboard Tab, not
+        // element.click. Its containing overflow boundary must show an inset
+        // focus ring and keep the accessible/full title text intact.
+        const prior=await evaluate(`(()=>{const table=document.querySelector('table[data-psf]'),target=table.querySelector('.cell-clamp a[href]');
+          if(!target)return false;const controls=[...table.querySelectorAll('a[href],button,input,select,textarea,[tabindex]')].filter(e=>e.tabIndex>=0&&!e.disabled&&e.getClientRects().length);
+          const i=controls.indexOf(target);if(i<1)return false;window.__qaClampedLink=target;controls[i-1].focus();return document.activeElement===controls[i-1];})()`);
+        assert(prior,"Cannot reach clamped link by sequential keyboard navigation");
+        await key("Tab","Tab",9);
+        const ring=await evaluate(`(()=>{const a=window.__qaClampedLink,w=a.closest('.cell-clamp'),s=getComputedStyle(w),rect=w.getBoundingClientRect(),clip=w.closest('.table-responsive').getBoundingClientRect();
+          const visible=Math.min(rect.right,clip.right,document.documentElement.clientWidth)-Math.max(rect.left,clip.left,0);
+          return {focused:document.activeElement===a,outline:s.outlineStyle,width:parseFloat(s.outlineWidth),offset:parseFloat(s.outlineOffset),visible,
+            full:w.title.includes(a.textContent.trim()),underline:getComputedStyle(a).textDecorationLine.includes('underline')};})()`);
+        assert(ring.focused&&ring.outline==="solid"&&ring.width>=2&&ring.offset<=-ring.width&&ring.visible>10&&ring.full&&ring.underline,"Clamped link lost keyboard indication or title "+JSON.stringify(ring));
       }
     }
     // Actual portal selection: a link opens exactly its own client. An actual
@@ -246,6 +259,14 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
       for(const route of pagesToCheck){
         await verifyWidth(w,h,route);
         assert(await evaluate("Boolean(document.querySelector('h1'))&&!document.title.startsWith('Помилка')"),"Unexpected error page "+route);
+        if(route==="/add_service"||route==="/edit_service/"+serviceId||route==="/add_specialist"||route==="/edit_specialist/"+specialistId){
+          const fields=await evaluate(`(()=>{const grid=document.querySelector('.editor-fields'),isService=Boolean(grid.querySelector('#catalog-service_name')),id=isService?'#catalog-price':'#catalog-specialization';
+            const f=grid.querySelector(id).closest('.editor-field'),r=f.getBoundingClientRect(),g=grid.getBoundingClientRect();
+            const pair=(isService?['#catalog-format','#catalog-duration_min']:['#catalog-experience_years','#catalog-phone']).map(sel=>grid.querySelector(sel).closest('.editor-field').getBoundingClientRect());
+            const all=[...grid.querySelectorAll('.editor-field')].map(el=>el.getBoundingClientRect().width);
+            return {wide:Math.abs(r.width-g.width)<2,pair:innerWidth>=576?Math.abs(pair[0].top-pair[1].top)<2&&Math.abs(pair[0].width-pair[1].width)<2&&pair[0].width<g.width-8:all.every(n=>Math.abs(n-g.width)<2)};})()`);
+          assert(fields.wide&&fields.pair,"Dictionary field grouping/width invalid "+route+" "+w+" "+JSON.stringify(fields));
+        }
         if(route==="/"){
           if(w===1440||w===360)await captureForReview("dashboard-"+w);
           assert(await evaluate(`(()=>{const cards=[...document.querySelectorAll('.stat-card')];if(cards.length!==5)return false;
@@ -253,11 +274,18 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
             number.selectNode(money.firstChild);const actualAmountFits=number.getClientRects().length===1;
             money.firstChild.nodeValue='1234567890.99 ';
             cards.at(-1).querySelector('.stat-card-label').textContent='Чисті грошові надходження за дуже тривалий місяць';
-            const widths=cards.map(c=>c.getBoundingClientRect().width),sameWidth=Math.max(...widths)-Math.min(...widths)<2;
-            return actualAmountFits&&sameWidth&&cards.every(c=>{const b=c.getBoundingClientRect();return [...c.querySelectorAll('.stat-card-label,.stat-card-value,.stat-card-unit')].every(el=>{const r=el.getBoundingClientRect();return r.right<=b.right+1&&r.bottom<=b.bottom+1&&el.scrollWidth<=el.clientWidth+1;});})&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+2;})()`),"Dashboard KPI overflow or unequal widths "+w);
+            const widths=cards.map(c=>c.getBoundingClientRect().width),equal=x=>Math.max(...x)-Math.min(...x)<2;
+            const correctRail=innerWidth>=1200?equal(widths):equal(widths.slice(0,4))&&Math.abs(widths[4]-(2*widths[0]+1))<3;
+            return actualAmountFits&&correctRail&&cards.every(c=>{const b=c.getBoundingClientRect();return [...c.querySelectorAll('.stat-card-label,.stat-card-value,.stat-card-unit')].every(el=>{const r=el.getBoundingClientRect();return r.right<=b.right+1&&r.bottom<=b.bottom+1&&el.scrollWidth<=el.clientWidth+1;});})&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+2;})()`),"Dashboard KPI overflow or unequal widths "+w);
         }
       }
     }
+    await verifyWidth(360,800,"/");
+    await realClick(".app-mobile-topbar .app-menu-toggle");
+    await waitFor(async()=>await evaluate("document.querySelector('#appMobileNav').classList.contains('show')"));
+    assert(await evaluate("!document.querySelector('#appMobileNav .btn-close').classList.contains('btn-close-white')&&getComputedStyle(document.querySelector('#appMobileNav')).visibility==='visible'"),"Light mobile navigation not visible");
+    await realClick("#appMobileNav .btn-close");
+    await waitFor(async()=>await evaluate("!document.querySelector('#appMobileNav').classList.contains('show')"));
     for(const w of [720,640,320])for(const route of ["/","/clients","/consultations?view=all","/add_consultation","/reports"])await verifyWidth(w,800,route);
     await verifyWidth(360,800,"/consultations/2147483647",404);
     await verifyWidth(320,800,"/stats/services?startDate=2027-02-29&endDate=2027-03-01",400);
@@ -266,14 +294,39 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
     // Measured representative foreground/background contrast (AA normal text,
     // not a blanket certification). Computed styles, actual CSS definitions.
     await verifyWidth(1440,900,"/consultations?view=all");
-    const contrast=await evaluate(`(()=>{const rgb=s=>(s.match(/[\\d.]+/g)||[]).map(Number),linear=x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;},l=c=>.2126*linear(c[0])+.7152*linear(c[1])+.0722*linear(c[2]);
-      const pairs=[['.app-nav-link','#1e293b'],['.app-nav-group-label','#1e293b'],['.cell-sub','#f1f5f9'],['.badge-status--warn','#fef3c7'],['.payment-badge--unpaid-muted','#f1f5f9'],['.btn-primary','#0f766e'],['.avatar--5','#b45309'],['.avatar--6','#15803d'],['.btn-outline-warning','#ffffff'],['.text-warning','#ffffff'],['.btn-outline-secondary','#f1f5f9'],['.btn-outline-danger','#fffbeb']];
-      return pairs.map(([selector,bg])=>{let el=document.querySelector(selector);if(!el){el=document.createElement('span');el.className=selector.startsWith('.avatar--')?'avatar '+selector.slice(1):selector.startsWith('.btn-')?'btn '+selector.slice(1):selector.slice(1);document.body.append(el);}
-        const c=rgb(getComputedStyle(el).color),x=bg.match(/../g).slice(1).map(v=>parseInt(v,16));const b=[parseInt(bg.slice(1,3),16),parseInt(bg.slice(3,5),16),parseInt(bg.slice(5,7),16)],fg=c[3]===undefined?c:b.map((v,i)=>c[i]*c[3]+v*(1-c[3]));return {selector,ratio:(Math.max(l(fg),l(b))+.05)/(Math.min(l(fg),l(b))+.05)};});})()`);
+    // Evaluate actual rendered colors rather than literals from the previous
+    // dark navigation palette. Composite transparent backgrounds through the
+    // ancestors; retain the same WCAG thresholds for normal text and focus.
+    const colorMath=`const rgb=s=>(s.match(/[0-9.]+/g)||[]).map(Number),
+      over=(fg,bg)=>fg.slice(0,3).map((v,i)=>v*(fg[3]??1)+bg[i]*(1-(fg[3]??1))),
+      background=el=>{const chain=[];for(let p=el;p;p=p.parentElement)chain.unshift(rgb(getComputedStyle(p).backgroundColor));return chain.reduce((bg,fg)=>over(fg,bg),[255,255,255]);},
+      linear=x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;},
+      l=c=>.2126*linear(c[0])+.7152*linear(c[1])+.0722*linear(c[2]),
+      ratio=(a,b)=>(Math.max(l(a),l(b))+.05)/(Math.min(l(a),l(b))+.05);`;
+    const contrast=await evaluate(`(()=>{${colorMath}
+      const pairs=[
+        ['.app-sidebar .app-nav-link:not(.active)',null],
+        ['.app-sidebar .app-nav-group-label',null],
+        ['.cell-sub',null],
+        ['.badge-status--warn','badge-status badge-status--warn'],
+        ['.badge-status--info','badge-status badge-status--info'],
+        ['.payment-badge--unpaid-muted','payment-badge payment-badge--unpaid-muted'],
+        ['.btn-primary:not(:disabled)','btn btn-primary'],
+        ['.avatar--5','avatar avatar--5'],['.avatar--6','avatar avatar--6'],
+        ['.btn-outline-warning:not(:disabled)','btn btn-outline-warning'],
+        ['.text-warning','text-warning'],
+        ['.btn-outline-secondary:not(:disabled)','btn btn-outline-secondary'],
+        ['.btn-outline-danger:not(:disabled)','btn btn-outline-danger']
+      ];
+      return pairs.map(([selector,klass])=>{let el=document.querySelector(selector),sample=false;
+        if(!el&&klass){el=document.createElement('span');el.className=klass;el.textContent='Зразок';document.body.append(el);sample=true;}
+        if(!el)throw Error('Missing rendered contrast sample: '+selector);
+        const bg=background(el),fg=over(rgb(getComputedStyle(el).color),bg),value=ratio(fg,bg);
+        if(sample)el.remove();return {selector,ratio:value};});})()`);
     assert(contrast.every(x=>x.ratio>=4.5),"Representative contrast failed "+JSON.stringify(contrast));
     await evaluate("document.querySelector('.app-sidebar .app-nav-link').focus();true");
     await key("Tab","Tab",9);
-    const sidebarFocus=await evaluate(`(()=>{const e=document.activeElement,c=getComputedStyle(e);return e.closest('.app-sidebar')&&c.outlineStyle==='solid'&&parseInt(c.outlineWidth)>=2&&c.outlineColor==='rgb(94, 234, 212)';})()`);
+    const sidebarFocus=await evaluate(`(()=>{${colorMath}const e=document.activeElement,c=getComputedStyle(e),bg=background(e.parentElement);return Boolean(e.closest('.app-sidebar'))&&c.outlineStyle==='solid'&&parseFloat(c.outlineWidth)>=2&&ratio(over(rgb(c.outlineColor),bg),bg)>=3;})()`);
     assert(sidebarFocus,"Sidebar keyboard focus indicator not visible");
     console.log("UI polish: 8 viewport/menu cases, all 30 principal screens × 4 widths, 15 equivalent-zoom/narrow-reflow cases, contrast "+JSON.stringify(contrast));
     assert.deepEqual(jsErrors,[],"Unexpected JS runtime errors while opening menus/screens");

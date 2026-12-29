@@ -5,18 +5,19 @@
     <p class="page-subtitle"><%= reminders.length %> нагадувань</p>
   </div>
 </div>
-<div class="d-flex flex-wrap gap-3 mb-3">
-  <span class="badge bg-warning text-dark">Очікує: <%= summary["Очікує"] %></span>
-  <span class="badge bg-success">Імітація: <%= summary["Надіслано"] %></span>
-  <span class="badge bg-danger">Помилка: <%= summary["Помилка"] %></span>
+<dl class="reminder-summary mb-3" aria-label="Підсумок нагадувань">
+  <div class="reminder-summary-item"><dt><span class="status-indicator status-indicator--warning"></span>Очікує</dt><dd><%= summary["Очікує"] %></dd></div>
+  <div class="reminder-summary-item"><dt><span class="status-indicator status-indicator--success"></span>Імітація</dt><dd><%= summary["Надіслано"] %></dd></div>
+  <div class="reminder-summary-item"><dt><span class="status-indicator status-indicator--danger"></span>Помилка</dt><dd><%= summary["Помилка"] %></dd></div>
   <% if (summary["Обробляється"] !== undefined) { %>
-    <span class="badge bg-secondary">Обробляється: <%= summary["Обробляється"] %></span>
-    <span class="badge bg-secondary">Неактуальні: <%= summary["Скасовано"] + summary["Старе (неактуальне)"] %></span>
-    <span class="badge bg-dark">Невідомий результат: <%= summary["Невідомий результат"] %></span>
+    <div class="reminder-summary-item"><dt><span class="status-indicator"></span>Обробляється</dt><dd><%= summary["Обробляється"] %></dd></div>
+    <div class="reminder-summary-item"><dt><span class="status-indicator"></span>Неактуальні</dt><dd><%= summary["Скасовано"] + summary["Старе (неактуальне)"] %></dd></div>
+    <div class="reminder-summary-item"><dt><span class="status-indicator status-indicator--warning"></span>Невідомий результат</dt><dd><%= summary["Невідомий результат"] %></dd></div>
   <% } %>
-</div>
-<div class="alert alert-info" role="note">
-  <i class="bi bi-info-circle me-2" aria-hidden="true"></i>Режим імітації: нагадування не доставляються клієнтам, виконується лише локальна імітація (у консоль — ідентифікатор і канал, без контактів/тексту). Невизначений результат не повторюється автоматично. Для реальної доставки потрібно підключити SMS/Telegram/Email-сервіс.
+</dl>
+<div class="simulation-notice" role="note">
+  <span class="notice-symbol"><i class="bi bi-info-circle" aria-hidden="true"></i></span>
+  <div><strong>Режим імітації</strong><p>Нагадування не доставляються клієнтам: виконується лише локальна імітація (у консоль — ідентифікатор і канал, без контактів/тексту). Невизначений результат не повторюється автоматично. Для реальної доставки потрібно підключити SMS/Telegram/Email-сервіс.</p></div>
 </div>
 <div class="list-results">
 <div class="table-responsive app-card p-0 list-table">

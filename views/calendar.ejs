@@ -12,6 +12,7 @@
 </div>
 <% if(error){ %><div class="alert alert-danger" role="alert"><%= error %> <a href="/calendar">Повернутися до сьогодні</a></div><% } %>
 <section class="app-card calendar-controls mb-3" aria-label="Налаштування розкладу">
+  <% if (calendar && !error && typeof agenda!=="undefined" && agenda.length) { %><div class="calendar-period-heading"><span class="calendar-period-label">Перегляд розкладу</span><strong><%= calendar.view==="week" ? fmtDate(agenda[0].date)+" — "+fmtDate(agenda[agenda.length-1].date) : dayLabel(calendar.date) %></strong></div><% } %>
   <div class="calendar-navigation">
     <% if(calendar?.previous){ %><a class="btn btn-outline-secondary" href="<%= href(calendar.previous) %>" aria-label="Попередній період"><i class="bi bi-chevron-left" aria-hidden="true"></i></a><% } %>
     <a class="btn btn-outline-primary" href="<%= href(today) %>">Сьогодні</a>
@@ -35,8 +36,8 @@
   <div class="calendar-legend mb-3"><span><span class="calendar-dot calendar-dot--busy"></span> Зайнятий запис</span><span><span class="calendar-dot calendar-dot--free"></span> Вільно від записів</span><span><span class="calendar-dot calendar-dot--history"></span> Історія звільнених слотів</span><small class="text-muted">Години роботи не задані. Вільний проміжок не гарантує прийом; тривалість, психолог та клієнт перевіряються під час запису.</small></div>
   <div class="calendar-agenda <%= calendar.view==='week'?'calendar-agenda--week':'' %>">
   <% agenda.forEach(day=>{ %>
-    <section class="calendar-day app-card" aria-label="<%= dayLabel(day.date) %>">
-      <header class="calendar-day-heading"><h2><%= dayLabel(day.date) %></h2><% if(day.date===today){ %><span class="badge text-bg-primary">Сьогодні</span><% } %></header>
+    <section class="calendar-day app-card <%= day.groups.length===1?'calendar-day--single':'' %> <%= day.date===today?'calendar-day--today':'' %>" aria-label="<%= dayLabel(day.date) %>">
+      <header class="calendar-day-heading"><div><h2><%= dayLabel(day.date) %></h2><span class="cell-sub">Записів: <%= day.groups.reduce((sum,g)=>sum+g.appointments.length,0) %></span></div><% if(day.date===today){ %><span class="badge calendar-today-badge">Сьогодні</span><% } %></header>
       <% if(!day.groups.length){ %><p class="text-muted small mb-0">Немає записів або доступних психологів.</p><% } %>
       <% day.groups.forEach(group=>{ %>
         <div class="calendar-specialist">
@@ -45,11 +46,15 @@
           <% group.appointments.forEach(c=>{ %>
             <article class="calendar-event <%= c.status==="Проведена"||c.status==="Неявка"?"calendar-event--past":"" %>">
               <div class="calendar-event-time"><%= timeLabel(c.start_sql,day.date) %> — <%= timeLabel(c.end_sql,day.date) %></div>
-              <a class="calendar-event-name" href="/consultations/<%= c.consultation_id %>"><%= c.client_name %></a>
-              <div class="small text-muted"><%= c.service_name %><%= c.format ? ' · '+c.format:'' %> · <%= c.agreed_duration_min %> хв<%= Number(c.agreed_duration_is_estimated)?" · оцінка":"" %></div>
-              <div class="mt-1"><%- include('partials/status-badge',{value:c.status}) %></div>
-              <% if(Number(c.has_ended)&&["Запланована","Підтверджена"].includes(c.status)){ %><div class="text-danger small">Потребує відмітки</div><% } %>
-              <%- include('partials/payment-state',{c}) %>
+              <div class="calendar-event-copy">
+                <a class="calendar-event-name" href="/consultations/<%= c.consultation_id %>"><%= c.client_name %></a>
+                <div class="cell-sub"><%= c.service_name %><%= c.format ? ' · '+c.format:'' %> · <%= c.agreed_duration_min %> хв<%= Number(c.agreed_duration_is_estimated)?" · оцінка":"" %></div>
+              </div>
+              <div class="calendar-event-state">
+                <%- include('partials/status-badge',{value:c.status}) %>
+                <% if(Number(c.has_ended)&&["Запланована","Підтверджена"].includes(c.status)){ %><div class="text-danger small">Потребує відмітки</div><% } %>
+                <%- include('partials/payment-state',{c}) %>
+              </div>
             </article>
           <% }); %>
           <% if(group.free.length){ %>

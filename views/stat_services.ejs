@@ -1,5 +1,6 @@
 <%- include('partials/header', {title: 'Аналіз видів послуг'}) %>
-<div class="page-header"><div><h1>Аналіз видів послуг</h1><p class="page-subtitle">Проведені зустрічі та їх середня узгоджена ціна. Частка скасувань серед фінальних результатів (проведено, скасовано, неявка); відкриті й перенесені не входять у знаменник.</p></div></div>
+<div class="page-header"><div><p class="workspace-kicker">Аналітика</p><h1>Аналіз видів послуг</h1><p class="page-subtitle">Проведені зустрічі та їх середня узгоджена ціна. Частка скасувань серед фінальних результатів (проведено, скасовано, неявка); відкриті й перенесені не входять у знаменник.</p></div></div>
+<%- include('partials/stat-nav',{activeStat:'services'}) %>
 
 <% if (error) { %>
   <div class="alert alert-danger" role="alert"><%= error %></div>
@@ -18,8 +19,8 @@
   </div>
 </form>
 <% if (stats && stats.length > 0) { %>
-  <p><b>Період:</b> з <%= startDate %> по <%= endDate %></p>
-  <div class="table-responsive app-card p-0 analytics-table">
+  <div class="analytics-results-heading"><h2>Результати</h2><span class="cell-sub">Період: з <%= startDate %> по <%= endDate %></span></div>
+  <div class="list-results analytics-results"><div class="table-responsive app-card p-0 analytics-table analytics-table--services">
     <table class="table table-striped" data-psf>
       <thead>
         <tr>
@@ -34,7 +35,7 @@
       <tbody>
         <% stats.forEach(function(s) { %>
           <tr>
-            <td><%= s.service_name %><% if (Number(s.is_archived)) { %><div class="cell-sub">Архів</div><% } %></td>
+            <td><div class="cell-clamp analytics-name" title="<%= s.service_name %>"><%= s.service_name %></div><% if (Number(s.is_archived)) { %><div class="cell-sub">Архів</div><% } %></td>
             <td><%= s.format || "—" %></td>
             <td data-v="<%= s.base_price == null ? '' : s.base_price %>"><%= s.base_price == null ? "—" : s.base_price %></td>
             <td><%= s.consultations_total ?? s.consultations_count %></td><td data-v="<%= s.consultations_count %>"><%= s.consultations_count %></td><td><%= s.consultations_cancelled ?? "—" %></td><td><%= s.consultations_rescheduled ?? "—" %></td><td><%= s.consultations_no_show ?? "—" %></td><td><%= s.consultations_open ?? "—" %></td>
@@ -44,8 +45,8 @@
         <% }); %>
       </tbody>
     </table>
-  </div>
+  </div></div>
 <% } else if (stats) { %>
-  <p class="text-muted">За обраний період даних немає</p>
+  <div class="app-card empty-state"><i class="bi bi-bar-chart empty-state-icon" aria-hidden="true"></i>За обраний період даних немає</div>
 <% } %>
 <%- include('partials/footer') %>

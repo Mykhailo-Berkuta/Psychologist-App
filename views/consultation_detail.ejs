@@ -33,8 +33,8 @@
       <div class="finance-grid">
         <div><span>Узгоджено</span><strong><%= c.agreed_price %> грн</strong></div>
         <div><span>Нетто</span><strong><%= c.paid_amount %> грн</strong></div>
-        <div><span>До сплати</span><strong><%= c.due_amount %> грн</strong></div>
-        <div><span>До повернення</span><strong><%= c.refund_amount %> грн</strong></div>
+        <div><span>До сплати</span><strong class="<%= Number(c.due_amount)>0?'finance-due':'' %>"><%= c.due_amount %> грн</strong></div>
+        <div><span>До повернення</span><strong class="<%= Number(c.refund_amount)>0?'finance-refund':'' %>"><%= c.refund_amount %> грн</strong></div>
       </div>
       <%- include('partials/payment-state',{c}) %>
       <p class="text-muted small mt-2 mb-0">«До повернення» — сума, а не підтвердження фактичного повернення.</p>

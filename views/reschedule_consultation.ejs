@@ -1,10 +1,9 @@
 <%- include('partials/header', {title: 'Перенести консультацію'}) %>
-<h1 class="my-4">Перенести консультацію</h1>
+<div class="page-header"><div><h1>Перенести консультацію</h1><p class="page-subtitle">Оберіть нову дату й час та зазначте причину переносу.</p></div></div>
 <% const values=typeof formData!=="undefined"?formData:{};const field=typeof errorField!=="undefined"?errorField:null; %>
 <% if(typeof error==="string"&&error){ %><div class="alert alert-danger form-error" role="alert"><%= error %></div><% } %>
 
-<div class="card mb-4">
-  <div class="card-body">
+<section class="app-card payment-form mb-3 current-record-panel"><h2 class="h5 mb-3">Поточний запис</h2>
     <dl class="row mb-0">
       <dt class="col-sm-3">Клієнт</dt>
       <dd class="col-sm-9"><%= consultation.client_name %></dd>
@@ -19,8 +18,7 @@
       <dt class="col-sm-3">Ціна</dt>
       <dd class="col-sm-9"><%= Number(consultation.agreed_price).toFixed(2) %> грн</dd>
     </dl>
-  </div>
-</div>
+</section>
 
 <form action="/consultations/<%= consultation.consultation_id %>/reschedule" method="post" class="app-card payment-form" data-success="Консультацію перенесено">
   <%- include("partials/csrf-field") %>
@@ -33,7 +31,7 @@
     <label for="reason" class="form-label">Причина переносу</label>
     <textarea class="form-control <%= field==='reason'?'is-invalid':'' %>" id="reason" name="reason" rows="3" maxlength="255" aria-invalid="<%= field==='reason' %>" required><%= values.reason||'' %></textarea>
   </div>
-  <button type="submit" class="btn btn-primary mb-4">Перенести консультацію</button>
-  <a href="<%= typeof returnDetail!=="undefined"&&returnDetail?'/consultations/'+consultation.consultation_id:'/consultations' %>" class="btn btn-outline-secondary mb-4">Скасувати</a>
+  <div class="form-actions"><button type="submit" class="btn btn-primary">Перенести консультацію</button>
+  <a href="<%= typeof returnDetail!=="undefined"&&returnDetail?'/consultations/'+consultation.consultation_id:'/consultations' %>" class="btn btn-outline-secondary">Скасувати</a></div>
 </form>
 <%- include('partials/footer') %>

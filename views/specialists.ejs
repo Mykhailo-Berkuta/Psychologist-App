@@ -1,7 +1,7 @@
 <%- include('partials/header', {title: 'Психологи'}) %>
 <div class="page-header">
   <div>
-    <h1>Список психологів</h1>
+    <p class="workspace-kicker">Люди</p><h1>Психологи</h1>
     <p class="page-subtitle"><%= specialists.length %> психологів</p>
   </div>
   <a href="/add_specialist" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Додати психолога</a>
@@ -27,7 +27,7 @@
     <% if (specialists.length) { specialists.forEach(function(s) { %>
       <tr>
         <td class="col-id cell-nowrap text-end"><%= s.specialist_id %></td>
-        <td class="cell-long"><div class="cell-clamp" title="<%= s.full_name %>"><%= s.full_name %></div></td>
+        <td class="cell-long"><div class="cell-clamp table-entity-name" title="<%= s.full_name %>"><%= s.full_name %></div></td>
         <td class="cell-long"><div class="cell-clamp" title="<%= s.specialization %>"><%= s.specialization %></div></td>
         <td class="cell-long--wide"><div class="cell-clamp" title="<%= s.education %>"><%= s.education %></div></td>
         <td class="cell-nowrap text-end" data-v="<%= s.experience_years %>"><%= s.experience_years %></td>

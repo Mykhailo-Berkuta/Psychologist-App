@@ -44,17 +44,17 @@
     <% if(ux){ %><a class="table-detail-link" href="/consultations/<%= c.consultation_id %>"><%= fmtDateTime(c.consultation_date) %></a><% } else { %><%= fmtDateTime(c.consultation_date) %><% } %>
     <div class="cell-sub">до <%= fmtDate(c.end_time)!==fmtDate(c.consultation_date)?fmtDateTime(c.end_time):fmtTime(c.end_time) %></div><% if(today){ %><div class="cell-sub">Сьогодні</div><% } %>
   </td>
-  <td class="cell-long" data-v="<%= c.client_name %>"><% if(ux&&c.client_id){ %><a href="/clients/<%= c.client_id %>" class="table-detail-link"><%= c.client_name %></a><% } else { %><%= c.client_name %><% } %></td>
-  <td class="cell-long" data-v="<%= c.specialist_name %>"><%= c.specialist_name %></td>
-  <td class="cell-long" data-v="<%= c.service_name||'' %>"><%= c.service_name||"Уточнюється" %><% if(c.format){ %><div class="cell-sub"><%= c.format %></div><% } %></td>
-  <td class="cell-long"><% if(topics.length){ %><div class="topic-chips"><% topics.slice(0,2).forEach(t=>{ %><span class="chip"><%= t %></span><% }); if(topics.length>2){ %><span class="chip" title="<%= topics.join(', ') %>">+<%= topics.length-2 %></span><% } %></div><span class="visually-hidden"><%= topics.join(", ") %></span><% } else { %>—<% } %></td>
+  <td class="cell-long" data-v="<%= c.client_name %>"><div class="cell-clamp" title="<%= c.client_name %>"><% if(ux&&c.client_id){ %><a href="/clients/<%= c.client_id %>" class="table-detail-link"><%= c.client_name %></a><% } else { %><%= c.client_name %><% } %></div></td>
+  <td class="cell-long" data-v="<%= c.specialist_name %>"><div class="cell-clamp" title="<%= c.specialist_name %>"><%= c.specialist_name %></div></td>
+  <td class="cell-long" data-v="<%= c.service_name||'' %>"><div class="cell-clamp" title="<%= c.service_name||'Уточнюється' %>"><%= c.service_name||"Уточнюється" %></div><% if(c.format){ %><div class="cell-sub"><%= c.format %></div><% } %></td>
+  <td class="cell-long"><% if(topics.length){ %><div class="topic-chips"><% topics.slice(0,2).forEach(t=>{ %><span class="chip" title="<%= t %>"><%= t %></span><% }); if(topics.length>2){ %><span class="chip" title="<%= topics.join(', ') %>">+<%= topics.length-2 %></span><% } %></div><span class="visually-hidden"><%= topics.join(", ") %></span><% } else { %>—<% } %></td>
   <td data-v="<%= c.status %>"><%- include('partials/status-badge',{value:c.status}) %><% if(needsMark){ %><div class="cell-sub text-danger">Потребує відмітки</div><% } %>
     <% if(ux&&c.rescheduled_to_id){ %><div class="cell-sub"><a href="/consultations/<%= c.rescheduled_to_id %>">До №<%= c.rescheduled_to_id %></a></div><% } %>
     <% if(ux&&c.rescheduled_from_id){ %><div class="cell-sub"><a href="/consultations/<%= c.rescheduled_from_id %>">З №<%= c.rescheduled_from_id %></a></div><% } %>
   </td>
   <td class="text-end" data-v="<%= c.agreed_price %>"><strong><%= c.agreed_price %></strong><%- include('partials/payment-state',{c,compact:true}) %></td>
-  <td class="text-end cell-nowrap" data-v="<%= due %>"><%= due %></td>
-  <td class="text-end cell-nowrap" data-v="<%= refund %>"><span class="<%= Number(refund)>0?'text-refund fw-semibold':'' %>"><%= refund %></span></td>
+  <td class="text-end cell-nowrap" data-v="<%= due %>"><span class="<%= Number(due)>0?'text-due fw-semibold':'text-muted' %>"><%= due %></span></td>
+  <td class="text-end cell-nowrap" data-v="<%= refund %>"><span class="<%= Number(refund)>0?'text-refund fw-semibold':'text-muted' %>"><%= refund %></span></td>
   <td class="actions-cell text-end"><% if(ux){ %><a href="/consultations/<%= c.consultation_id %>" class="btn btn-sm btn-outline-secondary detail-link" aria-label="Деталі консультації №<%= c.consultation_id %>">Деталі</a><% } %><%- include('partials/consultation-actions',{c,clientLabel:c.client_name}) %></td>
 </tr>
 <% }); %>

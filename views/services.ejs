@@ -1,7 +1,7 @@
 <%- include('partials/header', {title: 'Послуги'}) %>
 <div class="page-header">
   <div>
-    <h1>Види консультацій</h1>
+    <p class="workspace-kicker">Довідники</p><h1>Послуги</h1>
     <p class="page-subtitle"><%= services.length %> послуг</p>
   </div>
   <a href="/add_service" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Додати послугу</a>
@@ -19,10 +19,10 @@
     <% if (services.length) { services.forEach(function(s) { %>
       <tr>
         <td class="col-id cell-nowrap text-end"><%= s.service_id %></td>
-        <td class="cell-long"><div class="cell-clamp" title="<%= s.service_name %>"><%= s.service_name %></div><% if (Number(s.is_archived)) { %><div class="cell-sub text-muted">Архівовано</div><% } %></td>
+        <td class="cell-long"><div class="cell-clamp table-entity-name" title="<%= s.service_name %>"><%= s.service_name %></div><% if (Number(s.is_archived)) { %><div class="cell-sub text-muted">Архівовано</div><% } %></td>
         <td class="cell-nowrap"><%= s.format %></td>
         <td class="cell-nowrap text-end"><%= s.duration_min %></td>
-        <td class="cell-nowrap text-end"><%= s.price %></td>
+        <td class="cell-nowrap text-end ledger-amount"><%= s.price %></td>
         <td class="cell-nowrap text-end" data-v="<%= s.consultation_count %>"><%= s.consultation_count %></td>
         <td class="cell-long--wide"><div class="cell-clamp" title="<%= s.description || '—' %>"><%= s.description || "—" %></div></td>
         <td class="cell-nowrap text-end actions-cell">

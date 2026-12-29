@@ -1,8 +1,7 @@
 <%- include('partials/header', {title: 'Звіти'}) %>
-<div class="page-header"><div><h1>Звіти</h1><p class="page-subtitle">Фінансові підсумки за датою оплати.</p></div></div>
-<div class="app-card mb-4">
-  <div>
-    <h2 class="h5 card-title">Фінансовий звіт за період</h2>
+<div class="page-header"><div><p class="workspace-kicker">Аналітика</p><h1>Звіти</h1><p class="page-subtitle">Фінансові підсумки та експорт документів.</p></div></div>
+<section class="app-card report-workspace mb-4" aria-labelledby="financial-report-title">
+  <header class="report-card-heading"><span class="report-icon"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i></span><div><h2 class="h5 card-title" id="financial-report-title">Фінансовий звіт за період</h2><p class="page-subtitle">Надходження, повернення та нетто — за датою оплати. Оберіть період і деталізацію для PDF.</p></div></header>
     <form action="/reports/financial" method="get" target="_blank">
       <div class="row g-3 align-items-end">
         <div class="col-md-4">
@@ -18,10 +17,9 @@
           <select class="form-select" name="granularity" id="granularity"><option value="day">День</option><option value="month" selected>Місяць</option><option value="year">Рік</option></select>
         </div>
         <div class="col-12">
-          <button type="submit" class="btn btn-primary">Сформувати PDF</button>
+          <button type="submit" class="btn btn-primary"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Сформувати PDF</button>
         </div>
       </div>
     </form>
-  </div>
-</div>
+</section>
 <%- include('partials/footer') %>

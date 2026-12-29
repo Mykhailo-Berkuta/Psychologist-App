@@ -1,7 +1,7 @@
 <%- include('partials/header', {title: 'Теми'}) %>
 <div class="page-header">
   <div>
-    <h1>Список тем</h1>
+    <p class="workspace-kicker">Довідники</p><h1>Теми звернень</h1>
     <p class="page-subtitle"><%= topics.length %> тем</p>
   </div>
   <a href="/add_topic" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Додати тему</a>
@@ -23,7 +23,7 @@
     <% if (topics.length) { topics.forEach(function(topic) { %>
       <tr>
         <td class="col-id cell-nowrap text-end"><%= topic.topic_id %></td>
-        <td class="cell-long"><div class="cell-clamp" title="<%= topic.topic_name %>"><%= topic.topic_name %></div><% if (Number(topic.is_archived)) { %><div class="cell-sub text-muted">Архівовано</div><% } %></td>
+        <td class="cell-long"><div class="cell-clamp table-entity-name" title="<%= topic.topic_name %>"><%= topic.topic_name %></div><% if (Number(topic.is_archived)) { %><div class="cell-sub text-muted">Архівовано</div><% } %></td>
         <td><%= topic.category || "—" %></td>
         <td class="cell-long--wide"><div class="cell-clamp" title="<%= topic.description || '—' %>"><%= topic.description || "—" %></div></td>
         <td class="cell-nowrap text-end" data-v="<%= topic.consultation_count %>"><%= topic.consultation_count %></td>

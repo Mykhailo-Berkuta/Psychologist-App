@@ -1,5 +1,6 @@
 <%- include('partials/header', {title: 'Популярність тем'}) %>
-<div class="page-header"><div><h1>Популярність тем звернення</h1><p class="page-subtitle">Лише проведені зустрічі за датою консультації і різні клієнти для теми, включно з темами без використання. Одна зустріч може мати кілька тем.</p></div></div>
+<div class="page-header"><div><p class="workspace-kicker">Аналітика</p><h1>Популярність тем звернення</h1><p class="page-subtitle">Лише проведені зустрічі за датою консультації і різні клієнти для теми, включно з темами без використання. Одна зустріч може мати кілька тем.</p></div></div>
+<%- include('partials/stat-nav',{activeStat:'topics'}) %>
 
 <% if (typeof error !== "undefined" && error) { %><div class="alert alert-danger" role="alert"><%= error %></div><% } %>
 <form method="get" class="row g-3 mb-4 period-form"><div class="col-md-4"><label class="form-label" for="startDate">Період з</label>
@@ -8,7 +9,8 @@
 <input type="date" name="endDate" id="endDate" class="form-control" value="<%= typeof endDate === 'undefined' ? '' : endDate %>" required></div>
 <div class="col-12"><button class="btn btn-primary">Сформувати</button></div></form>
 <% if (stats && stats.length > 0) { %>
-  <div class="table-responsive app-card p-0 analytics-table">
+  <div class="analytics-results-heading"><h2>Результати</h2><span class="cell-sub">Період: з <%= typeof startDate==='undefined'?'—':startDate %> по <%= typeof endDate==='undefined'?'—':endDate %></span></div>
+  <div class="list-results analytics-results"><div class="table-responsive app-card p-0 analytics-table analytics-table--topics">
     <table class="table table-striped" data-psf>
       <thead>
         <tr>
@@ -21,7 +23,7 @@
       <tbody>
         <% stats.forEach(function(s) { %>
           <tr>
-            <td><%= s.topic_name %></td>
+            <td><div class="cell-clamp analytics-name" title="<%= s.topic_name %>"><%= s.topic_name %></div></td>
             <td><%= s.category || "—" %></td>
             <td data-v="<%= s.consultations_count %>"><%= s.consultations_count %></td>
             <td data-v="<%= s.clients_count %>"><%= s.clients_count %></td>
@@ -29,8 +31,8 @@
         <% }); %>
       </tbody>
     </table>
-  </div>
+  </div></div>
 <% } else if (stats) { %>
-  <p class="text-muted">За обраний період даних немає</p>
+  <div class="app-card empty-state"><i class="bi bi-bar-chart empty-state-icon" aria-hidden="true"></i>За обраний період даних немає</div>
 <% } %>
 <%- include('partials/footer') %>

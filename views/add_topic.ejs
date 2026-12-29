@@ -1,4 +1,4 @@
 <%- include('partials/header',{title:'Додати тему'}) %>
-<h1 class="my-4">Додати тему</h1>
+<div class="page-header"><div><p class="workspace-kicker">Довідники</p><h1>Додати тему</h1></div></div>
 <%- include('partials/dictionary-form',{kind:'topic',editing:false,recordId:null,values:typeof formData!=="undefined"?formData:{},error:typeof error!=="undefined"?error:null,errorField:typeof errorField!=="undefined"?errorField:null,categories}) %>
 <%- include('partials/footer') %>

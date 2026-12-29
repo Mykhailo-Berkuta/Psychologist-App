@@ -1,10 +1,11 @@
 <%- include('partials/header', {title: 'Завантаження психологів'}) %>
-<div class="page-header"><div><h1>Завантаження психологів</h1><p class="page-subtitle">Записи і тривалість проведених — за датою консультації; чисті надходження — за датою платежу. Перенос є окремою спробою, не проведеною зустріччю. Тривалість за збереженим погодженим значенням; старі оцінки позначено.</p></div></div>
+<div class="page-header"><div><p class="workspace-kicker">Аналітика</p><h1>Завантаження психологів</h1><p class="page-subtitle">Записи і тривалість проведених — за датою консультації; чисті надходження — за датою платежу. Перенос є окремою спробою, не проведеною зустріччю. Тривалість за збереженим погодженим значенням; старі оцінки позначено.</p></div></div>
+<%- include('partials/stat-nav',{activeStat:'specialists'}) %>
 
 <% if (error) { %>
   <div class="alert alert-danger" role="alert"><%= error %></div>
 <% } %>
-<form action="/stats/specialists" method="get" class="row g-3 mb-4 period-form">
+<form action="/stats/specialists" method="get" class="row g-3 mb-4 period-form period-form--cash">
   <div class="col-md-4">
     <label class="form-label" for="startDate">Період з</label>
     <input type="date" class="form-control" id="startDate" name="startDate" value="<%= startDate %>" required>
@@ -21,8 +22,8 @@
   </div>
 </form>
 <% if (stats && stats.length > 0) { %>
-  <p><b>Період:</b> з <%= startDate %> по <%= endDate %></p>
-  <div class="table-responsive app-card p-0 analytics-table">
+  <div class="analytics-results-heading"><h2>Результати</h2><span class="cell-sub">Період: з <%= startDate %> по <%= endDate %></span></div>
+  <div class="list-results analytics-results"><div class="table-responsive app-card p-0 analytics-table analytics-table--specialists">
     <table class="table table-striped" data-psf>
       <thead>
         <tr>
@@ -38,7 +39,7 @@
       <tbody>
         <% stats.forEach(function(s) { %>
           <tr>
-            <td><%= s.full_name %></td>
+            <td><div class="cell-clamp analytics-name" title="<%= s.full_name %>"><%= s.full_name %></div></td>
             <td><%= s.status %></td>
             <td data-v="<%= s.consultations_total %>"><%= s.consultations_total %></td>
             <td data-v="<%= s.consultations_held %>"><%= s.consultations_held %></td>
@@ -59,15 +60,21 @@
         </tr>
       </tfoot>
     </table>
-  </div>
+  </div></div>
 <% } else if (stats) { %>
-  <p class="text-muted">За обраний період даних немає</p>
+  <div class="app-card empty-state"><i class="bi bi-bar-chart empty-state-icon" aria-hidden="true"></i>За обраний період даних немає</div>
 <% } %>
 <% if (typeof cash !== "undefined" && cash) { %>
-  <h2 class="h5 mt-4">Рух коштів за датою платежу</h2>
-  <p>Надходження: <%= cash.income %> грн; повернення: <%= cash.refunds %> грн; нетто: <%= cash.net %> грн.</p>
-  <% if (cashGroups.length) { %><div class="table-responsive app-card p-0 analytics-table"><table class="table table-striped"><thead><tr><th>Період</th><th>Надходження</th><th>Повернення</th><th>Нетто</th></tr></thead><tbody>
-  <% cashGroups.forEach(function(row){ %><tr><td><%= row.period %></td><td><%= row.income %></td><td><%= row.refunds %></td><td><%= row.net %></td></tr><% }) %></tbody></table></div><% } else { %><p>За період руху коштів немає.</p><% } %>
-  <a href="/reports/financial?from=<%= startDate %>&amp;to=<%= endDate %>&amp;granularity=<%= granularity %>" target="_blank" class="btn btn-outline-secondary">Фінансовий PDF за цей період</a>
+  <section class="analytics-cash-section mt-4" aria-labelledby="cash-section-title">
+    <div class="page-header"><div><h2 id="cash-section-title" class="h5 mb-1">Рух коштів за датою платежу</h2><p class="cell-sub mb-0">Період: з <%= startDate %> по <%= endDate %></p></div>
+    <a href="/reports/financial?from=<%= startDate %>&amp;to=<%= endDate %>&amp;granularity=<%= granularity %>" target="_blank" class="btn btn-outline-secondary"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Фінансовий PDF за цей період</a></div>
+    <dl class="app-card p-0 dashboard-finance-rail analytics-cash-rail mb-3">
+      <div><dt>Надходження</dt><dd><%= cash.income %> <small>грн</small></dd></div>
+      <div><dt>Повернення</dt><dd><%= cash.refunds %> <small>грн</small></dd></div>
+      <div><dt>Нетто</dt><dd><%= cash.net %> <small>грн</small></dd></div>
+    </dl>
+    <% if (cashGroups.length) { %><div class="list-results analytics-results"><div class="table-responsive app-card p-0 analytics-table analytics-table--cash"><table class="table table-striped"><thead><tr><th>Період</th><th>Надходження</th><th>Повернення</th><th>Нетто</th></tr></thead><tbody>
+    <% cashGroups.forEach(function(row){ %><tr><td><%= row.period %></td><td><%= row.income %></td><td><%= row.refunds %></td><td><%= row.net %></td></tr><% }) %></tbody></table></div></div><% } else { %><div class="app-card empty-state small">За період руху коштів немає.</div><% } %>
+  </section>
 <% } %>
 <%- include('partials/footer') %>

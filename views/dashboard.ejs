@@ -36,35 +36,39 @@ const weekdayNames = ["неділя", "понеділок", "вівторок", 
 const monthNames = ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"];
 const dashboardDate = `${weekdayNames[today.getDay()]}, ${today.getDate()} ${monthNames[today.getMonth()]} ${today.getFullYear()}`;
 %>
-<div class="page-header">
-  <h1>Головна</h1>
-  <span class="text-muted"><%= dashboardDate %></span>
+<div class="page-header dashboard-heading">
+  <div><p class="workspace-kicker">Робочий день</p><h1>Головна</h1><p class="page-subtitle"><%= dashboardDate %></p></div>
+  <div class="page-actions dashboard-header-actions">
+    <a href="/add_client" class="btn btn-outline-secondary">Новий клієнт</a>
+    <a href="/add_payment" class="btn btn-outline-secondary">Нова оплата</a>
+    <a href="/add_consultation" class="btn btn-primary dashboard-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Нова консультація</a>
+  </div>
 </div>
 
-<div class="dashboard-kpis mb-4">
+<section class="dashboard-kpis mb-4" aria-label="Основні показники">
   <div class="col">
-    <a href="/clients" class="app-card stat-card">
+    <a href="/clients" class="stat-card">
       <span class="stat-icon stat-icon--teal"><i class="bi bi-people" aria-hidden="true"></i></span>
       <span class="stat-card-label">Активні клієнти</span>
       <span class="stat-card-value"><%= counters.activeClients %></span>
     </a>
   </div>
   <div class="col">
-    <a href="/consultations" class="app-card stat-card">
+    <a href="/consultations" class="stat-card">
       <span class="stat-icon stat-icon--blue"><i class="bi bi-calendar-day" aria-hidden="true"></i></span>
       <span class="stat-card-label">Актуальні сьогодні</span>
       <span class="stat-card-value"><%= counters.consultationsToday %></span>
     </a>
   </div>
   <div class="col">
-    <a href="/consultations" class="app-card stat-card">
+    <a href="/consultations" class="stat-card">
       <span class="stat-icon stat-icon--indigo"><i class="bi bi-calendar-week" aria-hidden="true"></i></span>
       <span class="stat-card-label">Актуальні до 7 днів</span>
       <span class="stat-card-value"><%= counters.consultationsNextWeek %></span>
     </a>
   </div>
   <div class="col">
-    <a href="/reminders" class="app-card stat-card">
+    <a href="/reminders" class="stat-card">
       <% if (Number(counters.failedReminders) > 0) { %>
         <span class="stat-icon stat-icon--red"><i class="bi bi-bell" aria-hidden="true"></i></span>
       <% } else { %>
@@ -75,25 +79,20 @@ const dashboardDate = `${weekdayNames[today.getDay()]}, ${today.getDate()} ${mon
     </a>
   </div>
   <div class="col">
-    <a href="/payments" class="app-card stat-card">
+    <a href="/payments" class="stat-card">
       <span class="stat-icon stat-icon--green"><i class="bi bi-cash-coin" aria-hidden="true"></i></span>
       <span class="stat-card-label">Чисті надходження за місяць</span>
       <span class="stat-card-value stat-card-value--money"><%= counters.monthlyIncome %> <span class="stat-card-unit">грн</span></span>
     </a>
   </div>
-</div>
-
-<div class="d-flex flex-wrap gap-2 mb-4">
-  <a href="/add_consultation" class="btn btn-primary">Нова консультація</a>
-  <a href="/add_client" class="btn btn-outline-primary">Новий клієнт</a>
-  <a href="/add_payment" class="btn btn-outline-primary">Нова оплата</a>
-</div>
+</section>
 
 <% if (Number(overdueConsultationCount) > 0) { %>
-  <section class="app-card attention mb-3" aria-labelledby="overdueConsultationsTitle">
-    <div class="mb-2">
-      <h2 class="dashboard-section-title mb-1" id="overdueConsultationsTitle">Потребують відмітки (<%= overdueConsultationCount %>)</h2>
-      <p class="mb-0 text-muted">Час консультації завершився, але результат ще не позначено</p>
+  <section class="app-card attention priority-worklist p-0 mb-3" aria-labelledby="overdueConsultationsTitle">
+    <div class="section-card-heading">
+      <div><h2 class="dashboard-section-title mb-1" id="overdueConsultationsTitle">Потребують відмітки <span class="priority-count"><%= overdueConsultationCount %></span></h2>
+      <p class="mb-0 cell-sub">Час консультації завершився, але результат ще не позначено</p></div>
+      <span class="priority-icon" aria-hidden="true"><i class="bi bi-exclamation-circle"></i></span>
     </div>
     <% overdueConsultations.forEach(function(consultation) { %>
       <div class="list-row">
@@ -101,7 +100,7 @@ const dashboardDate = `${weekdayNames[today.getDay()]}, ${today.getDate()} ${mon
           <a class="dashboard-client-name" href="/client/<%= consultation.client_id %>/consultations"><%= consultation.client_name %></a>
           <div class="cell-sub"><%= consultation.consultation_date_label %> · <%= consultation.specialist_name %></div>
         </div>
-        <div class="d-flex flex-wrap justify-content-end gap-2">
+        <div class="priority-actions">
           <% if (Number(consultation.invalid_net)) { %><span class="text-danger">Потрібна звірка</span>
           <% } else if (Number(consultation.balance) > 0) { %>
             <a class="btn btn-sm btn-success" href="/add_payment?consultation_id=<%= consultation.consultation_id %>">Оплатити</a>
@@ -119,14 +118,21 @@ const dashboardDate = `${weekdayNames[today.getDay()]}, ${today.getDate()} ${mon
 <% } %>
 
 <% if (typeof finance !== 'undefined') { %>
-  <div class="alert alert-info"><strong>Поточні залишки:</strong> до сплати <%= finance.due_total %> грн (включно з історичними боргами); до повернення <%= finance.refund_total %> грн; записів для звірки <%= finance.anomaly_count %>. <a href="/stats/clients">Деталі за клієнтами</a>.</div>
+  <section class="app-card dashboard-finance p-0 mb-3" aria-labelledby="dashboard-finance-title">
+    <header class="section-card-heading"><div><h2 id="dashboard-finance-title" class="dashboard-section-title mb-1">Поточні залишки</h2><p class="cell-sub mb-0">До сплати — включно з історичними боргами</p></div><a href="/stats/clients" class="section-link">Деталі за клієнтами <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a></header>
+    <dl class="dashboard-finance-rail mb-0">
+      <div><dt>До сплати</dt><dd class="<%= Number(finance.due_total)>0?'text-due':'' %>"><%= finance.due_total %> <small>грн</small></dd></div>
+      <div><dt>До повернення</dt><dd class="<%= Number(finance.refund_total)>0?'text-refund':'' %>"><%= finance.refund_total %> <small>грн</small></dd></div>
+      <div><dt>Записів для звірки</dt><dd class="<%= Number(finance.anomaly_count)>0?'text-warning':'' %>"><%= finance.anomaly_count %></dd></div>
+    </dl>
+  </section>
 <% } %>
 <div class="row g-3">
   <section class="col-lg-7">
     <div class="app-card h-100 p-0">
-      <div class="d-flex align-items-center justify-content-between gap-2 p-3">
+      <div class="section-card-heading align-items-center">
         <h2 class="dashboard-section-title mb-0"><i class="bi bi-clock text-primary me-2" aria-hidden="true"></i>Поточні та найближчі консультації</h2>
-        <a href="/consultations" class="small text-nowrap">Усі →</a>
+        <a href="/consultations" class="section-link">Усі <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
       </div>
       <% if (upcomingConsultations.length === 0) { %>
         <div class="empty-state">
@@ -155,16 +161,16 @@ const dashboardDate = `${weekdayNames[today.getDay()]}, ${today.getDate()} ${mon
 
   <section class="col-lg-5">
     <div class="app-card h-100 p-0">
-      <div class="d-flex align-items-center justify-content-between gap-2 p-3">
+      <div class="section-card-heading align-items-center">
         <h2 class="dashboard-section-title dashboard-debt-title mb-0"><i class="bi bi-exclamation-circle me-2" aria-hidden="true"></i>Історичні борги</h2>
         <div class="text-end dashboard-debt-summary">
-          <strong class="dashboard-debt-total"><%= debtTotal %> грн</strong>
+          <strong class="dashboard-debt-total <%= Number(debtTotal)>0?'text-danger':'' %>"><%= debtTotal %> грн</strong>
           <div class="cell-sub">усі записи (показано до 8)</div>
         </div>
       </div>
       <% if (debts.length === 0) { %>
         <div class="empty-state empty-state--success">
-          <i class="bi bi-emoji-smile empty-state-icon" aria-hidden="true"></i>
+          <i class="bi bi-check-circle empty-state-icon" aria-hidden="true"></i>
           <div>Заборгованостей немає</div>
         </div>
       <% } else { %>
