@@ -417,6 +417,66 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
       await expect("/reminders",undefined,200,"GET");
     });
 
+    await t.test("calendar boundaries, safe prefills, scoped private notes and current/origin ledger",async ux=>{
+      const calendarServiceId=(await query("INSERT INTO ServiceType(service_name,format,duration_min,price) VALUES('Calendar session','Онлайн',60,1000.00)")).insertId;
+      const privateNote="QA_PRIVATE_NOTE_<draft>";
+      const start=date(50,"23:30"),nextDay=day(51),conflictDate=date(51,"00:15");
+      const overnight=await create(0,0,start,{service_id:String(calendarServiceId),notes:privateNote,meeting_place:"Synthetic private place"});
+      const adjacent=await create(1,0,date(51,"00:30"),{service_id:String(calendarServiceId)});
+      assert(adjacent>0);
+      const released=await create(2,0,date(51,"09:00"),{service_id:String(calendarServiceId)});
+      await expect("/consultations/"+released+"/cancel",{reason:"Synthetic private cancellation"},200);
+      const calendarPath="/calendar?view=day&date="+nextDay+"&specialist_id="+specialists[0];
+      const calendarHtml=(await expect(calendarPath,undefined,200,"GET")).text;
+      assert(calendarHtml.includes("calendar-event")&&calendarHtml.includes("calendar-slot")&&calendarHtml.includes("Звільнені слоти"));
+      assert(calendarHtml.includes("/consultations/"+overnight)&&calendarHtml.includes("/consultations/"+adjacent)&&!calendarHtml.includes(privateNote));
+      assert(!calendarHtml.includes("Synthetic private place")&&!calendarHtml.includes("Synthetic private cancellation"));
+      await expect("/calendar?view=week&date="+nextDay,undefined,200,"GET");
+      for(const path of ["/calendar?date=2027-02-29","/calendar?view=month","/calendar?specialist_id=0","/calendar?specialist_id=999999","/calendar?specialist_id=1&specialist_id=2"])await expect(path,undefined,400,"GET");
+      const inactive=(await query("INSERT INTO Specialist(full_name,specialization,education,experience_years,phone,status) VALUES('Inactive calendar specialist','Test','Test',1,'0678111111','Не працює')")).insertId;
+      const inactiveHtml=(await expect("/calendar?date="+nextDay+"&specialist_id="+inactive,undefined,200,"GET")).text;
+      assert(inactiveHtml.includes("Не працює")&&!inactiveHtml.includes('class="calendar-slot"'));
+      const prefilled=(await expect("/add_consultation?specialist_id="+specialists[0]+"&consultation_date="+encodeURIComponent(conflictDate)+"&return_date="+nextDay+"&return_view=day",undefined,200,"GET")).text;
+      assert(prefilled.includes('value="'+conflictDate+'"')&&prefilled.includes('name="return_date"')&&prefilled.includes('value="'+specialists[0]+'" selected'));
+      const conflict=await expect("/add_consultation",booking(3,0,conflictDate,{service_id:String(calendarServiceId)}),409);
+      assert.equal(conflict.json.field,"consultation_date");
+      const invalid=await expect("/add_consultation",booking(3,0,date(51,"11:00"),{agreed_price:"x"}),400);assert.equal(invalid.json.field,"agreed_price");
+      const response=await fetch(base+"/add_consultation",{method:"POST",headers:{Cookie:cookie,"Content-Type":"application/x-www-form-urlencoded"},redirect:"manual",body:new URLSearchParams(booking(3,0,conflictDate,{service_id:String(calendarServiceId),notes:"Retain draft on validation"}))});
+      assert.equal(response.status,409);const nativeError=await response.text();
+      assert(nativeError.includes("Retain draft on validation")&&nativeError.includes('aria-invalid="true"'));
+      const created=await fetch(base+"/add_consultation",{method:"POST",headers:{Cookie:cookie,"Content-Type":"application/json"},redirect:"manual",body:JSON.stringify(booking(3,0,date(51,"10:00"),{service_id:String(calendarServiceId),return_date:nextDay,return_view:"day",return_specialist:String(specialists[0]),returnTo:"https://example.invalid"}))});
+      assert.equal(created.status,302);assert(created.headers.get("location").startsWith("/calendar?"));
+      const unsafe=await fetch(base+"/add_consultation",{method:"POST",headers:{Cookie:cookie,"Content-Type":"application/json"},redirect:"manual",body:JSON.stringify(booking(4,0,date(51,"11:00"),{service_id:String(calendarServiceId),return_date:"https://example.invalid",return_view:"day",returnTo:"https://example.invalid"}))});
+      assert.equal(unsafe.status,302);assert.equal(unsafe.headers.get("location"),"/consultations");
+
+      // One payment is reallocated to the successor; both origin and current
+      // links are visible on the client ledger, with no duplicate payment.
+      const orig=await create(0,1,date(52,"12:00"),{service_id:String(calendarServiceId)});
+      const receipt="UX-LEDGER-ORIGIN";
+      await expect("/add_payment",payment(orig,"125.25","Передоплата",receipt),201);
+      await expect("/consultations/"+orig+"/reschedule",{new_consultation_date:date(53,"12:00"),reason:"Synthetic transfer"},302);
+      const successor=(await row("SELECT consultation_id FROM Consultation WHERE rescheduled_from_id=?",[orig])).consultation_id;
+      const list=(await expect("/consultations?view=all",undefined,200,"GET")).text;
+      const card=(await expect("/clients/"+clients[0],undefined,200,"GET")).text;
+      const detail=(await expect("/consultations/"+overnight,undefined,200,"GET")).text;
+      assert(!list.includes("QA_PRIVATE_NOTE_")&&!card.includes("QA_PRIVATE_NOTE_")&&!calendarHtml.includes("QA_PRIVATE_NOTE_"));
+      assert(detail.includes("QA_PRIVATE_NOTE_&lt;draft&gt;")&&!detail.includes("QA_PRIVATE_NOTE_<draft>"));
+      assert.equal(card.split(receipt).length,2);assert(card.includes("/consultations/"+orig)&&card.includes("/consultations/"+successor));
+      const sourceDetail=(await expect("/consultations/"+orig,undefined,200,"GET")).text;
+      assert(sourceDetail.includes("не входять у цей баланс")&&sourceDetail.includes(receipt));
+      assert((await expect("/consultations/"+successor,undefined,200,"GET")).text.includes(receipt));
+      await expect("/consultations/2147483647",undefined,404,"GET");
+      // Browser test uses only this already verified synthetic instance.
+      if(process.env.UX_BROWSER_TEST==="1"){
+        const cancelFixture=await create(5,2,date(54,"12:00"),{service_id:String(calendarServiceId)});
+        await expect("/add_payment",payment(cancelFixture,"75.00","Передоплата"),201);
+        await ux.test("real Edge desktop/tablet/mobile, PSF DOM identity and retained form errors",async()=>{
+          await require("./uxBrowser").runBrowser({base,cookie,day:nextDay,calendarPath,clientId:clients[0],specialistId:specialists[0],serviceId:calendarServiceId,otherClientId:clients[5],conflictDate,detailId:overnight,receipt,privateNote,cancelFixture});
+          assert.equal((await cRow(cancelFixture)).status,"Скасована");
+          assert.equal(await net(cancelFixture),"75.00");
+        });
+      }
+    });
   } finally {
     if (server) await new Promise(resolve=>server.close(resolve));
     if (closePool) await closePool();

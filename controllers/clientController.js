@@ -1,4 +1,5 @@
 const { runDBCommand } = require("../db/connection");
+const {paymentHistory}=require("../services/consultationReadService");
 const { LEDGER_JOIN, NET, DUE, DEBT, REFUND, ANOMALY, BILLABLE, AMOUNTS, consultationTotals, snapshot } = require("../services/reportingService");
 const { transaction, isBusinessError, fail, id } = require("../services/businessRules");
 const { checkDeactivation } = require("../services/bookingService");
@@ -23,22 +24,20 @@ function toInputDate(d) {
 }
 
 function validateClientInput(body) {
-  body = body || {};
-  return validateRequiredText(body.full_name, "ПІБ", 150)
-    || validatePhone(body.phone)
-    || validateEmail(body.email)
-    || validateDate(body.birth_date, "Дата народження", {
-      minDate: "1900-01-01",
-      maxToday: true,
-    })
-    || validateDate(body.registration_date, "Дата реєстрації", {
-      required: true,
-      maxToday: true,
-    })
-    || validateEnum(body.gender, ["Жінка", "Чоловік", "Інше"], "Стать", true)
-    || validateEnum(body.contact_method, ["Телефон", "Telegram", "Email"], "Спосіб зв'язку")
-    || validateEnum(body.status, ["Активний", "На паузі", "Завершив терапію"], "Статус")
-    || validateOptionalText(body.contact_source, "Джерело", 100);
+  body=body||{};
+  const fields=[
+    ["full_name",()=>validateRequiredText(body.full_name,"ПІБ",150)],
+    ["phone",()=>validatePhone(body.phone)],
+    ["email",()=>validateEmail(body.email)],
+    ["birth_date",()=>validateDate(body.birth_date,"Дата народження",{minDate:"1900-01-01",maxToday:true})],
+    ["registration_date",()=>validateDate(body.registration_date,"Дата реєстрації",{required:true,maxToday:true})],
+    ["gender",()=>validateEnum(body.gender,["Жінка","Чоловік","Інше"],"Стать",true)],
+    ["contact_method",()=>validateEnum(body.contact_method,["Телефон","Telegram","Email"],"Спосіб зв'язку")],
+    ["status",()=>validateEnum(body.status,["Активний","На паузі","Завершив терапію"],"Статус")],
+    ["contact_source",()=>validateOptionalText(body.contact_source,"Джерело",100)]
+  ];
+  for(const [field,validate] of fields){const error=validate();if(error)return {error,field};}
+  return null;
 }
 
 // Список клієнтів
@@ -71,7 +70,7 @@ exports.getClients = async (req, res, next) => {
 // Форма додавання клієнта
 exports.showAddForm = (req, res) => {
   const todayDate = toInputDate(new Date());
-  res.render("add_client", { registrationDate: todayDate, todayDate, formData: {}, error: null });
+  res.render("add_client", { registrationDate: todayDate, todayDate, formData: {}, error: null,errorField:null });
 };
 
 // Додавання клієнта
@@ -79,12 +78,13 @@ exports.addClient = async (req, res, next) => {
   try {
     const validationError = validateClientInput(req.body);
     if (validationError) {
+      if(req.get("X-Requested-With")==="fetch"||req.is("application/json"))return res.status(400).json(validationError);
       const todayDate = toInputDate(new Date());
       return res.status(400).render("add_client", {
         registrationDate: todayDate,
         todayDate,
         formData: req.body || {},
-        error: validationError,
+        error: validationError.error,errorField:validationError.field,
       });
     }
 
@@ -113,13 +113,14 @@ exports.addClient = async (req, res, next) => {
 // Консультації конкретного клієнта
 exports.getClientConsultations = async (req, res, next) => {
   try {
+    const clientId=id(req.params.id,"Клієнт");
     const data = await snapshot(async query => {
       const clients = await query(
         `SELECT cl.*,
                 TIMESTAMPDIFF(YEAR, cl.birth_date, CURDATE()) AS age
          FROM Client cl
          WHERE cl.client_id = ?`,
-        [req.params.id]
+        [clientId]
       );
       if (!clients.length) return null;
 
@@ -128,13 +129,14 @@ exports.getClientConsultations = async (req, res, next) => {
                DATE_ADD(c.consultation_date, INTERVAL c.agreed_duration_min MINUTE) AS end_time,
                (c.consultation_date <= NOW()) AS has_started,
                (DATE_ADD(c.consultation_date, INTERVAL c.agreed_duration_min MINUTE) <= NOW()) AS has_ended,
-               c.rescheduled_from_id,c.reschedule_reason,c.cancel_reason,
-               (SELECT child.consultation_id FROM Consultation child WHERE child.rescheduled_from_id=c.consultation_id) AS rescheduled_to_id,
+               c.agreed_duration_min,c.agreed_duration_is_estimated,
+               (SELECT prev.consultation_id FROM Consultation prev WHERE prev.consultation_id=c.rescheduled_from_id AND prev.client_id=c.client_id) AS rescheduled_from_id,
+               (SELECT child.consultation_id FROM Consultation child WHERE child.rescheduled_from_id=c.consultation_id AND child.client_id=c.client_id) AS rescheduled_to_id,
                (EXISTS(SELECT 1 FROM Payment p WHERE p.consultation_id=c.consultation_id OR p.origin_consultation_id=c.consultation_id)
                  OR EXISTS(SELECT 1 FROM Consultation child WHERE child.rescheduled_from_id=c.consultation_id)
                  OR EXISTS(SELECT 1 FROM Reminder r WHERE r.consultation_id=c.consultation_id AND (r.delivery_status<>'Очікує' OR r.dispatch_state IN ('claimed','unknown') OR r.attempt_count>0))
                  OR c.rescheduled_from_id IS NOT NULL) AS has_history,
-               c.status, c.notes, c.agreed_price,
+               c.status, c.agreed_price,
                 ${AMOUNTS},
                 sp.full_name AS specialist_name, st.service_name, st.format,
                 topic_list.topic_names
@@ -154,14 +156,16 @@ exports.getClientConsultations = async (req, res, next) => {
            CASE WHEN c.status IN ('Запланована','Підтверджена') THEN 0 ELSE 1 END ASC,
            CASE WHEN c.status IN ('Запланована','Підтверджена') THEN c.consultation_date END ASC,
            CASE WHEN c.status NOT IN ('Запланована','Підтверджена') THEN c.consultation_date END DESC`,
-        [req.params.id]
+        [clientId]
       );
 
-      return {client:clients[0],metrics:consultationTotals(consultations),consultations};
+      return {client:clients[0],metrics:consultationTotals(consultations),consultations,payments:await paymentHistory(query,clientId)};
     });
     if(!data)return res.status(404).render("error",{title:"Клієнта не знайдено",message:"Клієнта з таким ідентифікатором не існує."});
+    res.set("Cache-Control","no-store");
     res.render("client_consultations",data);
   } catch (err) {
+    if(isBusinessError(err))return res.status(err.statusCode).render("error",{title:"Некоректний клієнт",message:err.message});
     return next(err);
   }
 };
@@ -192,7 +196,7 @@ exports.updateClient = async (req, res) => {
   try {
     const validationError = validateClientInput(req.body);
     if (validationError) {
-      return res.status(400).json({ error: validationError });
+      return res.status(400).json(validationError);
     }
 
     const {
@@ -234,7 +238,7 @@ exports.updateClient = async (req, res) => {
         await syncRemindersForClient(conn, req.params.id);
       }
     });
-    res.json({ redirect: "/clients" });
+    res.json({ redirect: req.body?.return_detail==="1"?"/clients/"+id(req.params.id,"Клієнт"):"/clients" });
   } catch (err) {
     if (isBusinessError(err)) return res.status(err.statusCode).json({error:err.message});
     serverError(res, err, "Оновлення клієнта", true);

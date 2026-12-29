@@ -1,6 +1,6 @@
 # Windows-only integration runner. Start-finish a private MySQL 8 instance,
 # never use the installed service, a working .env, or existing database files.
-param([string]$MySqlBin = "C:\Program Files\MySQL\MySQL Server 8.0\bin")
+param([string]$MySqlBin = "C:\Program Files\MySQL\MySQL Server 8.0\bin", [switch]$Browser)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -16,7 +16,7 @@ $log = Join-Path $testRoot 'mysqld-test.log'
 $verified = $false
 $port = 0
 $exitCode = 0
-$envNames = @('DB_HOST','DB_PORT','DB_NAME','DB_USER','DB_PASSWORD','BUSINESS_TEST_ISOLATED','BUSINESS_TEST_DATADIR','PSYCHOLOGIST_SKIP_DOTENV')
+$envNames = @('DB_HOST','DB_PORT','DB_NAME','DB_USER','DB_PASSWORD','BUSINESS_TEST_ISOLATED','BUSINESS_TEST_DATADIR','PSYCHOLOGIST_SKIP_DOTENV','UX_BROWSER_TEST')
 $previousEnv = @{}
 foreach($name in $envNames) { $previousEnv[$name] = [Environment]::GetEnvironmentVariable($name,'Process') }
 
@@ -67,6 +67,7 @@ try {
   $env:BUSINESS_TEST_ISOLATED='1'
   $env:BUSINESS_TEST_DATADIR=$data
   $env:PSYCHOLOGIST_SKIP_DOTENV='1'
+  $env:UX_BROWSER_TEST=if($Browser){'1'}else{'0'}
   Push-Location $repo
   try {
     # Verify the exact private server again in the SAME connection used for

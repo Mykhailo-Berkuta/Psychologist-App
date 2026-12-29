@@ -114,98 +114,112 @@
     }));
   }
 
-  function showFormError(form, message) {
-    let error = form.querySelector(".form-error");
-    if (!error) {
-      error = document.createElement("div");
-      error.className = "alert alert-danger form-error";
-      error.setAttribute("role", "alert");
-      form.prepend(error);
+  function clearFormError(form) {
+    form.querySelectorAll("[data-ui-feedback]").forEach(node=>node.remove());
+    form.querySelectorAll("[data-ui-invalid]").forEach(control=>{
+      control.classList.remove("is-invalid");control.removeAttribute("aria-invalid");
+      const described=control.dataset.uiPreviousDescribedby;
+      if(described)control.setAttribute("aria-describedby",described);else control.removeAttribute("aria-describedby");
+      delete control.dataset.uiInvalid;delete control.dataset.uiPreviousDescribedby;
+    });
+    const error=form.querySelector(".form-error");
+    if(error){error.hidden=true;error.textContent="";}
+  }
+  function showFormError(form, payload) {
+    clearFormError(form);
+    const message=typeof payload==="string"?payload:String(payload?.error||"Не вдалося зберегти. Спробуйте пізніше");
+    let summary=form.querySelector(".form-error");
+    if(!summary){
+      summary=document.createElement("div");summary.className="alert alert-danger form-error";summary.setAttribute("role","alert");summary.tabIndex=-1;form.prepend(summary);
     }
-    error.textContent = message;
-    error.scrollIntoView({ behavior: "smooth", block: "center" });
+    summary.hidden=false;summary.textContent=message;
+    const field=typeof payload==="object"&&typeof payload.field==="string"?payload.field:null;
+    const controls=field?Array.from(form.elements).filter(el=>el.name===field&&!el.disabled&&el.type!=="hidden"): [];
+    const control=controls[0];
+    if(control){
+      const details=control.closest("details");if(details)details.open=true;
+      const feedback=document.createElement("div");feedback.className="text-danger small mt-1";feedback.dataset.uiFeedback="true";
+      feedback.id=(control.id||"form-field")+"-server-error";feedback.textContent=message;
+      const group=controls.length>1?control.closest("fieldset"):null;
+      (group||control).insertAdjacentElement("afterend",feedback);
+      controls.forEach(item=>{
+        item.dataset.uiInvalid="true";item.dataset.uiPreviousDescribedby=item.getAttribute("aria-describedby")||"";
+        item.classList.add("is-invalid");item.setAttribute("aria-invalid","true");
+        item.setAttribute("aria-describedby",[item.dataset.uiPreviousDescribedby,feedback.id].filter(Boolean).join(" "));
+      });
+      control.focus();control.scrollIntoView({block:"nearest"});
+    }else{summary.focus();summary.scrollIntoView({block:"nearest"});}
   }
 
   async function responseError(response) {
-    const text = (await response.text()).trim();
-    if (!text) return "Не вдалося зберегти. Спробуйте пізніше";
-    if (text.startsWith("<")) return "Не вдалося зберегти. Спробуйте пізніше";
-    try {
-      const data = JSON.parse(text);
-      if (data && data.error) return String(data.error);
-      return "Не вдалося зберегти. Спробуйте пізніше";
-    } catch (error) {
-      return text;
-    }
+    const text=(await response.text()).trim();
+    if(!text||text.startsWith("<"))return {error:"Не вдалося зберегти. Спробуйте пізніше"};
+    try{
+      const data=JSON.parse(text);
+      if(data&&data.error)return {error:String(data.error),field:typeof data.field==="string"?data.field:null};
+      return {error:"Не вдалося зберегти. Спробуйте пізніше"};
+    }catch(error){return {error:text};}
   }
-
+  function sameOriginPath(path){
+    try{
+      if(typeof path!=="string"||!path.startsWith("/")||path.startsWith("//"))return null;
+      const target=new URL(path,location.origin);
+      return target.origin===location.origin?target.pathname+target.search+target.hash:null;
+    }catch(_){return null;}
+  }
+  function busy(form){
+    if(form.dataset.submitting==="true")return null;
+    clearFormError(form);form.dataset.submitting="true";form.setAttribute("aria-busy","true");
+    const buttons=Array.from(form.querySelectorAll('button[type="submit"],input[type="submit"]')).map(element=>({element,wasDisabled:element.disabled}));
+    buttons.forEach(({element})=>{element.disabled=true;element.setAttribute("aria-busy","true");});
+    return ()=>{
+      delete form.dataset.submitting;form.removeAttribute("aria-busy");
+      buttons.forEach(({element,wasDisabled})=>{element.disabled=wasDisabled;element.removeAttribute("aria-busy");});
+    };
+  }
   function handlePostForm(form) {
-    const action = new URL(form.action, window.location.href);
-    if (
-      form.method.toLowerCase() !== "post"
-      || form.hasAttribute("data-native")
-      || form.target.toLowerCase() === "_blank"
-      || action.pathname === "/login"
-    ) {
-      return;
-    }
-
-    form.addEventListener("submit", async (event) => {
+    const action=new URL(form.action,window.location.href);
+    if(form.method.toLowerCase()!=="post"||form.hasAttribute("data-native")||form.target.toLowerCase()==="_blank"||action.pathname==="/login")return;
+    form.addEventListener("submit",async event=>{
       event.preventDefault();
-      if (form.dataset.submitting === "true") return;
-      form.dataset.submitting = "true";
-
-      const body = new URLSearchParams(new FormData(form));
-      const buttons = Array.from(form.querySelectorAll('button[type="submit"], input[type="submit"]'))
-        .map((button) => ({
-          element: button,
-          text: button.tagName === "INPUT" ? button.value : button.textContent,
-        }));
-      buttons.forEach(({ element }) => {
-        element.disabled = true;
-        element.setAttribute("aria-busy", "true");
-        if (element.tagName === "INPUT") element.value = "Збереження…";
-        else element.textContent = "Збереження…";
-      });
-
-      try {
-        const response = await fetch(form.action, {
-          method: "POST",
-          body,
-          headers: {
-            "Content-Type": "application/x-www-form-urlencoded",
-            "X-Requested-With": "fetch",
-          },
-          credentials: "same-origin",
-        });
-        if (response.status === 401) {
-          window.location.href = "/login";
-          return;
+      const body=new URLSearchParams(new FormData(form));
+      const done=busy(form);if(!done)return;
+      try{
+        const response=await fetch(form.action,{method:"POST",body,headers:{"Content-Type":"application/x-www-form-urlencoded","X-Requested-With":"fetch"},credentials:"same-origin"});
+        if(response.status===401){location.href="/login";return;}
+        if(response.redirected&&response.ok){
+          const target=new URL(response.url,location.href);
+          if(target.origin!==location.origin){showFormError(form,"Небезпечний напрямок переходу");return;}
+          if(target.pathname!=="/login")flash(form.dataset.success||"Збережено");
+          location.href=target.href;return;
         }
-        if (response.redirected && response.ok) {
-          flash(form.dataset.success || "Збережено");
-          window.location.href = response.url;
-          return;
-        }
-
-        showFormError(form, await responseError(response));
-      } catch (error) {
-        console.error(error);
-        showFormError(form, "Немає зв'язку із сервером. Перевірте з'єднання");
-      } finally {
-        if (form.isConnected && form.dataset.submitting === "true") {
-          delete form.dataset.submitting;
-          buttons.forEach(({ element, text }) => {
-            element.disabled = false;
-            element.removeAttribute("aria-busy");
-            if (element.tagName === "INPUT") element.value = text;
-            else element.textContent = text;
-          });
-        }
-      }
+        showFormError(form,await responseError(response));
+      }catch(error){showFormError(form,"Немає зв'язку із сервером. Перевірте з'єднання");}
+      finally{done();}
     });
   }
-
+  function handleJsonForm(form){
+    const method=form.dataset.jsonMethod;
+    if(!["PUT","POST"].includes(method))return;
+    form.addEventListener("submit",async event=>{
+      event.preventDefault();
+      const input=new FormData(form),body=Object.create(null);
+      for(const key of new Set(input.keys())){
+        const values=input.getAll(key);body[key]=key==="topic_ids"||values.length>1?values:values[0];
+      }
+      if(form.querySelector('[name="topic_ids"]')&&!Object.hasOwn(body,"topic_ids"))body.topic_ids=[];
+      const done=busy(form);if(!done)return;
+      try{
+        const response=await fetch(form.action,{method,headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(body),credentials:"same-origin"});
+        if(response.status===401){location.href="/login";return;}
+        if(!response.ok){showFormError(form,await responseError(response));return;}
+        const result=await response.json();const target=sameOriginPath(result.redirect);
+        if(!target){showFormError(form,"Не вдалося підтвердити збереження");return;}
+        flash(result.message||form.dataset.success||"Збережено");location.href=target;
+      }catch(error){showFormError(form,"Немає зв'язку із сервером. Перевірте з'єднання");}
+      finally{done();}
+    });
+  }
   window.ui = {
     toast(message, type = "success") {
       return toast(message, type);
@@ -223,7 +237,9 @@
 
   function initializeUi() {
     showFlash();
+    document.addEventListener("invalid",event=>{const details=event.target.closest?.("details");if(details)details.open=true;},true);
     document.querySelectorAll("main form[method]").forEach(handlePostForm);
+    document.querySelectorAll("main form[data-json-method]").forEach(handleJsonForm);
   }
 
   if (document.readyState === "loading") {

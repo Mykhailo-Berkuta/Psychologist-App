@@ -42,6 +42,7 @@ exports.showAddForm = async (req,res,next) => {
       consultations, mode, paymentDate: date, receiptNumber: newReceipt(date),
       selectedConsultationId: selected ? selected.consultation_id : null,
       amount: selected ? selected.max_amount : "", paymentType: selected ? selected.default_type : "Оплата",
+      returnDetail:req.query.return_detail==="1"&&requested!=null,
     });
   } catch (error) {
     if (isBusinessError(error)) return res.status(error.statusCode).render("error", {title:"Оплати",message:error.message});
@@ -52,11 +53,12 @@ exports.showAddForm = async (req,res,next) => {
 exports.addPayment = async (req,res,next) => {
   try {
     const result = await recordPayment(req.body);
-    if (req.is("application/json")) return res.status(result.alreadyRecorded ? 200 : 201).json({ ok:true, ...result, redirect:"/payments" });
-    return res.redirect("/payments");
+    const redirect=req.body?.return_detail==="1"?"/consultations/"+id(req.body.consultation_id,"Консультація"):"/payments";
+    if (req.is("application/json")) return res.status(result.alreadyRecorded ? 200 : 201).json({ ok:true, ...result, redirect });
+    return res.redirect(redirect);
   } catch (error) {
     if (isBusinessError(error)) {
-      if (req.is("application/json") || req.get("X-Requested-With") === "fetch") return res.status(error.statusCode).json({error:error.message});
+      if (req.is("application/json") || req.get("X-Requested-With") === "fetch") return res.status(error.statusCode).json({error:error.message,field:error.field||null});
       return res.status(error.statusCode).render("error",{title:"Не вдалося записати операцію",message:error.message});
     }
     if (error.code === "ER_CHECK_CONSTRAINT_VIOLATED") return res.status(400).send("Дані порушують обмеження бази даних");

@@ -1,0 +1,182 @@
+"use strict";
+
+// Optional real-browser test. Only use from the verified isolated MySQL/HTTP
+// fixture; a new loopback-only Edge profile avoids touching the user's browser.
+const assert=require("node:assert/strict");
+const fs=require("node:fs/promises");
+const fsSync=require("node:fs");
+const path=require("node:path");
+const os=require("node:os");
+const {spawn,execFileSync}=require("node:child_process");
+
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function waitFor(fn,timeout=10000){
+  const limit=Date.now()+timeout;let last;
+  while(Date.now()<limit){
+    try{const x=await fn();if(x)return x;}catch(error){last=error;}
+    await sleep(100);
+  }
+  throw Error("Browser timeout"+(last?": "+last.message:""));
+}
+function connect(endpoint,port){
+  const url=new URL(endpoint);
+  assert(["127.0.0.1","localhost"].includes(url.hostname)&&Number(url.port)===port&&url.protocol==="ws:");
+  return new Promise((resolve,reject)=>{
+    const ws=new WebSocket(endpoint);
+    const pending=new Map();let sequence=0;
+    ws.addEventListener("message",event=>{
+      const msg=JSON.parse(String(event.data)),item=pending.get(msg.id);
+      if(!item)return;
+      pending.delete(msg.id);clearTimeout(item.timer);
+      if(msg.error)item.reject(Error(msg.error.message||"CDP error"));else item.resolve(msg.result||{});
+    });
+    ws.addEventListener("error",()=>reject(Error("CDP socket failed")),{once:true});
+    ws.addEventListener("open",()=>{
+      resolve({
+        send(method,params={}){
+          return new Promise((resolve,reject)=>{
+            const id=++sequence,timer=setTimeout(()=>{pending.delete(id);reject(Error("CDP timeout: "+method));},10000);
+            pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params}));
+          });
+        },close(){ws.close();}
+      });
+    },{once:true});
+  });
+}
+async function runBrowser({base,cookie,day,calendarPath,clientId,specialistId,serviceId,otherClientId,conflictDate,detailId,receipt,privateNote,cancelFixture}){
+  assert.equal(process.env.BUSINESS_TEST_ISOLATED,"1");
+  const target=new URL(base);
+  assert.equal(target.hostname,"127.0.0.1");assert(Number(target.port)>1024&&Number(target.port)!==3000);
+  const edge=process.env.UX_EDGE_PATH||"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+  assert(fsSync.existsSync(edge),"Edge unavailable; set UX_EDGE_PATH to a local executable");
+  const profile=await fs.mkdtemp(path.join(os.tmpdir(),"psychologist-ux-edge-"));
+  const child=spawn(edge,["--headless=new","--disable-gpu","--disable-background-networking","--disable-sync","--no-first-run",
+    "--no-default-browser-check","--remote-debugging-address=127.0.0.1","--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],
+    {windowsHide:true,stdio:"ignore"});
+  let cdp,browserCdp,exited=false;child.once("exit",()=>{exited=true;});
+  let launchError;child.once("error",error=>{launchError=error.code||"SPAWN";});
+  try{
+    const active=await waitFor(async()=>{
+      try{return (await fs.readFile(path.join(profile,"DevToolsActivePort"),"utf8")).trim().split(/\r?\n/);}catch(error){if(launchError)throw Error("Edge launch failed");return null;}
+    },15000);
+    const port=Number(active[0]);assert(Number.isInteger(port)&&port>1024&&port!==3000);
+    browserCdp=await connect("ws://127.0.0.1:"+port+active[1],port);
+    const pages=await (await fetch("http://127.0.0.1:"+port+"/json/list")).json();
+    const page=pages.find(x=>x.type==="page"&&x.url==="about:blank");assert(page,"Verified new headless page missing");
+    cdp=await connect(page.webSocketDebuggerUrl,port);
+    await cdp.send("Page.enable");await cdp.send("Runtime.enable");await cdp.send("Network.enable");
+    const i=cookie.indexOf("=");
+    // Synthetic session already obtained via ordinary POST /login by the
+    // isolated integration test; never read/use an existing browser session.
+    const installed=await cdp.send("Network.setCookie",{url:base,name:cookie.slice(0,i),value:cookie.slice(i+1),httpOnly:true,sameSite:"Lax"});
+    assert(installed.success,"Synthetic session cookie not installed");
+    const evaluate=async(expression)=>{
+      const result=await cdp.send("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});
+      if(result.exceptionDetails)throw Error("Browser JS error: "+(result.exceptionDetails.text||"evaluation failed"));
+      return result.result?.value;
+    };
+    async function navigate(route){
+      assert(route.startsWith("/")&&!route.startsWith("//"));
+      const url=base+route;
+      await cdp.send("Page.navigate",{url});
+      await waitFor(async()=>await evaluate("location.href==="+JSON.stringify(url)+"&&document.readyState==='complete'"));
+    }
+    const ck=JSON.stringify(privateNote);
+    const verifyWidth=async(width,height,route)=>{
+      await cdp.send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<600,screenWidth:width,screenHeight:height});
+      await navigate(route);
+      const measured=await evaluate("({width:document.documentElement.clientWidth,inner:window.innerWidth,scroll:document.documentElement.scrollWidth,offenders:Array.from(document.querySelectorAll('body *')).filter(el=>el.getBoundingClientRect().right>document.documentElement.clientWidth+2&&(!el.closest('.table-responsive')||el.classList.contains('table-responsive'))).slice(0,15).map(el=>({tag:el.tagName,cls:String(el.className).split(' ').slice(0,3).join(' '),right:Math.round(el.getBoundingClientRect().right),w:Math.round(el.getBoundingClientRect().width)}))})");
+      assert(measured.width<=width&&measured.width>=width-20,"Viewport mismatch "+width+" "+JSON.stringify(measured));
+      assert(measured.scroll<=measured.width+2,"Horizontal page overflow "+width+" "+route+" "+JSON.stringify(measured));
+    };
+    await cdp.send("Emulation.setDeviceMetricsOverride",{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+    await navigate("/clients");
+    assert(await evaluate(`(()=>{const table=document.querySelector('table[data-psf]'),link=table.querySelector('a[href="/clients/${clientId}"]');
+      const q=document.querySelector('.psf-search input'),old=link.outerHTML,action=table.querySelector('.actions-cell button');
+      q.value='test client';q.dispatchEvent(new Event('input',{bubbles:true}));const same=link===table.querySelector('a[href="/clients/${clientId}"]')&&link.outerHTML===old;
+      q.value='definitely-no-client';q.dispatchEvent(new Event('input',{bubbles:true}));const hidden=Array.from(table.tBodies[0].rows).every(r=>r.hidden);
+      q.value='';q.dispatchEvent(new Event('input',{bubbles:true}));return same&&hidden&&action===table.querySelector('.actions-cell button')&&link.isConnected&&Array.from(table.tBodies[0].rows).every(r=>!r.hidden);})()`),"PSF must preserve client link/actions and filter rows");
+    assert(await evaluate(`(()=>{const filter=document.querySelector('[aria-haspopup=dialog]');filter.click();
+      const dlg=document.querySelector('dialog[open]'),inputs=dlg.querySelectorAll('input[type=number]');
+      inputs[0].value='100';inputs[1].value='1';dlg.querySelector('form').requestSubmit();
+      const ok=dlg.open&&!dlg.querySelector('[role=alert]').hidden&&inputs[0].value==='100'&&inputs[1].value==='1';
+      dlg.close();return ok;})()`),"Reversed range must keep values/dialog and show error");
+    // Real keyboard activation of a sorting control keeps the original row
+    // and interactive contents, exposes aria-sort, and doesn't rebuild cells.
+    await sleep(150); // native dialog close/focus restoration settles first
+    await evaluate("document.querySelector('th[data-sort=text] .psf-sort-button').focus()");
+    assert(await evaluate("document.activeElement.classList.contains('psf-sort-button')"),"Sortable header not keyboard focusable");
+    await cdp.send("Input.dispatchKeyEvent",{type:"keyDown",key:" ",code:"Space",windowsVirtualKeyCode:32,text:" "});
+    await cdp.send("Input.dispatchKeyEvent",{type:"keyUp",key:" ",code:"Space",windowsVirtualKeyCode:32});
+    const sorted=await evaluate("({active:document.activeElement.className,sort:document.activeElement.closest('th')?.getAttribute('aria-sort')})");
+    assert.equal(sorted.sort,"ascending","Keyboard sort failed "+JSON.stringify(sorted));
+    await navigate("/consultations?view=all");
+    assert(await evaluate(`(()=>{const table=document.querySelector('table[data-psf]'),chip=table.querySelector('.chip'),link=table.querySelector('.table-detail-link'),old=chip?.outerHTML,q=document.querySelector('.psf-search input');const action=table.querySelector('.actions-cell .dropdown button');
+      q.value='test';q.dispatchEvent(new Event('input',{bubbles:true}));q.value='';q.dispatchEvent(new Event('input',{bubbles:true}));
+      return chip===table.querySelector('.chip')&&chip?.outerHTML===old&&link===table.querySelector('.table-detail-link')&&action===table.querySelector('.actions-cell .dropdown button')&&!document.documentElement.outerHTML.includes(${ck});})()`),"PSF must retain chips/action and hide clinical notes");
+    assert(await evaluate(`(()=>{document.querySelector('[aria-haspopup=dialog]').click();const d=document.querySelector('dialog[open]');
+      const states=Array.from(d.querySelectorAll('input[type=checkbox]')).filter(i=>['Запланована','Підтверджена','Test specialist 0'].includes(i.value));
+      if(states.length!==3)return false;states.forEach(i=>i.checked=true);
+      const all=Array.from(document.querySelector('table[data-psf]').tBodies[0].rows);
+      const expected=all.filter(r=>['Запланована','Підтверджена'].includes(r.cells[6].dataset.v)&&r.cells[3].dataset.v==='Test specialist 0');
+      d.querySelector('form').requestSubmit();const visible=all.filter(r=>!r.hidden);
+      return !d.open&&visible.length>0&&visible.length===expected.length&&visible.every((r,i)=>r===expected[i]);})()`),"Actual OR-within/AND-across list filters failed");
+    for(const [w,h] of [[1440,900],[768,980],[360,800]]){await verifyWidth(w,h,calendarPath.replace("view=day","view=week"));assert.equal(await evaluate("document.querySelectorAll('.calendar-day').length"),7);}
+    for(const [w,h] of [[1440,900],[768,980],[360,800]])await verifyWidth(w,h,calendarPath);
+    assert(await evaluate("Boolean(document.querySelector('.calendar-event'))&&Boolean(document.querySelector('.calendar-slot'))"),"Calendar cards/free intervals missing");
+    const slot=await evaluate("document.querySelector('.calendar-slot').getAttribute('href')");
+    await verifyWidth(360,800,slot);
+    const slotURL=new URL(slot,base);
+    assert(await evaluate(`document.querySelector('#specialist-id').value===${JSON.stringify(String(specialistId))}&&document.querySelector('#consultation-start').value===${JSON.stringify(slotURL.searchParams.get("consultation_date"))}`),"Slot prefill missing");
+    await verifyWidth(768,980,"/clients/"+clientId);
+    assert(await evaluate(`document.querySelectorAll('table[data-psf][data-psf-ready=true]').length>=2&&!document.documentElement.outerHTML.includes(${ck})&&document.body.textContent.includes(${JSON.stringify(receipt)})`),"Client card ledger/search/private notes failure");
+    await verifyWidth(360,800,"/clients/"+clientId);
+    await verifyWidth(1440,900,"/consultations/"+detailId);
+    assert(await evaluate(`document.querySelector('#consultation-notes-title').parentElement.textContent.includes(${ck})`),"Scoped notes missing");
+    await verifyWidth(360,800,"/consultations/"+detailId);
+    await navigate("/edit_consultation/"+detailId);
+    assert(await evaluate("document.querySelector('#consultation-start').readOnly&&document.querySelector('#consultation-start').step==='1'"),"Edit fixed date semantics failed");
+    await verifyWidth(1440,900,"/add_consultation?specialist_id="+specialistId+"&consultation_date="+encodeURIComponent(conflictDate));
+    await evaluate(`(()=>{const f=document.querySelector('#consultationForm'),client=f.querySelector('#client-id'),service=f.querySelector('#serviceSelect');client.value=${JSON.stringify(String(otherClientId))};service.value=${JSON.stringify(String(serviceId))};service.dispatchEvent(new Event('change',{bubbles:true}));f.querySelector('#optional-details').open=true;f.querySelector('#consultation-notes').value='Keep draft on error';f.requestSubmit();return true;})()`);
+    await waitFor(async()=>await evaluate("document.querySelector('#consultation-start').getAttribute('aria-invalid')==='true'&&document.querySelector('#consultationForm').dataset.submitting!== 'true'"));
+    assert(await evaluate(`document.querySelector('#consultation-notes').value==='Keep draft on error'&&document.querySelector('#client-id').value===${JSON.stringify(String(otherClientId))}&&document.querySelector('#consultation-start').value===${JSON.stringify(conflictDate)}&&document.querySelector('#durationPreview').textContent.includes('60')`),"Field conflict must preserve draft and duration preview");
+    // Paid cancellation: delayed request prevents Esc/backdrop/programmatic
+    // dismissal, followed by exactly one refund-confirm modal.
+    await navigate("/consultations/"+cancelFixture);
+    await evaluate(`(()=>{window.__originalFetch=window.fetch;window.__releaseCancel=null;
+      window.fetch=(...args)=>String(args[0]).endsWith('/cancel')?new Promise(resolve=>{window.__releaseCancel=()=>resolve(window.__originalFetch(...args));}):window.__originalFetch(...args);
+      openCancelModal(${JSON.stringify(String(cancelFixture))},'Synthetic cancellation');document.querySelector('#cancelConsultationReason').value='Synthetic paid cancellation';
+      document.querySelector('#cancelConsultationReason').dispatchEvent(new Event('input',{bubbles:true}));return true;})()`);
+    await waitFor(async()=>await evaluate("document.querySelector('#cancelConsultationModal').classList.contains('show')"));
+    await sleep(350);
+    await evaluate("document.querySelector('#cancelConsultationForm').requestSubmit();true");
+    await waitFor(async()=>await evaluate("typeof window.__releaseCancel==='function'"));
+    assert(await evaluate("(()=>{bootstrap.Modal.getInstance(document.querySelector('#cancelConsultationModal')).hide();return document.querySelector('#cancelConsultationModal').classList.contains('show')&&document.querySelector('#cancelConsultationForm').dataset.submitting==='true';})()"),"Pending cancellation modal was dismissible");
+    await evaluate("window.__releaseCancel();true");
+    await waitFor(async()=>await evaluate("document.querySelector('#confirmModal').classList.contains('show')&&!document.querySelector('#cancelConsultationModal').classList.contains('show')"));
+    assert(await evaluate("document.querySelectorAll('.modal-backdrop').length===1"),"Overlapping modal backdrops");
+    await sleep(350); // wait for Bootstrap shown.bs.modal/transition before dismissal
+    await evaluate("document.querySelector('#confirmModalCancel').click();true");
+    await waitFor(async()=>await evaluate("document.readyState==='complete'&&document.body.textContent.includes('Скасована')&&!document.querySelector('#confirmModal').classList.contains('show')"));
+
+  }finally{
+    try{if(browserCdp)await browserCdp.send("Browser.close");}catch(_){}
+    try{cdp?.close();browserCdp?.close();}catch(_){}
+    if(!exited){for(let i=0;i<30&&!exited;i++)await sleep(100);}
+    if(!exited){child.kill();for(let i=0;i<20&&!exited;i++)await sleep(100);}
+    // Edge may launch a child process on Windows. Do not treat the launcher's
+    // exit alone as proof. Read process metadata only for our exact private
+    // profile path; never enumerate/print other browser commands or stop them.
+    const countOwn=()=>{
+      const output=execFileSync("powershell.exe",["-NoProfile","-NonInteractive","-Command",
+        "$ErrorActionPreference='Stop'; @(Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($env:UX_PRIVATE_PROFILE,[StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count"],{env:{...process.env,UX_PRIVATE_PROFILE:profile},encoding:"utf8",windowsHide:true,timeout:5000});
+      const n=Number(output.trim());assert(Number.isInteger(n)&&n>=0,"Private process count invalid");return n;
+    };
+    let own=countOwn();
+    for(let i=0;i<20&&own;i++){await sleep(150);own=countOwn();}
+    const resolved=await fs.realpath(profile),realTemp=await fs.realpath(os.tmpdir());
+    if(!exited||own!==0||path.dirname(resolved).toLowerCase()!==realTemp.toLowerCase()||!path.basename(resolved).startsWith("psychologist-ux-edge-"))throw Error("Private Edge profile retained; process/path not verified");
+    for(let i=0;i<10;i++){try{await fs.rm(resolved,{recursive:true,force:true});break;}catch(error){if(i===9)throw error;await sleep(200);}}
+  }
+}
+module.exports={runBrowser};

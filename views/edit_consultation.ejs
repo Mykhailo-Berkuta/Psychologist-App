@@ -1,87 +1,12 @@
-<%- include('partials/header', {title: 'Редагувати консультацію'}) %>
-<h1 class="my-4">Редагувати консультацію</h1>
-<form id="editForm">
-  <div class="mb-3">
-    <label class="form-label">Клієнт</label>
-    <select class="form-select" name="client_id" required <%= structureLocked ? "disabled" : "" %>>
-      <% clients.forEach(function(c) { %>
-        <option value="<%= c.client_id %>" <%= c.client_id === consultation.client_id ? "selected" : "" %>><%= c.full_name %></option>
-      <% }); %>
-    </select>
-    <% if (structureLocked) { %><input type="hidden" name="client_id" value="<%= consultation.client_id %>"><% } %>
-  </div>
-  <div class="mb-3">
-    <label class="form-label">Психолог</label>
-    <select class="form-select" name="specialist_id" required <%= structureLocked ? "disabled" : "" %>>
-      <% specialists.forEach(function(s) { %>
-        <option value="<%= s.specialist_id %>" <%= s.specialist_id === consultation.specialist_id ? "selected" : "" %>><%= s.full_name %></option>
-      <% }); %>
-    </select>
-    <% if (structureLocked) { %><input type="hidden" name="specialist_id" value="<%= consultation.specialist_id %>"><% } %>
-  </div>
-  <div class="mb-3">
-    <label class="form-label">Послуга</label>
-    <select class="form-select" id="serviceSelect" name="service_id" <%= structureLocked ? "disabled" : "" %>>
-      <option value="" <%= consultation.service_id == null ? "selected" : "" %>>Уточнюється</option>
-      <% services.forEach(function(s) { %>
-        <option value="<%= s.service_id %>" data-price="<%= s.price %>" <%= s.service_id === consultation.service_id ? "selected" : "" %>><%= s.service_name %> (<%= s.format %>)</option>
-      <% }); %>
-    </select>
-    <% if (structureLocked) { %><input type="hidden" name="service_id" value="<%= consultation.service_id ?? '' %>"><% } %>
-  </div>
-  <fieldset class="mb-3">
-    <legend class="form-label">Теми звернення</legend>
-    <% topics.forEach(function(topic) { %>
-      <div class="form-check">
-        <input class="form-check-input" type="checkbox" name="topic_ids" value="<%= topic.topic_id %>" id="topic-<%= topic.topic_id %>" <%= selectedTopicIds.includes(Number(topic.topic_id)) ? "checked" : "" %>>
-        <label class="form-check-label" for="topic-<%= topic.topic_id %>">
-          <%= topic.topic_name %> <small class="text-muted">(<%= topic.category || "Без категорії" %>)</small>
-        </label>
-      </div>
-    <% }); %>
-  </fieldset>
-  <div class="mb-3">
-    <label class="form-label">Дата і час</label>
-    <input type="datetime-local" class="form-control" name="consultation_date" value="<%= dateValue %>" step="1" readonly required>
-    <div class="form-text">Щоб змінити час, використовуйте окрему дію «Перенести» у списку.</div>
-  </div>
-  <div class="mb-3">
-    <label class="form-label">Статус</label>
-    <p class="form-control-plaintext"><%- include('partials/status-badge', {value: consultation.status}) %></p>
-    <input type="hidden" name="status" value="<%= consultation.status %>">
-    <div class="form-text">Узгоджена тривалість: <%= consultation.agreed_duration_min %> хв<%= Number(consultation.agreed_duration_is_estimated) ? " (оцінка для старого запису)" : "" %>.</div>
-    <% if (structureLocked) { %><div class="form-text">Учасники й послуга зафіксовані.</div><% } %>
-  </div>
-  <div class="mb-3">
-    <label class="form-label">Місце проведення</label>
-    <input type="text" class="form-control" name="meeting_place" value="<%= consultation.meeting_place || '' %>" maxlength="255">
-  </div>
-  <div class="mb-3">
-    <label class="form-label">Узгоджена ціна (грн)</label>
-    <input type="number" class="form-control" id="agreedPrice" name="agreed_price" step="0.01" min="0" max="99999.99" value="<%= consultation.agreed_price %>" <%= priceLocked ? "readonly" : "" %> required>
-  </div>
-  <div class="mb-3">
-    <label class="form-label">Нотатки</label>
-    <textarea class="form-control" name="notes" rows="3" maxlength="500"><%= consultation.notes || '' %></textarea>
-  </div>
-  <button type="submit" class="btn btn-success mb-4">Зберегти зміни</button>
-  <a href="/consultations" class="btn btn-secondary mb-4">Скасувати</a>
-</form>
-
-<script>
-const serviceSelect = document.getElementById("serviceSelect");
-const agreedPrice = document.getElementById("agreedPrice");
-serviceSelect.addEventListener("change", function () {
-  const price = this.options[this.selectedIndex].dataset.price;
-  if (price !== undefined && !agreedPrice.readOnly) agreedPrice.value = price;
-});
-
-document.getElementById("editForm").addEventListener("submit", function (e) {
-  e.preventDefault();
-  const formData = new FormData(e.target);
-  const data = Object.fromEntries(formData);
-  data.topic_ids = formData.getAll("topic_ids");
-  sendRequest("/consultations/<%= consultation.consultation_id %>", "PUT", data);
-});
-</script>
+<%- include('partials/header',{title:'Редагувати консультацію'}) %>
+<%
+  const ux=typeof workspaceUX!=="undefined"&&workspaceUX;
+  const values={...consultation,consultation_date:dateValue,topic_ids:selectedTopicIds,status:consultation.status};
+%>
+<div class="page-header"><div><h1>Редагувати консультацію №<%= consultation.consultation_id %></h1><p class="page-subtitle">Час і статус змінюються окремими діями.</p></div><% if(ux){ %><a href="/consultations/<%= consultation.consultation_id %>" class="btn btn-outline-secondary">Деталі</a><% } %></div>
+<%- include('partials/consultation-form',{
+  editing:true,ux,consultationId:consultation.consultation_id,values,clients,specialists,services,topics,
+  structureLocked,priceLocked,savedDuration:consultation.agreed_duration_min,durationEstimated:Number(consultation.agreed_duration_is_estimated),
+  minStart:null,context:null,warnings:[],error:null,errorField:null
+}) %>
 <%- include('partials/footer') %>

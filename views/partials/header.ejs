@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Приватний психолог</title>
+  <title><%= typeof title==="string"?title+" · ":"" %>Приватний психолог</title>
   <link href="/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
   <link href="/vendor/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet">
   <link href="/vendor/inter/index.css" rel="stylesheet">
@@ -11,6 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 </head>
 <body class="<%= typeof hideNav !== 'undefined' && hideNav ? 'app-auth-page' : '' %>">
+<a class="skip-main" href="#main-content">До основного вмісту</a>
 <div class="app-layout">
   <% if (typeof hideNav === "undefined" || !hideNav) { %>
     <div class="offcanvas offcanvas-start app-mobile-nav d-lg-none" tabindex="-1" id="appMobileNav" aria-labelledby="appMobileNavLabel">
@@ -35,4 +36,4 @@
         <a href="/" class="app-mobile-title">Приватний психолог</a>
       </div>
     <% } %>
-    <main class="app-content<%= typeof hideNav !== 'undefined' && hideNav ? ' app-auth-content' : '' %>">
+    <main id="main-content" tabindex="-1" class="app-content<%= typeof hideNav !== 'undefined' && hideNav ? ' app-auth-content' : '' %>">

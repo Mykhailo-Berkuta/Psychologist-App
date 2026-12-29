@@ -1,200 +1,64 @@
-<%- include('partials/header', {title: 'Консультації'}) %>
+<%- include('partials/header',{title:'Консультації'}) %>
 <%
-function isoDateTimeValue(value) {
-  if (!value) return "";
-  if (typeof value === "string") {
-    const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(value);
-    if (match) return `${match[1]}T${match[2]}`;
+  const ux=typeof workspaceUX!=="undefined"&&workspaceUX;
+  function iso(value){
+    if(!value)return "";
+    if(typeof value==="string")return value.replace(" ","T").slice(0,19);
+    const d=new Date(value),pad=n=>String(n).padStart(2,"0");
+    return Number.isNaN(d.getTime())?"":d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds());
   }
-  const date = new Date(value);
-  const pad = (part) => String(part).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-function displayEndTime(value) {
-  return value ? `до ${fmtTime(value)}` : "—";
-}
-function consultationCountLabel(count) {
-  const lastTwo = count % 100;
-  const last = count % 10;
-  const word = lastTwo >= 11 && lastTwo <= 14
-    ? "консультацій"
-    : last === 1
-      ? "консультація"
-      : last >= 2 && last <= 4
-        ? "консультації"
-        : "консультацій";
-  return `${count} ${word}`;
-}
-function isSameLocalDay(left, right) {
-  return left.getFullYear() === right.getFullYear()
-    && left.getMonth() === right.getMonth()
-    && left.getDate() === right.getDate();
-}
-const tabItems = [
-  { key: "upcoming", label: "Майбутні / поточні" },
-  { key: "overdue", label: "Потребують відмітки", countClass: "view-tab--overdue" },
-  { key: "debt", label: "З боргом", countClass: "view-tab--debt" },
-  { key: "past", label: "Минулі" },
-  { key: "cancelled", label: "Скасовані / перенесені" },
-  { key: "all", label: "Усі" },
-];
-const emptyMessages = {
-  upcoming: "Немає майбутніх консультацій",
-  overdue: "Немає консультацій, що потребують відмітки",
-  debt: "Боргів немає",
-  past: "Немає проведених консультацій",
-  cancelled: "Немає скасованих або перенесених",
-  all: "Консультацій ще немає",
-};
+  const tabs=[["upcoming","Майбутні / поточні"],["overdue","Потребують відмітки"],["debt","З боргом"],["past","Минулі"],["cancelled","Скасовані / перенесені"],["all","Усі"]];
 %>
 <div class="page-header">
-  <div>
-    <h1>Консультації</h1>
-    <p class="page-subtitle"><%= consultationCountLabel(consultations.length) %></p>
+  <div><h1>Консультації</h1><p class="page-subtitle"><%= consultations.length %> записів у вибірці</p></div>
+  <div class="page-actions">
+    <% if(ux){ %><a href="/calendar" class="btn btn-outline-primary"><i class="bi bi-calendar-week" aria-hidden="true"></i> Розклад</a><% } %>
+    <a href="/add_consultation" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Додати консультацію</a>
   </div>
-  <a href="/add_consultation" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Додати консультацію</a>
 </div>
 <nav class="view-tabs" aria-label="Вкладки консультацій">
-  <% tabItems.forEach(function(tab) {
-    const count = Number(tabCounts[tab.key] || 0);
-    const isActive = view === tab.key;
-    const hasItems = count > 0;
-  %>
-    <a class="view-tab <%= isActive ? 'active' : '' %> <%= tab.countClass || '' %> <%= hasItems && tab.countClass ? 'has-items' : '' %>" href="/consultations?view=<%= tab.key %>" <%= isActive ? 'aria-current="page"' : '' %>>
-      <span><%= tab.label %></span>
-      <span class="view-tab-count"><%= count %></span>
-    </a>
+  <% tabs.forEach(([key,label])=>{const count=Number(tabCounts[key]||0);const urgent=key==="overdue"?"view-tab--overdue":key==="debt"?"view-tab--debt":""; %>
+    <a href="/consultations?view=<%= key %>" class="view-tab <%= view===key?'active':'' %> <%= urgent %> <%= count&&urgent?'has-items':'' %>" <% if(view===key){ %>aria-current="page"<% } %>><span><%= label %></span><span class="view-tab-count"><%= count %></span></a>
   <% }); %>
 </nav>
-<div class="list-results">
-<div class="table-responsive app-card p-0 list-table">
-<table class="table table-compact consultations-table" data-psf data-search="1,2,4,9" data-hint="клієнт, психолог, тема або нотатки (повністю чи частково)" data-filters='[{"col":8,"type":"list","label":"Статус"},{"col":2,"type":"list","label":"Психолог"},{"col":3,"type":"list","label":"Послуга"},{"col":7,"type":"daterange","label":"Дата консультації"},{"col":5,"type":"range","label":"Ціна (грн)"},{"col":6,"type":"range","label":"Залишок (грн)"}]'>
-  <thead>
-    <tr>
-      <th class="col-id cell-nowrap text-end" data-sort="num">ID</th>
-      <th class="cell-long" data-sort="text">Клієнт</th>
-      <th class="cell-long" data-sort="text">Психолог</th>
-      <th class="cell-long" data-sort="text">Послуга</th>
-      <th class="cell-long" data-sort="text">Теми</th>
-      <th class="cell-nowrap text-end" data-sort="num">Ціна (грн)</th>
-      <th class="cell-nowrap text-end" data-sort="num">Залишок (грн)</th>
-      <th class="cell-nowrap" data-sort="date">Дата і час</th>
-      <th class="cell-nowrap" data-sort="text">Статус</th>
-      <th class="cell-long--wide" data-sort="text">Деталі</th>
-      <th class="cell-nowrap text-end actions-cell">Дії</th>
-    </tr>
-  </thead>
-  <tbody>
-    <% if (consultations.length) { consultations.forEach(function(c) {
-      const consultationDate = new Date(c.consultation_date);
-      const hasValidDate = !Number.isNaN(consultationDate.getTime());
-      const active = c.status === "Запланована" || c.status === "Підтверджена";
-      const isTodayScheduled = active && hasValidDate && isSameLocalDay(consultationDate, new Date());
-      const needsMark = active && Boolean(Number(c.has_ended));
-      const isClosed = ["Скасована", "Перенесена", "Неявка"].includes(c.status);
-      const balance = Number(c.balance || 0);
-      const paidAmount = Number(c.paid_amount || 0);
-      const agreedPrice = Number(c.agreed_price || 0);
-      const modern = c.due_amount !== undefined;
-    %>
-      <tr class="<%= isTodayScheduled ? 'row-today' : '' %> <%= needsMark ? 'row-overdue' : '' %>">
-        <td class="col-id cell-nowrap text-end"><%= c.consultation_id %></td>
-        <td class="cell-long"><div class="cell-clamp" title="<%= c.client_name %>"><%= c.client_name %></div></td>
-        <td class="cell-long"><div class="cell-clamp" title="<%= c.specialist_name %>"><%= c.specialist_name %></div></td>
-        <td class="cell-long"><div class="cell-clamp" title="<%= c.service_name ? c.service_name + ' (' + c.format + ')' : '—' %>"><%= c.service_name ? c.service_name + " (" + c.format + ")" : "—" %></div></td>
-        <td class="cell-long">
-          <% const topics = c.topic_names ? String(c.topic_names).split(",").map(topic => topic.trim()).filter(Boolean) : []; %>
-          <% const topicText = topics.join(", "); %>
-          <% if (topics.length) { %>
-            <div class="topic-chips">
-              <% topics.slice(0, 2).forEach(function(topic) { %>
-                <span class="chip"><%= topic %></span>
-              <% }); %>
-              <% if (topics.length > 2) { %>
-                <span class="chip" title="<%= topicText %>">+<%= topics.length - 2 %></span>
-              <% } %>
-            </div>
-            <span class="visually-hidden"><%= topicText %></span>
-          <% } else { %>
-            —
-          <% } %>
-        </td>
-        <td class="text-end" data-v="<%= c.agreed_price %>"><%= c.agreed_price %>
-          <% if (modern) { %>
-            <div class="cell-sub">нетто <%= c.paid_amount %> грн</div>
-            <% if (Number(c.anomaly)) { %><div class="cell-sub text-danger">Потрібна звірка</div><% }
-            else if (!isClosed && agreedPrice===0) { %><div class="cell-sub">Безкоштовно</div><% }
-            else if (!isClosed && balance===0) { %><span class="payment-badge payment-badge--paid">Сплачено</span><% }
-            else if (!isClosed && paidAmount>0) { %><span class="payment-badge payment-badge--partial">Частково</span><% } %>
-          <% } else if (isClosed) { %>
-            <% if (paidAmount > 0) { %>
-              <div class="cell-sub text-refund">до повернення <%= paidAmount.toFixed(2) %> грн</div>
-            <% } %>
-          <% } else if ((c.status === "Проведена" || active) && agreedPrice > 0) { %>
-            <div class="cell-sub">
-              <% if (balance <= 0) { %>
-                <span class="payment-badge payment-badge--paid">Сплачено</span>
-              <% } else if (paidAmount > 0) { %>
-                <span class="payment-badge payment-badge--partial">Частково <%= paidAmount.toFixed(2) %> з <%= agreedPrice.toFixed(2) %></span>
-              <% } else { %>
-                <span class="payment-badge <%= c.status === 'Проведена' ? 'payment-badge--unpaid-danger' : 'payment-badge--unpaid-muted' %>">Не сплачено</span>
-              <% } %>
-            </div>
-          <% } %>
-        </td>
-        <td class="cell-nowrap text-end" data-v="<%= modern ? c.due_amount : isClosed ? '0' : balance.toFixed(2) %>">
-          <% if (modern) { %>
-            <% if (Number(c.due_amount)>0) { %><div><%= c.due_amount %> <small>до сплати</small></div><% } %>
-            <% if (Number(c.refund_amount)>0) { %><div class="text-refund"><%= c.refund_amount %> <small>до повернення</small></div><% } %>
-            <% if (!Number(c.due_amount)&&!Number(c.refund_amount)) { %>—<% } %>
-          <% } else if (isClosed) { %>
-            <span class="text-muted">—</span>
-          <% } else if (c.status === "Проведена" && balance > 0) { %>
-            <span class="text-danger fw-semibold"><%= balance.toFixed(2) %></span>
-          <% } else if (active && balance > 0) { %>
-            <span class="text-muted"><%= balance.toFixed(2) %></span>
-            <div class="cell-sub">до сплати</div>
-          <% } else { %>
-            <span><%= balance.toFixed(2) %></span>
-          <% } %>
-        </td>
-        <td class="cell-nowrap" data-v="<%= isoDateTimeValue(c.consultation_date) %>"><%= fmtDateTime(c.consultation_date) %>
-          <div class="cell-sub"><%= displayEndTime(c.end_time) %></div>
-          <% if (isTodayScheduled) { %><div class="cell-sub">Сьогодні</div><% } %>
-        </td>
-        <td class="cell-nowrap" data-v="<%= c.status %>">
-          <%- include('partials/status-badge', {value: c.status}) %>
-          <% if (needsMark) { %><div class="cell-sub text-danger">Потребує відмітки</div><% } %>
-        </td>
-        <td class="cell-long--wide">
-          <% if (c.meeting_place) { %>
-            <div class="cell-clamp" title="<%= c.meeting_place %>"><%= c.meeting_place %></div>
-          <% } %>
-          <% if (c.cancel_reason) { %>
-            <div class="cell-sub text-danger cell-clamp" title="Скасовано: <%= c.cancel_reason %>">Скасовано: <%= c.cancel_reason %></div>
-          <% } %>
-          <% if (c.reschedule_reason) { %><div class="cell-sub" title="<%= c.reschedule_reason %>">Причина переносу: <%= c.reschedule_reason %></div><% } %>
-          <% if (c.rescheduled_from_id) { %><div class="cell-sub">Перенесено з №<%= c.rescheduled_from_id %></div><% } %>
-          <% if (c.rescheduled_to_id) { %><div class="cell-sub">Перенесено до №<%= c.rescheduled_to_id %></div><% } %>
-          <% if (c.notes) { %>
-            <div class="cell-clamp" title="<%= c.notes %>"><%= c.notes %></div>
-          <% } %>
-          <% if (!c.meeting_place && !c.cancel_reason && !c.reschedule_reason && !c.rescheduled_from_id && !c.rescheduled_to_id && !c.notes) { %>
-            —
-          <% } %>
-        </td>
-        <td class="cell-nowrap text-end actions-cell">
-          <%- include('partials/consultation-actions', {c, clientLabel: c.client_name}) %>
-        </td>
-      </tr>
-    <% }); } %>
-  </tbody>
-  <% if (!consultations.length) { %>
-    <tfoot><tr><td colspan="11" class="py-4"><%= emptyMessages[view] %></td></tr></tfoot>
-  <% } %>
-</table>
-</div>
-</div>
-
-
+<div class="list-results"><div class="table-responsive app-card p-0 list-table">
+<table class="table table-compact consultations-table" data-psf data-search="2,3,4,5" data-hint="клієнт, психолог, послуга, тема" data-filters='[{"col":6,"type":"list","label":"Статус"},{"col":3,"type":"list","label":"Психолог"},{"col":4,"type":"list","label":"Послуга"},{"col":1,"type":"daterange","label":"Дата консультації"},{"col":7,"type":"range","label":"Узгоджена ціна (грн)"},{"col":8,"type":"range","label":"До сплати (грн)"},{"col":9,"type":"range","label":"До повернення (грн)"}]'>
+<thead><tr>
+  <th class="col-id text-end" data-sort="num">ID</th><th class="cell-nowrap" data-sort="date">Дата й час</th>
+  <th class="cell-long" data-sort="text">Клієнт</th><th class="cell-long" data-sort="text">Психолог</th>
+  <th class="cell-long" data-sort="text">Послуга</th><th class="cell-long">Теми</th><th data-sort="text">Статус</th>
+  <th class="text-end" data-sort="num">Узгоджено / оплата, грн</th><th class="text-end cell-nowrap" data-sort="num">До сплати</th><th class="text-end cell-nowrap" data-sort="num">До повернення</th><th class="text-end actions-cell">Дії</th>
+</tr></thead><tbody>
+<% consultations.forEach(c=>{
+  const active=["Запланована","Підтверджена"].includes(c.status);
+  const closed=["Скасована","Перенесена","Неявка"].includes(c.status);
+  const due=c.due_amount??(closed?"0.00":Math.max(0,Number(c.balance||0)).toFixed(2));
+  const refund=c.refund_amount??(closed?Math.max(0,Number(c.paid_amount||0)).toFixed(2):"0.00");
+  const needsMark=active&&Number(c.has_ended);
+  const today=active&&fmtDate(c.consultation_date)===fmtDate(new Date());
+  const topics=c.topic_names?String(c.topic_names).split(",").map(t=>t.trim()).filter(Boolean):[];
+%>
+<tr class="<%= today?'row-today':'' %> <%= needsMark?'row-overdue':'' %>">
+  <td class="col-id text-end"><%= c.consultation_id %></td>
+  <td class="cell-nowrap" data-v="<%= iso(c.consultation_date) %>">
+    <% if(ux){ %><a class="table-detail-link" href="/consultations/<%= c.consultation_id %>"><%= fmtDateTime(c.consultation_date) %></a><% } else { %><%= fmtDateTime(c.consultation_date) %><% } %>
+    <div class="cell-sub">до <%= fmtDate(c.end_time)!==fmtDate(c.consultation_date)?fmtDateTime(c.end_time):fmtTime(c.end_time) %></div><% if(today){ %><div class="cell-sub">Сьогодні</div><% } %>
+  </td>
+  <td class="cell-long" data-v="<%= c.client_name %>"><% if(ux&&c.client_id){ %><a href="/clients/<%= c.client_id %>" class="table-detail-link"><%= c.client_name %></a><% } else { %><%= c.client_name %><% } %></td>
+  <td class="cell-long" data-v="<%= c.specialist_name %>"><%= c.specialist_name %></td>
+  <td class="cell-long" data-v="<%= c.service_name||'' %>"><%= c.service_name||"Уточнюється" %><% if(c.format){ %><div class="cell-sub"><%= c.format %></div><% } %></td>
+  <td class="cell-long"><% if(topics.length){ %><div class="topic-chips"><% topics.slice(0,2).forEach(t=>{ %><span class="chip"><%= t %></span><% }); if(topics.length>2){ %><span class="chip" title="<%= topics.join(', ') %>">+<%= topics.length-2 %></span><% } %></div><span class="visually-hidden"><%= topics.join(", ") %></span><% } else { %>—<% } %></td>
+  <td data-v="<%= c.status %>"><%- include('partials/status-badge',{value:c.status}) %><% if(needsMark){ %><div class="cell-sub text-danger">Потребує відмітки</div><% } %>
+    <% if(ux&&c.rescheduled_to_id){ %><div class="cell-sub"><a href="/consultations/<%= c.rescheduled_to_id %>">До №<%= c.rescheduled_to_id %></a></div><% } %>
+    <% if(ux&&c.rescheduled_from_id){ %><div class="cell-sub"><a href="/consultations/<%= c.rescheduled_from_id %>">З №<%= c.rescheduled_from_id %></a></div><% } %>
+  </td>
+  <td class="text-end" data-v="<%= c.agreed_price %>"><strong><%= c.agreed_price %></strong><%- include('partials/payment-state',{c,compact:true}) %></td>
+  <td class="text-end cell-nowrap" data-v="<%= due %>"><%= due %></td>
+  <td class="text-end cell-nowrap" data-v="<%= refund %>"><span class="<%= Number(refund)>0?'text-refund fw-semibold':'' %>"><%= refund %></span></td>
+  <td class="actions-cell text-end"><% if(ux){ %><a href="/consultations/<%= c.consultation_id %>" class="btn btn-sm btn-outline-secondary detail-link" aria-label="Деталі консультації №<%= c.consultation_id %>">Деталі</a><% } %><%- include('partials/consultation-actions',{c,clientLabel:c.client_name}) %></td>
+</tr>
+<% }); %>
+</tbody>
+<% if(!consultations.length){ %><tfoot><tr><td colspan="11" class="py-4 text-muted">У цій вибірці записів немає.</td></tr></tfoot><% } %>
+</table></div></div>
 <%- include('partials/footer') %>

@@ -1,4 +1,5 @@
 <%
+  const ux=typeof workspaceUX!=="undefined"&&workspaceUX;
   const active = c.status === "Запланована" || c.status === "Підтверджена";
   const started = Boolean(Number(c.has_started));
   const ended = Boolean(Number(c.has_ended));
@@ -20,15 +21,15 @@
 %>
 <div class="actions">
   <% if (primary === "payment") { %>
-    <a href="/add_payment?consultation_id=<%= c.consultation_id %>" class="btn btn-sm btn-success">Оплата</a>
+    <a href="/add_payment?consultation_id=<%= c.consultation_id %><%= ux?'&return_detail=1':'' %>" class="btn btn-sm btn-success">Оплата</a>
   <% } else if (primary === "refund") { %>
-    <a href="/add_payment?mode=refund&amp;consultation_id=<%= c.consultation_id %>" class="btn btn-sm btn-outline-danger">Повернення</a>
+    <a href="/add_payment?mode=refund&amp;consultation_id=<%= c.consultation_id %><%= ux?'&return_detail=1':'' %>" class="btn btn-sm btn-outline-danger">Повернення</a>
   <% } else if (primary === "complete") { %>
     <button type="button" class="btn btn-sm btn-success" onclick="completeConsultation('<%= c.consultation_id %>')">Провести</button>
   <% } else if (primary === "confirm") { %>
     <button type="button" class="btn btn-sm btn-primary" onclick="confirmConsultation('<%= c.consultation_id %>')">Підтвердити</button>
   <% } else if (primary === "reschedule") { %>
-    <a href="/consultations/<%= c.consultation_id %>/reschedule" class="btn btn-sm btn-outline-warning">Перенести</a>
+    <a href="/consultations/<%= c.consultation_id %>/reschedule<%= ux?'?return_detail=1':'' %>" class="btn btn-sm btn-outline-warning">Перенести</a>
   <% } %>
   <% if (hasSecondary) { %>
     <div class="dropdown">
@@ -37,9 +38,9 @@
         <% if (canConfirm && primary !== "confirm") { %><li><button type="button" class="dropdown-item" onclick="confirmConsultation('<%= c.consultation_id %>')">Підтвердити</button></li><% } %>
         <% if (canComplete && primary !== "complete") { %><li><button type="button" class="dropdown-item" onclick="completeConsultation('<%= c.consultation_id %>')">Провести</button></li><% } %>
         <% if (canNoShow) { %><li><button type="button" class="dropdown-item" onclick="markNoShow('<%= c.consultation_id %>')">Позначити неявку</button></li><% } %>
-        <% if (canPay && primary !== "payment") { %><li><a href="/add_payment?consultation_id=<%= c.consultation_id %>" class="dropdown-item">Додати оплату</a></li><% } %>
-        <% if (canRefund && primary !== "refund") { %><li><a href="/add_payment?mode=refund&amp;consultation_id=<%= c.consultation_id %>" class="dropdown-item">Оформити повернення</a></li><% } %>
-        <% if (canReschedule && primary !== "reschedule") { %><li><a href="/consultations/<%= c.consultation_id %>/reschedule" class="dropdown-item">Перенести</a></li><% } %>
+        <% if (canPay && primary !== "payment") { %><li><a href="/add_payment?consultation_id=<%= c.consultation_id %><%= ux?'&return_detail=1':'' %>" class="dropdown-item">Додати оплату</a></li><% } %>
+        <% if (canRefund && primary !== "refund") { %><li><a href="/add_payment?mode=refund&amp;consultation_id=<%= c.consultation_id %><%= ux?'&return_detail=1':'' %>" class="dropdown-item">Оформити повернення</a></li><% } %>
+        <% if (canReschedule && primary !== "reschedule") { %><li><a href="/consultations/<%= c.consultation_id %>/reschedule<%= ux?'?return_detail=1':'' %>" class="dropdown-item">Перенести</a></li><% } %>
         <% if (active) { %>
           <li><a href="/edit_consultation/<%= c.consultation_id %>" class="dropdown-item">Редагувати</a></li>
           <li><hr class="dropdown-divider"></li>

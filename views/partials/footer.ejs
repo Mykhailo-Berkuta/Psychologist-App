@@ -31,6 +31,7 @@ async function markNoShow(id) {
   if (!await ui.confirm({ title: "Позначити неявку?", message: "Якщо була оплата, вона залишиться до оформлення повернення.", confirmText: "Неявка", variant: "danger" })) return;
   try {
     const response = await fetch("/consultations/" + encodeURIComponent(id) + "/no-show", {method:"POST"});
+    if(response.status===401){location.href="/login";return;}
     const result = await response.json();
     if (!response.ok) return ui.error(result.error || "Не вдалося позначити неявку");
     ui.flash(result.message);
@@ -38,7 +39,7 @@ async function markNoShow(id) {
       title: "До повернення: " + result.pendingRefund + " грн",
       confirmText: "Оформити повернення", cancelText: "Пізніше",
     })) {
-      window.location.href = "/add_payment?mode=refund&consultation_id=" + encodeURIComponent(id);
+      window.location.href = "/add_payment?mode=refund&consultation_id=" + encodeURIComponent(id) + (location.pathname.startsWith("/consultations/")?"&return_detail=1":"");
       return;
     }
     window.location.reload();
@@ -57,6 +58,7 @@ async function deleteConsultation(id) {
 function openCancelModal(id, title) {
   const modalElement = document.getElementById("cancelConsultationModal");
   const form = document.getElementById("cancelConsultationForm");
+  if(form.dataset.submitting==="true")return;
   const reason = document.getElementById("cancelConsultationReason");
   const confirmButton = document.getElementById("confirmCancelConsultation");
   form.dataset.consultationId = id;
@@ -79,14 +81,23 @@ document.querySelectorAll(".reason-chip").forEach((chip) => {
   });
 });
 
+document.getElementById("cancelConsultationModal").addEventListener("hide.bs.modal",event=>{
+  const form=document.getElementById("cancelConsultationForm");
+  if(form.dataset.submitting==="true"&&form.dataset.allowDismiss!=="true")event.preventDefault();
+});
 document.getElementById("cancelConsultationForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
+  if(form.dataset.submitting==="true")return;
   const reason = document.getElementById("cancelConsultationReason").value.trim();
   if (!reason) return;
 
   const id = form.dataset.consultationId;
   const button = document.getElementById("confirmCancelConsultation");
+  const cancelElement=document.getElementById("cancelConsultationModal");
+  form.dataset.submitting="true";form.setAttribute("aria-busy","true");
+  const controls=Array.from(cancelElement.querySelectorAll("[data-bs-dismiss], .reason-chip, textarea")).map(el=>({el,disabled:el.disabled}));
+  controls.forEach(({el})=>{el.disabled=true;});
   button.disabled = true;
   button.textContent = "Скасування…";
   try {
@@ -95,20 +106,30 @@ document.getElementById("cancelConsultationForm").addEventListener("submit", asy
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ reason }),
     });
+    if(response.status===401){location.href="/login";return;}
     const result = await response.json();
     if (!response.ok) {
       ui.error(result.error || "Не вдалося скасувати консультацію");
       return;
     }
 
-    bootstrap.Modal.getInstance(document.getElementById("cancelConsultationModal")).hide();
+    form.dataset.allowDismiss="true";
+    if(cancelElement.classList.contains("show")) {
+      const closed=await new Promise(resolve=>{
+        const done=()=>{clearTimeout(timer);cancelElement.removeEventListener("hidden.bs.modal",done);resolve(true);};
+        const timer=setTimeout(()=>{cancelElement.removeEventListener("hidden.bs.modal",done);resolve(false);},1500);
+        cancelElement.addEventListener("hidden.bs.modal",done,{once:true});
+        bootstrap.Modal.getInstance(cancelElement).hide();
+      });
+      if(!closed){ui.flash(result.message||"Консультацію скасовано");location.reload();return;}
+    } // wait until the previous backdrop has closed
     ui.flash(result.message || "Консультацію скасовано");
     if (Number(result.paid) > 0 && await ui.confirm({
       title: "Перейти до оформлення повернення?",
       confirmText: "Оформити повернення",
       cancelText: "Пізніше",
     })) {
-      window.location.href = `/add_payment?mode=refund&consultation_id=${encodeURIComponent(id)}`;
+      window.location.href = `/add_payment?mode=refund&consultation_id=${encodeURIComponent(id)}`+(location.pathname.startsWith("/consultations/")?"&return_detail=1":"");
       return;
     }
     window.location.reload();
@@ -116,6 +137,8 @@ document.getElementById("cancelConsultationForm").addEventListener("submit", asy
     console.error(error);
     ui.error("Не вдалося з'єднатися із сервером");
   } finally {
+    delete form.dataset.submitting;delete form.dataset.allowDismiss;form.removeAttribute("aria-busy");
+    controls.forEach(({el,disabled})=>{el.disabled=disabled;});
     button.textContent = "Скасувати консультацію";
     button.disabled = !document.getElementById("cancelConsultationReason").value.trim();
   }

@@ -1,0 +1,71 @@
+<%- include('partials/header',{title:'Розклад'}) %>
+<%
+  const calendar=typeof period!=="undefined"?period:null;
+  const chosen=calendar?.specialistId??"";
+  const href=(date,view=calendar?.view||"day")=>"/calendar?"+new URLSearchParams({date,view,specialist_id:String(chosen)}).toString();
+  const dayLabel=date=>new Intl.DateTimeFormat("uk-UA",{weekday:"long",day:"numeric",month:"long",timeZone:"UTC"}).format(new Date(date+"T00:00:00Z"));
+  const timeLabel=(value,date)=>value.slice(0,10)===date?fmtTime(value):fmtDateTime(value);
+%>
+<div class="page-header">
+  <div><h1>Розклад</h1><p class="page-subtitle">Записи, зайнятість і оплати за день або тиждень.</p></div>
+  <a href="/add_consultation" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Записати клієнта</a>
+</div>
+<% if(error){ %><div class="alert alert-danger" role="alert"><%= error %> <a href="/calendar">Повернутися до сьогодні</a></div><% } %>
+<section class="app-card calendar-controls mb-3" aria-label="Налаштування розкладу">
+  <div class="calendar-navigation">
+    <% if(calendar?.previous){ %><a class="btn btn-outline-secondary" href="<%= href(calendar.previous) %>" aria-label="Попередній період"><i class="bi bi-chevron-left" aria-hidden="true"></i></a><% } %>
+    <a class="btn btn-outline-primary" href="<%= href(today) %>">Сьогодні</a>
+    <% if(calendar?.next){ %><a class="btn btn-outline-secondary" href="<%= href(calendar.next) %>" aria-label="Наступний період"><i class="bi bi-chevron-right" aria-hidden="true"></i></a><% } %>
+    <div class="btn-group" role="group" aria-label="Режим розкладу">
+      <a class="btn <%= calendar?.view!=="week"?"btn-primary":"btn-outline-primary" %>" href="<%= href(calendar?.date||today,'day') %>" <% if(calendar?.view!=="week"){ %>aria-current="page"<% } %>>День</a>
+      <a class="btn <%= calendar?.view==="week"?"btn-primary":"btn-outline-primary" %>" href="<%= href(calendar?.date||today,'week') %>" <% if(calendar?.view==="week"){ %>aria-current="page"<% } %>>Тиждень</a>
+    </div>
+  </div>
+  <form method="get" action="/calendar" class="calendar-filter">
+    <input type="hidden" name="view" value="<%= calendar?.view||'day' %>">
+    <label class="form-label">Дата<input class="form-control" type="date" name="date" value="<%= calendar?.date||today %>" required></label>
+    <label class="form-label">Психолог<select class="form-select" name="specialist_id">
+      <option value="">Усі психологи</option>
+      <% specialists.forEach(s=>{ %><option value="<%= s.specialist_id %>" <%= Number(chosen)===Number(s.specialist_id)?'selected':'' %>><%= s.full_name %><%= s.status!=='Працює'?' · '+s.status:'' %></option><% }); %>
+    </select></label>
+    <button class="btn btn-primary" type="submit">Показати</button>
+  </form>
+</section>
+<% if(calendar&&!error){ %>
+  <div class="calendar-legend mb-3"><span><span class="calendar-dot calendar-dot--busy"></span> Зайнятий запис</span><span><span class="calendar-dot calendar-dot--free"></span> Вільно від записів</span><span><span class="calendar-dot calendar-dot--history"></span> Історія звільнених слотів</span><small class="text-muted">Години роботи не задані. Вільний проміжок не гарантує прийом; тривалість, психолог та клієнт перевіряються під час запису.</small></div>
+  <div class="calendar-agenda <%= calendar.view==='week'?'calendar-agenda--week':'' %>">
+  <% agenda.forEach(day=>{ %>
+    <section class="calendar-day app-card" aria-label="<%= dayLabel(day.date) %>">
+      <header class="calendar-day-heading"><h2><%= dayLabel(day.date) %></h2><% if(day.date===today){ %><span class="badge text-bg-primary">Сьогодні</span><% } %></header>
+      <% if(!day.groups.length){ %><p class="text-muted small mb-0">Немає записів або доступних психологів.</p><% } %>
+      <% day.groups.forEach(group=>{ %>
+        <div class="calendar-specialist">
+          <h3><%= group.full_name %> <span class="calendar-specialist-status"><%= group.status!=="Працює"?group.status:"" %></span></h3>
+          <% if(!group.appointments.length&&!group.released.length){ %><p class="small text-muted mb-2">Записів немає.</p><% } %>
+          <% group.appointments.forEach(c=>{ %>
+            <article class="calendar-event <%= c.status==="Проведена"||c.status==="Неявка"?"calendar-event--past":"" %>">
+              <div class="calendar-event-time"><%= timeLabel(c.start_sql,day.date) %> — <%= timeLabel(c.end_sql,day.date) %></div>
+              <a class="calendar-event-name" href="/consultations/<%= c.consultation_id %>"><%= c.client_name %></a>
+              <div class="small text-muted"><%= c.service_name %><%= c.format ? ' · '+c.format:'' %> · <%= c.agreed_duration_min %> хв<%= Number(c.agreed_duration_is_estimated)?" · оцінка":"" %></div>
+              <div class="mt-1"><%- include('partials/status-badge',{value:c.status}) %></div>
+              <% if(Number(c.has_ended)&&["Запланована","Підтверджена"].includes(c.status)){ %><div class="text-danger small">Потребує відмітки</div><% } %>
+              <%- include('partials/payment-state',{c}) %>
+            </article>
+          <% }); %>
+          <% if(group.free.length){ %>
+            <details class="calendar-free" <%= calendar.view==="day"?'open':'' %>><summary>Вільні від записів: <%= group.free.length %></summary>
+              <% group.free.forEach(slot=>{ %>
+                <a class="calendar-slot" href="/add_consultation?<%= new URLSearchParams({specialist_id:String(group.specialist_id),consultation_date:slot.booking,return_date:day.date,return_view:calendar.view,return_specialist:String(chosen)}).toString() %>"><span><%= timeLabel(slot.from,day.date) %> – <%= slot.to.slice(0,10)!==day.date&&slot.to.endsWith('00:00:00')?'24:00':timeLabel(slot.to,day.date) %></span><small>Записати <%= slot.booking.slice(11) %></small></a>
+              <% }); %>
+            </details>
+          <% } else if(group.status==="Працює"&&day.date>=today){ %><p class="small text-muted mb-2">Немає вільних майбутніх проміжків.</p><% } %>
+          <% if(group.released.length){ %><details class="calendar-history"><summary>Звільнені слоти (<%= group.released.length %>)</summary>
+            <% group.released.forEach(c=>{ %><div class="calendar-history-item"><a href="/consultations/<%= c.consultation_id %>"><%= timeLabel(c.start_sql,day.date) %> · <%= c.client_name %></a><%- include('partials/status-badge',{value:c.status}) %><%- include('partials/payment-state',{c,compact:true}) %></div><% }); %>
+          </details><% } %>
+        </div>
+      <% }); %>
+    </section>
+  <% }); %>
+  </div>
+<% } %>
+<%- include('partials/footer') %>

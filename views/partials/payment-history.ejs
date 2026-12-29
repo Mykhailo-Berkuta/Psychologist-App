@@ -1,0 +1,16 @@
+<% if(!payments.length){ %><div class="empty-state small">Зареєстрованих платежів немає.</div><% } else { %>
+<div class="table-responsive ledger-table">
+<table class="table table-compact" data-psf data-search="1,2,3" data-hint="номер квитанції, тип або спосіб" data-filters='[{"col":2,"type":"list","label":"Тип"},{"col":3,"type":"list","label":"Спосіб"},{"col":0,"type":"daterange","label":"Дата оплати"},{"col":4,"type":"range","label":"Рух коштів (грн)"}]'>
+  <thead><tr><th data-sort="date">Дата оплати</th><th data-sort="text">Квитанція</th><th data-sort="text">Тип</th><th data-sort="text">Спосіб</th><th data-sort="num" class="text-end">Рух, грн</th><th>Поточна консультація</th><th>Первинна консультація</th></tr></thead>
+  <tbody>
+  <% payments.forEach(p=>{ %>
+    <tr>
+      <td data-v="<%= p.payment_date %>"><%= fmtDate(p.payment_date) %></td>
+      <td><%= p.receipt_number %></td><td><%- include('status-badge',{value:p.payment_type}) %></td><td><%= p.payment_method %></td>
+      <td class="text-end" data-v="<%= p.signed_amount %>"><span class="<%= Number(p.signed_amount)<0?'text-danger':'' %>"><%= p.signed_amount %></span></td>
+      <td><a href="/consultations/<%= p.consultation_id %>">№<%= p.consultation_id %></a><div class="cell-sub"><%= fmtDateTime(p.consultation_date) %></div></td>
+      <td><% if(Number(p.origin_scope_mismatch)){ %><span class="text-danger">Потрібна звірка зв'язку</span><% } else if(p.origin_id==null){ %><span class="text-muted">Невідомо (історичний платіж)</span><% } else if(Number(p.origin_id)===Number(p.consultation_id)){ %><span class="text-muted">Та сама консультація</span><% } else { %><a href="/consultations/<%= p.origin_id %>">№<%= p.origin_id %></a><div class="cell-sub"><%= fmtDateTime(p.origin_date) %></div><% } %></td>
+    </tr>
+  <% }); %>
+  </tbody>
+</table></div><% } %>

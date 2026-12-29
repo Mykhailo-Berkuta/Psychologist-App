@@ -1,0 +1,55 @@
+<%- include('partials/header',{title:'Деталі консультації'}) %>
+<div class="page-header">
+  <div><h1>Консультація №<%= c.consultation_id %></h1>
+   <nav aria-label="Хлібні крихти"><ol class="breadcrumb mb-0"><li class="breadcrumb-item"><a href="/consultations">Консультації</a></li><li class="breadcrumb-item"><a href="/clients/<%= c.client_id %>"><%= c.client_name %></a></li><li class="breadcrumb-item active" aria-current="page">Деталі</li></ol></nav></div>
+  <div class="detail-actions"><%- include('partials/consultation-actions',{c,clientLabel:c.client_name}) %></div>
+</div>
+<section class="app-card detail-hero mb-3">
+  <div><span class="cell-sub">Клієнт</span><h2 class="h4 mb-2"><a href="/clients/<%= c.client_id %>"><%= c.client_name %></a></h2>
+    <span class="cell-sub">Психолог</span><strong><%= c.specialist_name %></strong></div>
+  <div><span class="cell-sub">Дата й час</span><strong class="detail-date"><%= fmtDateTime(c.consultation_date) %> — <%= fmtDateTime(c.end_time) %></strong>
+    <div class="text-muted small"><%= c.agreed_duration_min %> хв<%= Number(c.agreed_duration_is_estimated)?' · історична оцінка':'' %></div></div>
+  <div><span class="cell-sub">Стан запису</span><%- include('partials/status-badge',{value:c.status}) %>
+    <% if (Number(c.has_ended)&&["Запланована","Підтверджена"].includes(c.status)){ %><div class="small text-danger mt-1">Потребує відмітки</div><% } %></div>
+</section>
+<div class="row g-3 mb-3">
+  <div class="col-lg-7">
+    <section class="app-card h-100"><h2 class="h5">Відомості</h2>
+      <dl class="profile-meta mb-3"><div><dt>Послуга</dt><dd><%= c.service_name||"Уточнюється" %></dd></div><div><dt>Формат</dt><dd><%= c.format||"—" %></dd></div><div><dt>Місце / посилання</dt><dd class="text-break"><%= c.meeting_place||"—" %></dd></div></dl>
+      <h3 class="h6">Теми</h3><div class="topic-chips"><% if(!topics.length){ %><span class="text-muted">Не вказано</span><% } topics.forEach(t=>{ %><span class="chip"><%= t.topic_name %></span><% }); %></div>
+      <% if(c.rescheduled_from_id||c.rescheduled_to_id||c.reschedule_reason||c.cancel_reason||Number(c.previous_mismatch)||c.status==="Перенесена"){ %>
+        <hr><h3 class="h6">Історія змін</h3>
+        <% if(c.rescheduled_from_id){ %><p class="mb-1">Перенесено з <a href="/consultations/<%= c.rescheduled_from_id %>">№<%= c.rescheduled_from_id %> · <%= fmtDateTime(c.previous_date) %></a></p><% } %>
+        <% if(c.rescheduled_to_id){ %><p class="mb-1">Перенесено до <a href="/consultations/<%= c.rescheduled_to_id %>">№<%= c.rescheduled_to_id %> · <%= fmtDateTime(c.following_date) %></a></p><% } else if(c.status==="Перенесена"){ %><p class="text-warning">Наступний запис невідомий (історичні дані).</p><% } %>
+        <% if(Number(c.previous_mismatch)){ %><p class="text-danger">Потрібна звірка попереднього зв'язку.</p><% } %>
+        <% if(c.reschedule_reason){ %><p class="clinical-note">Причина переносу: <%= c.reschedule_reason %></p><% } %>
+        <% if(c.cancel_reason){ %><p class="clinical-note">Причина скасування: <%= c.cancel_reason %></p><% } %>
+      <% } %>
+    </section>
+  </div>
+  <div class="col-lg-5">
+    <section class="app-card h-100" aria-label="Фінансовий стан">
+      <h2 class="h5">Оплата</h2>
+      <div class="finance-grid">
+        <div><span>Узгоджено</span><strong><%= c.agreed_price %> грн</strong></div>
+        <div><span>Нетто</span><strong><%= c.paid_amount %> грн</strong></div>
+        <div><span>До сплати</span><strong><%= c.due_amount %> грн</strong></div>
+        <div><span>До повернення</span><strong><%= c.refund_amount %> грн</strong></div>
+      </div>
+      <%- include('partials/payment-state',{c}) %>
+      <p class="text-muted small mt-2 mb-0">«До повернення» — сума, а не підтвердження фактичного повернення.</p>
+    </section>
+  </div>
+</div>
+<section class="app-card mb-3" aria-labelledby="consultation-payments-title">
+  <h2 class="h5" id="consultation-payments-title">Платежі, прив'язані до цієї консультації</h2>
+  <%- include('partials/payment-history',{payments}) %>
+  <% if(moved.length){ %><div class="mt-3"><strong>Платежі перенесено (не входять у цей баланс):</strong><ul class="mb-0"><% moved.forEach(p=>{ %><li><%= p.receipt_number %> → <a href="/consultations/<%= p.consultation_id %>">№<%= p.consultation_id %> · <%= fmtDateTime(p.consultation_date) %></a></li><% }); %></ul></div><% } %>
+</section>
+<section class="app-card mb-3" aria-labelledby="consultation-notes-title"><h2 class="h5" id="consultation-notes-title"><i class="bi bi-journal-text" aria-hidden="true"></i> Нотатки консультації</h2>
+  <p class="small text-muted">Конфіденційний зміст показано лише в деталях цього запису.</p>
+  <% if(c.notes){ %><p class="clinical-note"><%= c.notes %></p><% } else { %><p class="text-muted mb-0">Нотаток немає.</p><% } %>
+  <% if(["Запланована","Підтверджена"].includes(c.status)){ %><a href="/edit_consultation/<%= c.consultation_id %>#optional-details" class="btn btn-sm btn-outline-primary mt-2">Редагувати нотатки</a><% } %>
+</section>
+<a href="/clients/<%= c.client_id %>" class="btn btn-outline-secondary">До картки клієнта</a>
+<%- include('partials/footer') %>

@@ -17,6 +17,7 @@ if (require.main === module) {
 }
 
 const app = express();
+app.locals.workspaceUX = true;
 function dateTimeParts(value) {
   if (value == null || value === "") return null;
 
@@ -129,6 +130,7 @@ app.use("/", require("./routes/services"));
 app.use("/", require("./routes/specialists"));
 app.use("/", require("./routes/topics"));
 app.use("/", require("./routes/consultations"));
+app.get("/calendar", require("./controllers/calendarController").getCalendar);
 app.use("/", require("./routes/payments"));
 app.use("/", require("./routes/reminders"));
 app.use("/", require("./routes/stats"));

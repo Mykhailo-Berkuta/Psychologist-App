@@ -1,0 +1,103 @@
+<%
+  const selectedTopics=Array.isArray(values.topic_ids)?values.topic_ids.map(String):values.topic_ids!=null&&values.topic_ids!==""?[String(values.topic_ids)]:[];
+  const invalid=name=>errorField===name;
+  const fieldClass=name=>invalid(name)?" is-invalid":"";
+  const selected=(field,value)=>String(values[field]??"")===String(value??"");
+  const optionalOpen=Boolean(values.notes||values.meeting_place||selectedTopics.length||["notes","meeting_place","topic_ids"].includes(errorField));
+  const priceMax=editing?Math.max(99999.99,Number(values.agreed_price)||0):99999.99;
+  const hasParticipants=clients.length>0&&specialists.length>0;
+%>
+<form id="consultationForm" class="consultation-form" action="<%= editing?'/consultations/'+consultationId:'/add_consultation' %>" method="post"
+  <% if(editing){ %>data-native data-json-method="PUT"<% } %> data-success="<%= editing?'Зміни збережено':'Консультацію створено' %>" data-consultation-form
+  data-editing="<%= editing?'1':'0' %>" data-initial-service="<%= values.service_id??'' %>" data-initial-duration="<%= savedDuration??'' %>">
+  <% if(error){ %><div class="alert alert-danger form-error" role="alert" tabindex="-1"><%= error %></div><% } %>
+  <% if(warnings?.length){ %><div class="alert alert-warning" role="status"><ul class="mb-0"><% warnings.forEach(w=>{ %><li><%= w %></li><% }); %></ul></div><% } %>
+  <% if(!hasParticipants){ %><div class="alert alert-warning">Для запису потрібні активний клієнт і психолог, який працює. <a href="/add_client">Додати клієнта</a> · <a href="/specialists">Психологи</a>.</div><% } %>
+  <% if(context){ %><input type="hidden" name="return_date" value="<%= context.date %>"><input type="hidden" name="return_view" value="<%= context.view %>"><input type="hidden" name="return_specialist" value="<%= context.specialist %>"><% } %>
+  <% if(editing){ %><input type="hidden" name="return_detail" value="1"><% } %>
+  <input type="hidden" name="status" value="<%= values.status||'Запланована' %>">
+  <div class="booking-layout">
+    <div>
+      <section class="app-card form-section mb-3">
+        <h2 class="h5">1. Клієнт і психолог</h2>
+        <% if(structureLocked){ %><p class="form-text">Учасники й послуга зафіксовані станом або історією запису.</p><% } %>
+        <div class="row g-3">
+          <div class="col-md-6"><label class="form-label" for="client-id">Клієнт <span class="required-mark">*</span></label>
+            <select id="client-id" class="form-select<%= fieldClass('client_id') %>" name="client_id" required <%= structureLocked?'disabled':'' %> aria-invalid="<%= invalid('client_id') %>">
+              <option value="" <%= !values.client_id?'selected':'' %>>Оберіть клієнта</option>
+              <% clients.forEach(c=>{ %><option value="<%= c.client_id %>" <%= selected('client_id',c.client_id)?'selected':'' %>><%= c.full_name %></option><% }); %>
+            </select>
+            <% if(structureLocked){ %><input type="hidden" name="client_id" value="<%= values.client_id %>"><% } %>
+            <% if(invalid("client_id")){ %><div class="invalid-feedback"><%= error %></div><% } %>
+          </div>
+          <div class="col-md-6"><label class="form-label" for="specialist-id">Психолог <span class="required-mark">*</span></label>
+            <select id="specialist-id" class="form-select<%= fieldClass('specialist_id') %>" name="specialist_id" required <%= structureLocked?'disabled':'' %> aria-invalid="<%= invalid('specialist_id') %>">
+              <option value="" <%= !values.specialist_id?'selected':'' %>>Оберіть психолога</option>
+              <% specialists.forEach(s=>{ %><option value="<%= s.specialist_id %>" <%= selected('specialist_id',s.specialist_id)?'selected':'' %>><%= s.full_name %></option><% }); %>
+            </select>
+            <% if(structureLocked){ %><input type="hidden" name="specialist_id" value="<%= values.specialist_id %>"><% } %>
+            <% if(invalid("specialist_id")){ %><div class="invalid-feedback"><%= error %></div><% } %>
+          </div>
+        </div>
+      </section>
+      <section class="app-card form-section mb-3">
+        <h2 class="h5">2. Послуга та час</h2>
+        <div class="row g-3">
+          <div class="col-12"><label class="form-label" for="serviceSelect">Послуга</label>
+            <select class="form-select<%= fieldClass('service_id') %>" id="serviceSelect" name="service_id" <%= structureLocked?'disabled':'' %> aria-invalid="<%= invalid('service_id') %>">
+              <option value="" data-duration="60" <%= !values.service_id?'selected':'' %>>Уточнюється · 60 хв за замовчуванням</option>
+              <% services.forEach(s=>{ %><option value="<%= s.service_id %>" data-price="<%= s.price %>" data-duration="<%= s.duration_min %>" <%= selected('service_id',s.service_id)?'selected':'' %>><%= s.service_name %> (<%= s.format %>, <%= s.duration_min %> хв)</option><% }); %>
+            </select>
+            <% if(structureLocked){ %><input type="hidden" name="service_id" value="<%= values.service_id??'' %>"><% } %>
+            <% if(invalid("service_id")){ %><div class="invalid-feedback"><%= error %></div><% } %>
+          </div>
+          <div class="col-md-6"><label class="form-label" for="consultation-start">Дата й час <span class="required-mark">*</span></label>
+            <input id="consultation-start" type="datetime-local" class="form-control<%= fieldClass('consultation_date') %>" name="consultation_date" value="<%= values.consultation_date||'' %>" <%= editing?'readonly':'' %> step="<%= editing?'1':'60' %>" <% if(!editing&&minStart){ %>min="<%= minStart %>"<% } %> required aria-invalid="<%= invalid('consultation_date') %>" aria-describedby="start-help">
+            <div class="form-text" id="start-help"><%= editing?'Час змінюється окремою дією «Перенести».':'Доступність перевіряє сервер для повної тривалості зустрічі.' %></div>
+            <% if(invalid("consultation_date")){ %><div class="invalid-feedback"><%= error %></div><% } %>
+          </div>
+          <div class="col-md-6"><label class="form-label" for="agreedPrice">Узгоджена ціна, грн <span class="required-mark">*</span></label>
+            <input type="number" class="form-control<%= fieldClass('agreed_price') %>" id="agreedPrice" name="agreed_price" value="<%= values.agreed_price??'' %>" step="0.01" min="0" max="<%= priceMax %>" <%= priceLocked?'readonly':'' %> required aria-invalid="<%= invalid('agreed_price') %>" aria-describedby="price-help">
+            <div class="form-text" id="price-help">0,00 — безкоштовна консультація. <span id="basePriceLabel"></span></div>
+            <button type="button" class="btn btn-link btn-sm p-0" id="applyBasePrice" hidden>Встановити базову ціну</button>
+            <% if(invalid("agreed_price")){ %><div class="invalid-feedback"><%= error %></div><% } %>
+          </div>
+        </div>
+      </section>
+      <details class="app-card booking-optional mb-3" id="optional-details" <%= optionalOpen?'open':'' %>>
+        <summary><span><strong>Додаткові відомості</strong><small> Місце, теми й конфіденційні нотатки (необов'язково)</small></span></summary>
+        <div class="booking-optional-body">
+          <div class="mb-3"><label for="meeting-place" class="form-label">Місце проведення або посилання</label>
+            <input id="meeting-place" type="text" class="form-control<%= fieldClass('meeting_place') %>" name="meeting_place" value="<%= values.meeting_place||'' %>" maxlength="255" aria-invalid="<%= invalid('meeting_place') %>">
+            <% if(invalid("meeting_place")){ %><div class="invalid-feedback"><%= error %></div><% } %>
+          </div>
+          <fieldset class="mb-3" id="topic-fieldset"><legend class="h6">Теми звернення</legend>
+            <div class="booking-topics"><% topics.forEach(topic=>{ %><label class="form-check booking-topic" for="topic-<%= topic.topic_id %>">
+              <input class="form-check-input" type="checkbox" name="topic_ids" value="<%= topic.topic_id %>" id="topic-<%= topic.topic_id %>" <%= selectedTopics.includes(String(topic.topic_id))?'checked':'' %>>
+              <span class="form-check-label"><%= topic.topic_name %><small class="text-muted d-block"><%= topic.category||"Без категорії" %><%= Number(topic.is_archived)?' · Архів':'' %></small></span>
+            </label><% }); if(!topics.length){ %><span class="text-muted small">Тем немає.</span><% } %></div>
+            <% if(invalid('topic_ids')){ %><div class="text-danger small"><%= error %></div><% } %>
+          </fieldset>
+          <div><label for="consultation-notes" class="form-label">Нотатки консультації</label>
+            <textarea class="form-control<%= fieldClass('notes') %>" id="consultation-notes" name="notes" rows="3" maxlength="500" aria-invalid="<%= invalid('notes') %>" aria-describedby="notes-help"><%= values.notes||'' %></textarea>
+            <div class="form-text" id="notes-help">Необов'язково. Зміст показується в деталях консультації, а не в загальному списку.</div>
+            <% if(invalid('notes')){ %><div class="invalid-feedback"><%= error %></div><% } %>
+          </div>
+        </div>
+      </details>
+    </div>
+    <aside class="app-card booking-preview" aria-label="Підсумок запису">
+      <h2 class="h5">Підсумок запису</h2>
+      <div class="booking-preview-row"><span>Статус</span><%- include('status-badge',{value:values.status||'Запланована'}) %></div>
+      <div class="booking-preview-row"><span>Тривалість</span><strong id="durationPreview"><%= savedDuration||60 %> хв</strong></div>
+      <div class="booking-preview-row"><span>Початок</span><strong id="startPreview">—</strong></div>
+      <div class="booking-preview-row"><span>Завершення</span><strong id="endPreview">—</strong></div>
+      <div class="booking-preview-row"><span>Ціна</span><strong id="pricePreview"><%= values.agreed_price==null||values.agreed_price===""?'—':values.agreed_price+' грн' %></strong></div>
+      <p class="small text-muted mb-3" id="durationHelp"><%= editing?'Поточна узгоджена тривалість збережена; зміна послуги може змінити її.':'Тривалість фіксується при створенні. Перевірте дату й послугу.' %><%= durationEstimated?' Історична оцінка.':'' %></p>
+      <button type="submit" class="btn btn-primary w-100" <%= !hasParticipants?'disabled':'' %>><%= editing?'Зберегти зміни':'Створити запис' %></button>
+      <a href="<%= context?context.href:editing&&ux?'/consultations/'+consultationId:'/consultations' %>" class="btn btn-outline-secondary w-100 mt-2">Скасувати</a>
+      <% if(editing){ %><noscript><p class="text-danger small mt-2">Для збереження змін потрібно увімкнути JavaScript.</p></noscript><% } %>
+    </aside>
+  </div>
+</form>
+<script src="/js/consultation-form.js"></script>

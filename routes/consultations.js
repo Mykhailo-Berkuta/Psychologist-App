@@ -3,6 +3,7 @@ const router = express.Router();
 const consultationController = require("../controllers/consultationController");
 
 router.get("/consultations", consultationController.getConsultations);
+router.get("/consultations/:id", require("../controllers/consultationDetailController").getDetail);
 router.post("/consultations/:id/confirm", consultationController.confirmConsultation);
 router.post("/consultations/:id/no-show", consultationController.markNoShow);
 router.post("/consultations/:id/complete", consultationController.completeConsultation);

@@ -1,7 +1,7 @@
 "use strict";
 
 const { randomBytes } = require("node:crypto");
-const { STATUS, isActive, fail, id, cents, databaseCents, decimal, requiredText, sqlDate, transaction, dbClock } = require("./businessRules");
+const { STATUS, isActive, isBusinessError, fail, id, cents, databaseCents, decimal, requiredText, sqlDate, transaction, dbClock } = require("./businessRules");
 const { lockConsultation } = require("./bookingService");
 
 const PAYMENT_TYPES = ["Передоплата", "Оплата", "Повернення"];
@@ -31,15 +31,16 @@ function paymentMaximum(consultation, net, mode) {
   return (isActive(consultation.status) || consultation.status === STATUS.COMPLETED) && price > net ? price - net : 0n;
 }
 
+function withField(field,fn){try{return fn();}catch(error){if(isBusinessError(error)&&!error.field)error.field=field;throw error;}}
 function readPaymentInput(body = {}) {
   body = body || {};
-  const consultationId = id(body.consultation_id, "Консультація");
-  const amount = cents(body.amount, { min: 1n, label: "Сума" });
-  const date = sqlDate(body.payment_date);
-  if (!PAYMENT_TYPES.includes(body.payment_type)) fail(400, "Оберіть коректний тип оплати");
-  if (!METHODS.includes(body.payment_method)) fail(400, "Оберіть коректний спосіб оплати");
+  const consultationId = withField("consultation_id",()=>id(body.consultation_id, "Консультація"));
+  const amount = withField("amount",()=>cents(body.amount, { min: 1n, label: "Сума" }));
+  const date = withField("payment_date",()=>sqlDate(body.payment_date));
+  if (!PAYMENT_TYPES.includes(body.payment_type)) fail(400, "Оберіть коректний тип оплати","payment_type");
+  if (!METHODS.includes(body.payment_method)) fail(400, "Оберіть коректний спосіб оплати","payment_method");
   return { consultationId, amount, date, method: body.payment_method, type: body.payment_type,
-    receipt: requiredText(body.receipt_number, "Номер квитанції", 30) };
+    receipt: withField("receipt_number",()=>requiredText(body.receipt_number, "Номер квитанції", 30)) };
 }
 function newReceipt(today) { return "RCPT-" + today.slice(0, 4) + "-" + randomBytes(9).toString("hex").toUpperCase(); }
 
@@ -61,19 +62,19 @@ async function recordPayment(body) {
         "SELECT payment_id, consultation_id, origin_consultation_id, receipt_number, DATE_FORMAT(payment_date, '%Y-%m-%d') AS payment_date, amount, payment_method, payment_type FROM Payment WHERE receipt_number = ?", [input.receipt]);
       if (receipts.length) {
         if (sameReceipt(receipts[0], input)) return { paymentId: receipts[0].payment_id, alreadyRecorded: true };
-        fail(409, "Номер квитанції вже використано для іншої операції");
+        fail(409, "Номер квитанції вже використано для іншої операції","receipt_number");
       }
       const clock = await dbClock(conn);
-      if (input.date > clock.today) fail(400, "Дата оплати не може бути в майбутньому");
+      if (input.date > clock.today) fail(400, "Дата оплати не може бути в майбутньому","payment_date");
       const { net } = await ledger(conn, input.consultationId);
       if (net < 0n) fail(409, "Історична сума оплат некоректна, потрібна звірка");
       const mode = input.type === "Повернення" ? "refund" : "payment";
       if (input.type === "Передоплата" && (!isActive(consultation.status) || consultation.start_sql <= clock.now_sql)) {
-        fail(409, "Передоплата можлива лише до початку відкритої консультації");
+        fail(409, "Передоплата можлива лише до початку відкритої консультації","payment_type");
       }
       const max = paymentMaximum(consultation, net, mode);
       if (max <= 0n) fail(409, mode === "refund" ? "Немає суми, доступної до повернення" : "Оплата для цієї консультації недоступна або її вже сплачено");
-      if (input.amount > max) fail(409, (mode === "refund" ? "Перевищено доступну суму повернення: " : "Перевищено залишок до сплати: ") + decimal(max) + " грн");
+      if (input.amount > max) fail(409, (mode === "refund" ? "Перевищено доступну суму повернення: " : "Перевищено залишок до сплати: ") + decimal(max) + " грн","amount");
 
       const result = await conn.query(
         "INSERT INTO Payment (consultation_id, origin_consultation_id, payment_date, amount, payment_method, payment_type, receipt_number) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -83,7 +84,7 @@ async function recordPayment(body) {
   } catch (error) {
     // A receipt racing on a different consultation is serialized by UNIQUE.
     // Its transaction rolls back; no second payment is inserted.
-    if (error.code === "ER_DUP_ENTRY") fail(409, "Номер квитанції вже використано. Перевірте журнал оплат.");
+    if (error.code === "ER_DUP_ENTRY") fail(409, "Номер квитанції вже використано. Перевірте журнал оплат.","receipt_number");
     throw error;
   }
 }

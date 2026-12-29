@@ -1,7 +1,7 @@
 "use strict";
 
 const {
-  STATUS, isActive, fail, id, cents, databaseCents, decimal, FORM_PRICE_MAX,
+  STATUS, isActive, isBusinessError, fail, id, cents, databaseCents, decimal, FORM_PRICE_MAX,
   optionalText, requiredText, sqlDateTime, transaction, dbClock,
 } = require("./businessRules");
 const {
@@ -11,19 +11,22 @@ const {
 const { ledger } = require("./paymentService");
 const { syncRemindersForConsultation } = require("./reminderService");
 
+function withField(field,callback){
+  try{return callback();}catch(error){if(isBusinessError(error)&&!error.field)error.field=field;throw error;}
+}
 function input(body = {}, isNew = false) {
   body = body || {};
   const submittedTopics = body.topic_ids == null || body.topic_ids === "" ? [] :
     Array.isArray(body.topic_ids) ? body.topic_ids : [body.topic_ids];
-  const topics = [...new Set(submittedTopics.map(value => id(value, "Тема")))];
+  const topics = [...new Set(submittedTopics.map(value => withField("topic_ids",()=>id(value, "Тема"))))];
   if (isNew && body.status != null && body.status !== STATUS.PLANNED) fail(400, "Нова консультація має статус «Запланована»");
   if (body.cancel_reason != null && body.cancel_reason !== "") fail(400, "Для скасування використовуйте окрему дію");
   return {
-    clientId: id(body.client_id, "Клієнт"), specialistId: id(body.specialist_id, "Психолог"),
-    serviceId: id(body.service_id, "Послуга", true), start: sqlDateTime(body.consultation_date),
-    price: cents(body.agreed_price, { label: "Узгоджена ціна", ...(isNew ? { max: FORM_PRICE_MAX } : {}) }),
-    meetingPlace: optionalText(body.meeting_place, "Місце проведення", 255),
-    notes: optionalText(body.notes, "Нотатки", 500), topicIds: topics,
+    clientId: withField("client_id",()=>id(body.client_id, "Клієнт")), specialistId: withField("specialist_id",()=>id(body.specialist_id, "Психолог")),
+    serviceId: withField("service_id",()=>id(body.service_id, "Послуга", true)), start: sqlDateTime(body.consultation_date),
+    price: withField("agreed_price",()=>cents(body.agreed_price, { label: "Узгоджена ціна", ...(isNew ? { max: FORM_PRICE_MAX } : {}) })),
+    meetingPlace: withField("meeting_place",()=>optionalText(body.meeting_place, "Місце проведення", 255)),
+    notes: withField("notes",()=>optionalText(body.notes, "Нотатки", 500)), topicIds: topics,
     submittedStatus: body.status,
   };
 }
@@ -79,7 +82,7 @@ async function update(rawId, body) {
       fail(409, "Не можна змінити учасників або послугу підтвердженої, перенесеної чи оплаченої консультації");
     }
     if (priceChanged && (financial.net < 0n || data.price < financial.net || data.price > FORM_PRICE_MAX)) {
-      fail(409, "Узгоджена ціна не може бути нижчою за чисту суму оплат чи перевищувати допустиму межу");
+      fail(409, "Узгоджена ціна не може бути нижчою за чисту суму оплат чи перевищувати допустиму межу","agreed_price");
     }
     let duration = Number(current.agreed_duration_min);
     let estimated = Number(current.agreed_duration_is_estimated);
@@ -101,7 +104,7 @@ async function reschedule(rawId, body = {}) {
   body = body || {};
   const consultationId = id(rawId, "Консультація");
   const start = sqlDateTime(body.new_consultation_date, "Нова дата й час");
-  const reason = requiredText(body.reason, "Причина переносу", 255);
+  const reason = withField("reason",()=>requiredText(body.reason, "Причина переносу", 255));
   return transaction(async conn => {
     const { consultation: current, locked } = await lockExisting(conn, consultationId);
     assertOpen(current);

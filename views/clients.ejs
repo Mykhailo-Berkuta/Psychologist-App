@@ -67,7 +67,7 @@ function isoDateValue(value) {
             через <%= c.days_to_next %> дн.
           <% } %>
         </td>
-        <td class="cell-nowrap text-end" data-v="<%= Number(c.debt || 0) %>">
+        <td class="cell-nowrap text-end" data-v="<%= c.debt ?? "0.00" %>">
           <% if (Number(c.debt || 0) > 0) { %>
             <span class="text-danger fw-semibold"><%= c.debt %> грн</span>
           <% } else { %>
@@ -78,7 +78,7 @@ function isoDateValue(value) {
         </td>
         <td class="cell-nowrap text-end actions-cell">
           <div class="actions">
-            <a href="/add_consultation?client_id=<%= c.client_id %>" class="btn btn-sm btn-outline-primary">Записати</a>
+            <% if(c.status==="Активний"){ %><a href="/add_consultation?client_id=<%= c.client_id %>" class="btn btn-sm btn-outline-primary">Записати</a><% } else { %><a href="/clients/<%= c.client_id %>" class="btn btn-sm btn-outline-secondary">Картка</a><% } %>
             <div class="dropdown">
               <button type="button" class="btn btn-sm btn-light btn-more" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-label="Інші дії"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
               <ul class="dropdown-menu dropdown-menu-end">

@@ -14,34 +14,37 @@
   </a>
 
   <div class="app-nav-scroll">
-    <a class="app-nav-link<%= activePath === '/' ? ' active' : '' %>" href="/" <%= activePath === '/' ? 'aria-current="page"' : '' %>>
+    <a class="app-nav-link<%= activePath === '/' ? ' active' : '' %>" href="/" <% if(activePath === '/'){ %>aria-current="page"<% } %>>
       <i class="bi bi-speedometer2" aria-hidden="true"></i><span>Головна</span>
     </a>
 
     <div class="app-nav-group-label">ПРАКТИКА</div>
-    <a class="app-nav-link<%= routeIsActive('/consultations') ? ' active' : '' %>" href="/consultations" <%= routeIsActive('/consultations') ? 'aria-current="page"' : '' %>>
+    <% if(typeof workspaceUX!=="undefined"&&workspaceUX){ %>
+      <a class="app-nav-link<%= routeIsActive('/calendar')?' active':'' %>" href="/calendar" <% if(routeIsActive('/calendar')){ %>aria-current="page"<% } %>><i class="bi bi-calendar-week" aria-hidden="true"></i><span>Розклад</span></a>
+    <% } %>
+    <a class="app-nav-link<%= routeIsActive('/consultations') ? ' active' : '' %>" href="/consultations" <% if(routeIsActive('/consultations')){ %>aria-current="page"<% } %>>
       <i class="bi bi-calendar-check" aria-hidden="true"></i><span>Консультації</span>
     </a>
-    <a class="app-nav-link<%= routeIsActive('/reminders') ? ' active' : '' %>" href="/reminders" <%= routeIsActive('/reminders') ? 'aria-current="page"' : '' %>>
+    <a class="app-nav-link<%= routeIsActive('/reminders') ? ' active' : '' %>" href="/reminders" <% if(routeIsActive('/reminders')){ %>aria-current="page"<% } %>>
       <i class="bi bi-bell" aria-hidden="true"></i><span>Нагадування</span>
     </a>
-    <a class="app-nav-link<%= routeIsActive('/payments') ? ' active' : '' %>" href="/payments" <%= routeIsActive('/payments') ? 'aria-current="page"' : '' %>>
+    <a class="app-nav-link<%= routeIsActive('/payments') ? ' active' : '' %>" href="/payments" <% if(routeIsActive('/payments')){ %>aria-current="page"<% } %>>
       <i class="bi bi-cash-coin" aria-hidden="true"></i><span>Оплати</span>
     </a>
 
     <div class="app-nav-group-label">ЛЮДИ</div>
-    <a class="app-nav-link<%= clientIsActive ? ' active' : '' %>" href="/clients" <%= clientIsActive ? 'aria-current="page"' : '' %>>
+    <a class="app-nav-link<%= clientIsActive ? ' active' : '' %>" href="/clients" <% if(clientIsActive){ %>aria-current="page"<% } %>>
       <i class="bi bi-people" aria-hidden="true"></i><span>Клієнти</span>
     </a>
-    <a class="app-nav-link<%= routeIsActive('/specialists') ? ' active' : '' %>" href="/specialists" <%= routeIsActive('/specialists') ? 'aria-current="page"' : '' %>>
+    <a class="app-nav-link<%= routeIsActive('/specialists') ? ' active' : '' %>" href="/specialists" <% if(routeIsActive('/specialists')){ %>aria-current="page"<% } %>>
       <i class="bi bi-person-badge" aria-hidden="true"></i><span>Психологи</span>
     </a>
 
     <div class="app-nav-group-label">ДОВІДНИКИ</div>
-    <a class="app-nav-link<%= routeIsActive('/services') ? ' active' : '' %>" href="/services" <%= routeIsActive('/services') ? 'aria-current="page"' : '' %>>
+    <a class="app-nav-link<%= routeIsActive('/services') ? ' active' : '' %>" href="/services" <% if(routeIsActive('/services')){ %>aria-current="page"<% } %>>
       <i class="bi bi-journal-medical" aria-hidden="true"></i><span>Послуги</span>
     </a>
-    <a class="app-nav-link<%= routeIsActive('/topics') ? ' active' : '' %>" href="/topics" <%= routeIsActive('/topics') ? 'aria-current="page"' : '' %>>
+    <a class="app-nav-link<%= routeIsActive('/topics') ? ' active' : '' %>" href="/topics" <% if(routeIsActive('/topics')){ %>aria-current="page"<% } %>>
       <i class="bi bi-tags" aria-hidden="true"></i><span>Теми</span>
     </a>
 
@@ -56,7 +59,7 @@
       <a class="app-nav-sublink<%= routeIsActive('/stats/services') ? ' active' : '' %>" href="/stats/services">Аналіз видів послуг</a>
       <a class="app-nav-sublink<%= routeIsActive('/stats/topics') ? ' active' : '' %>" href="/stats/topics">Популярність тем</a>
     </div>
-    <a class="app-nav-link<%= routeIsActive('/reports') ? ' active' : '' %>" href="/reports" <%= routeIsActive('/reports') ? 'aria-current="page"' : '' %>>
+    <a class="app-nav-link<%= routeIsActive('/reports') ? ' active' : '' %>" href="/reports" <% if(routeIsActive('/reports')){ %>aria-current="page"<% } %>>
       <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i><span>Звіти</span>
     </a>
   </div>

@@ -1,0 +1,58 @@
+<%
+const val=name=>values[name]??"";
+const selected=(name,value)=>String(val(name))===String(value);
+const cls=name=>errorField===name?" is-invalid":"";
+const fieldError=name=>errorField===name?error:null;
+%>
+<form action="<%= editing?'/clients/'+clientId:'/add_client' %>" method="post" class="consultation-form" data-success="<%= editing?'Зміни збережено':'Клієнта додано' %>" <% if(editing){ %>data-native data-json-method="PUT"<% } %>>
+  <% if(editing){ %><input type="hidden" name="return_detail" value="1"><% } %>
+  <% if(error){ %><div class="alert alert-danger form-error" role="alert" tabindex="-1"><%= error %></div><% } %>
+  <div class="booking-layout">
+    <div>
+      <section class="app-card form-section mb-3">
+        <h2 class="h5">Клієнт і контакти</h2>
+        <div class="row g-3">
+          <div class="col-12"><label for="client-name" class="form-label">ПІБ <span class="required-mark">*</span></label>
+            <input id="client-name" class="form-control<%= cls('full_name') %>" name="full_name" value="<%= val('full_name') %>" maxlength="150" required autocomplete="name" aria-invalid="<%= errorField==='full_name' %>">
+            <% if(fieldError("full_name")){ %><div class="invalid-feedback"><%= error %></div><% } %>
+          </div>
+          <div class="col-md-6"><label for="client-phone" class="form-label">Телефон <span class="required-mark">*</span></label>
+            <input id="client-phone" type="tel" class="form-control<%= cls('phone') %>" name="phone" value="<%= val('phone') %>" maxlength="20" pattern="(?=(?:[^0-9]*[0-9]){10,13}[^0-9]*$)\+?[0-9\(\) \-]+" required autocomplete="tel" aria-invalid="<%= errorField==='phone' %>">
+            <div class="form-text">10–13 цифр, можна з +, пробілами або дефісами.</div>
+            <% if(fieldError("phone")){ %><div class="invalid-feedback"><%= error %></div><% } %>
+          </div>
+          <div class="col-md-6"><label for="client-email" class="form-label">Email</label>
+            <input id="client-email" type="email" name="email" class="form-control<%= cls('email') %>" value="<%= val('email') %>" maxlength="255" autocomplete="email" aria-invalid="<%= errorField==='email' %>">
+            <% if(fieldError("email")){ %><div class="invalid-feedback"><%= error %></div><% } %>
+          </div>
+          <div class="col-md-6"><label for="client-contact" class="form-label">Бажаний спосіб зв'язку</label>
+            <select id="client-contact" name="contact_method" class="form-select<%= cls('contact_method') %>" required>
+              <% ["Телефон","Telegram","Email"].forEach(method=>{ %><option value="<%= method %>" <%= selected('contact_method',method)?'selected':'' %>><%= method %></option><% }); %>
+            </select>
+            <% if(fieldError("contact_method")){ %><div class="invalid-feedback"><%= error %></div><% } %>
+          </div>
+          <div class="col-md-6"><label for="client-status" class="form-label">Статус</label>
+            <select id="client-status" name="status" class="form-select<%= cls('status') %>" required>
+              <% ["Активний","На паузі","Завершив терапію"].forEach(status=>{ %><option value="<%= status %>" <%= selected('status',status)?'selected':'' %>><%= status %></option><% }); %>
+            </select>
+            <% if(fieldError("status")){ %><div class="invalid-feedback"><%= error %></div><% } %>
+          </div>
+        </div>
+      </section>
+      <details class="app-card booking-optional mb-3" <%= values.birth_date||values.gender||values.contact_source||["birth_date","gender","contact_source","registration_date"].includes(errorField)?'open':'' %>>
+        <summary><strong>Додаткові відомості</strong><small> Дата народження, стать, джерело та дата реєстрації</small></summary>
+        <div class="booking-optional-body row g-3">
+          <div class="col-md-6"><label for="client-birth" class="form-label">Дата народження</label><input id="client-birth" type="date" name="birth_date" class="form-control<%= cls('birth_date') %>" value="<%= val('birth_date') %>" min="1900-01-01" max="<%= todayDate %>"><% if(fieldError("birth_date")){ %><div class="invalid-feedback"><%= error %></div><% } %></div>
+          <div class="col-md-6"><label for="client-gender" class="form-label">Стать</label><select id="client-gender" name="gender" class="form-select<%= cls('gender') %>"><option value="">Не вказано</option><% ["Жінка","Чоловік","Інше"].forEach(gender=>{ %><option value="<%= gender %>" <%= selected('gender',gender)?'selected':'' %>><%= gender %></option><% }); %></select><% if(fieldError("gender")){ %><div class="invalid-feedback"><%= error %></div><% } %></div>
+          <div class="col-md-6"><label for="client-source" class="form-label">Джерело звернення</label><input id="client-source" name="contact_source" class="form-control<%= cls('contact_source') %>" value="<%= val('contact_source') %>" maxlength="100" list="contactSources"><datalist id="contactSources"><option value="Instagram"></option><option value="Telegram"></option><option value="Facebook"></option><option value="Сайт"></option><option value="Рекомендація"></option></datalist><% if(fieldError("contact_source")){ %><div class="invalid-feedback"><%= error %></div><% } %></div>
+          <div class="col-md-6"><label for="client-registration" class="form-label">Дата реєстрації</label><input id="client-registration" type="date" name="registration_date" class="form-control<%= cls('registration_date') %>" value="<%= val('registration_date') %>" max="<%= todayDate %>" required><% if(fieldError("registration_date")){ %><div class="invalid-feedback"><%= error %></div><% } %></div>
+        </div>
+      </details>
+    </div>
+    <aside class="app-card booking-preview"><h2 class="h5">Збереження картки</h2><p class="small text-muted">Поля, позначені *, обов'язкові. Інші дані можна доповнити пізніше. Дата реєстрації: <%= fmtDate(val('registration_date')) %>.</p>
+      <button type="submit" class="btn btn-primary w-100"><%= editing?'Зберегти зміни':'Додати клієнта' %></button>
+      <a href="<%= editing?'/clients/'+clientId:'/clients' %>" class="btn btn-outline-secondary w-100 mt-2">Скасувати</a>
+      <% if(editing){ %><noscript><p class="small text-danger mt-2">Для збереження потрібно увімкнути JavaScript.</p></noscript><% } %>
+    </aside>
+  </div>
+</form>
