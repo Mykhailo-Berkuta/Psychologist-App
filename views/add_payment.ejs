@@ -16,7 +16,7 @@
   <div class="editor-field editor-field--wide">
     <label class="form-label" for="paymentConsultation">Консультація</label>
     <select class="form-select" id="paymentConsultation" name="consultation_id" required aria-invalid="<%= fieldError==='consultation_id' %>">
-      <% if(selectedConsultationId==null){ %><option value="" selected>Оберіть консультацію</option><% } %>
+      <option value="" <%= selectedConsultationId==null?'selected':'' %>>Оберіть консультацію</option>
       <% consultations.forEach(function(c) { %>
         <option value="<%= c.consultation_id %>" data-max="<%= c.max_amount %>" data-net="<%= c.net_paid %>" data-price="<%= c.agreed_price %>" data-type="<%= c.default_type %>" <%= Number(c.consultation_id) === Number(selectedConsultationId) ? "selected" : "" %>><%= c.client_name %> — <%= fmtDateTime(c.consultation_date) %> — <%= c.status %></option>
       <% }); %>
@@ -29,7 +29,7 @@
   </div>
   <div class="editor-field">
     <label class="form-label" for="paymentAmount">Сума (грн)</label>
-    <input type="number" class="form-control <%= fieldError==='amount'?'is-invalid':'' %>" aria-invalid="<%= fieldError==='amount' %>" id="paymentAmount" name="amount" step="0.01" min="0.01" max="<%= typeof maxAmount!=="undefined"?maxAmount:amount %>" value="<%= amount %>" required>
+    <input type="number" class="form-control <%= fieldError==='amount'?'is-invalid':'' %>" aria-invalid="<%= fieldError==='amount' %>" id="paymentAmount" name="amount" aria-describedby="maximumLabel ledgerLabel" step="0.01" min="0.01" max="<%= typeof maxAmount!=="undefined"?maxAmount:amount %>" value="<%= amount %>" required>
   </div>
   <div class="editor-field">
     <label class="form-label" for="payment-method">Спосіб <%= mode === "refund" ? "повернення" : "оплати" %></label>
@@ -64,17 +64,17 @@
 const paymentConsultation = document.getElementById("paymentConsultation");
 const paymentAmount = document.getElementById("paymentAmount");
 const paymentType = document.getElementById("paymentType");
-function selectPaymentLimits(resetAmount) {
+function selectPaymentLimits(selectionChanged) {
   const choice = paymentConsultation.options[paymentConsultation.selectedIndex];
+  if (selectionChanged) paymentAmount.value = "";
   if (!choice||!choice.value) {paymentAmount.removeAttribute("max");document.getElementById("maximumLabel").textContent="Спочатку оберіть консультацію.";document.getElementById("ledgerLabel").textContent="";return;}
   paymentAmount.max = choice.dataset.max;
-  if (resetAmount) paymentAmount.value = choice.dataset.max;
-  document.getElementById("maximumLabel").textContent = "Доступна сума: " + choice.dataset.max + " грн (сервер перевірить перед записом)";
+  document.getElementById("maximumLabel").textContent = "Доступна сума: " + choice.dataset.max + " грн (вкажіть фактичну суму; сервер перевірить її перед записом)";
   document.getElementById("ledgerLabel").textContent = "Узгоджено: " + choice.dataset.price + " грн · Нетто: " + choice.dataset.net + " грн";
   if (paymentType) {
     const prepayment=Array.from(paymentType.options).find(o=>o.value==="Передоплата");
     if(prepayment)prepayment.disabled=choice.dataset.type!=="Передоплата";
-    if(resetAmount||paymentType.value==="Передоплата"&&prepayment?.disabled)paymentType.value=choice.dataset.type;
+    if(selectionChanged||paymentType.value==="Передоплата"&&prepayment?.disabled)paymentType.value=choice.dataset.type;
   }
 }
 paymentConsultation.addEventListener("change", () => selectPaymentLimits(true));

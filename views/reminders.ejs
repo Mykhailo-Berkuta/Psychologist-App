@@ -1,4 +1,5 @@
 <%- include('partials/header', {title: 'Нагадування'}) %>
+<% const legacySent = reminders.filter(r=>(r.display_status||r.delivery_status)==="Надіслано"&&!r.simulated_at).length; %>
 <div class="page-header">
   <div>
     <h1>Нагадування</h1>
@@ -7,7 +8,7 @@
 </div>
 <dl class="reminder-summary mb-3" aria-label="Підсумок нагадувань">
   <div class="reminder-summary-item"><dt><span class="status-indicator status-indicator--warning"></span>Очікує</dt><dd><%= summary["Очікує"] %></dd></div>
-  <div class="reminder-summary-item"><dt><span class="status-indicator status-indicator--success"></span>Імітація</dt><dd><%= summary["Надіслано"] %></dd></div>
+  <div class="reminder-summary-item"><dt><span class="status-indicator status-indicator--success"></span><%= legacySent?'Імітація / історичні':'Імітація' %></dt><dd><%= summary["Надіслано"] %></dd><% if(legacySent){ %><small class="cell-sub">Історичних: <%= legacySent %></small><% } %></div>
   <div class="reminder-summary-item"><dt><span class="status-indicator status-indicator--danger"></span>Помилка</dt><dd><%= summary["Помилка"] %></dd></div>
   <% if (summary["Обробляється"] !== undefined) { %>
     <div class="reminder-summary-item"><dt><span class="status-indicator"></span>Обробляється</dt><dd><%= summary["Обробляється"] %></dd></div>
@@ -17,59 +18,58 @@
 </dl>
 <div class="simulation-notice" role="note">
   <span class="notice-symbol"><i class="bi bi-info-circle" aria-hidden="true"></i></span>
-  <div><strong>Режим імітації</strong><p>Нагадування не доставляються клієнтам: виконується лише локальна імітація (у консоль — ідентифікатор і канал, без контактів/тексту). Невизначений результат не повторюється автоматично. Для реальної доставки потрібно підключити SMS/Telegram/Email-сервіс.</p></div>
+  <div><strong>Режим імітації</strong><p>Нагадування не доставляються клієнтам; локально реєструються лише ID і канал, без контактів чи тексту. Обліковий статус «Надіслано» не підтверджує доставку; для історичних записів час і факт імітації можуть бути невідомі. Невизначений результат не повторюється автоматично. Реальна доставка потребує окремого SMS/Telegram/Email-сервісу.</p></div>
 </div>
-<div class="list-results">
-<div class="table-responsive app-card p-0 list-table">
-  <table class="table" data-psf data-search="1,7" data-hint="ПІБ клієнта або текст нагадування" data-filters='[{"col":6,"type":"list","label":"Статус"},{"col":4,"type":"list","label":"Канал"},{"col":3,"type":"list","label":"Тип"},{"col":2,"type":"daterange","label":"Дата консультації"}]'>
-    <thead>
-      <tr>
-        <th class="col-id cell-nowrap text-end" data-sort="num">ID</th>
-        <th class="cell-long" data-sort="text">Клієнт</th>
-        <th class="cell-nowrap" data-sort="date">Консультація (дата й час)</th>
-        <th class="cell-nowrap" data-sort="text">Тип</th>
-        <th class="cell-nowrap" data-sort="text">Канал</th>
-        <th class="cell-nowrap" data-sort="date">План / спроба / імітація</th>
-        <th class="cell-nowrap" data-sort="text">Статус</th>
-        <th class="cell-long--message" data-sort="text">Текст</th>
-        <th class="cell-nowrap text-end actions-cell">Дії</th>
-      </tr>
-    </thead>
+<div class="list-results reminders-journal-results"><div class="table-responsive app-card p-0 list-table">
+  <table class="table table-compact operations-journal reminders-journal" data-psf data-search="0,4" data-hint="ПІБ клієнта або текст нагадування"
+    data-filters='[{"col":3,"type":"list","label":"Статус (обліковий)"},{"key":"channel","type":"list","label":"Канал"},{"col":1,"type":"list","label":"Тип"},{"key":"consultation","type":"daterange","label":"Дата консультації"}]'
+    data-extra-sorts='[{"key":"id","type":"num","label":"ID нагадування"},{"key":"consultation","type":"date","label":"Дата консультації"},{"key":"channel","type":"text","label":"Канал"}]'>
+    <colgroup><col class="reminder-col-client"><col class="reminder-col-type"><col class="reminder-col-time"><col class="reminder-col-status"><col class="reminder-col-message"><col class="reminder-col-actions"></colgroup>
+    <thead><tr>
+      <th scope="col" data-sort="text">Клієнт / консультація</th>
+      <th scope="col" data-sort="text" data-sort-label="Тип нагадування">Тип / канал</th>
+      <th scope="col" data-sort="date" data-sort-label="Плановий або старий час">Час нагадування</th>
+      <th scope="col" data-sort="text" data-sort-label="Обліковий статус">Статус</th>
+      <th scope="col" data-sort="text">Повідомлення</th>
+      <th scope="col" class="text-end actions-cell">Дії</th>
+    </tr></thead>
     <tbody>
-      <% if (reminders.length) { reminders.forEach(function(reminder) { %>
-        <tr>
-          <td class="col-id cell-nowrap text-end"><%= reminder.reminder_id %></td>
-          <td class="cell-long"><div class="cell-clamp" title="<%= reminder.client_name %>"><%= reminder.client_name %></div></td>
-          <td class="cell-nowrap" data-v="<%= reminder.consultation_date_iso %>"><%= fmtDateTime(reminder.consultation_date) %></td>
-          <td class="cell-nowrap"><%= reminder.reminder_type %></td>
-          <td class="cell-nowrap"><%- include('partials/status-badge', {value: reminder.channel}) %></td>
-          <td class="cell-nowrap" data-v="<%= reminder.scheduled_at || reminder.sent_time_iso %>">
-            <% if (reminder.display_status === undefined) { %><%= fmtDateTime(reminder.sent_time) %>
-            <% } else if (!reminder.scheduled_at) { %><div>Старий час: <%= fmtDateTime(reminder.sent_time) %></div><div class="cell-sub">План/факт не підтверджено</div>
-            <% } else { %>
-              <div>План: <%= fmtDateTime(reminder.scheduled_at) %></div>
-              <% if (reminder.attempt_started_at) { %><div class="cell-sub">Спроба: <%= fmtDateTime(reminder.attempt_started_at) %> (#<%= reminder.attempt_count %>)</div><% } %>
-              <% if (reminder.simulated_at) { %><div class="cell-sub">Імітація: <%= fmtDateTime(reminder.simulated_at) %></div><% } %>
-            <% } %>
-          </td>
-          <td class="cell-nowrap"><%- include('partials/status-badge', {value: reminder.display_status || reminder.delivery_status}) %></td>
-          <td class="cell-long--message"><div class="cell-clamp" title="<%= reminder.message_text %>"><%= reminder.message_text %></div></td>
-          <td class="cell-nowrap text-end actions-cell">
-            <div class="actions">
-            <% if (reminder.can_retry === undefined ? reminder.delivery_status === "Помилка" : Number(reminder.can_retry)) { %>
-              <button type="button" class="btn btn-sm btn-icon btn-soft-warning" data-reminder-id="<%= reminder.reminder_id %>" title="Повторна імітація відправки" aria-label="Повторити (тест)" data-ui-action="retry-reminder"><i class="bi bi-send" aria-hidden="true"></i></button>
-            <% } %>
-            </div>
-          </td>
-        </tr>
-      <% }); } %>
+    <% reminders.forEach(r=>{
+      const state=r.display_status||r.delivery_status;
+      const statusText=state==="Надіслано"?(r.simulated_at?"Імітація":"Старий «Надіслано»"):state;
+      const message=String(r.message_text??"");
+      const retry=state==="Помилка"&&Boolean(Number(r.can_retry));
+    %>
+      <tr data-reminder-row="<%= r.reminder_id %>" data-psf-id="<%= r.reminder_id %>" data-psf-channel="<%= r.channel??'' %>" data-psf-consultation="<%= r.consultation_date_iso??'' %>">
+        <td data-v="<%= r.client_name??'' %>">
+          <div class="cell-clamp operation-name" title="<%= r.client_name %>"><% if(r.client_id){ %><a href="/clients/<%= r.client_id %>" class="table-detail-link"><%= r.client_name %></a><% }else{ %><%= r.client_name %><% } %></div>
+          <div class="cell-sub operation-context"><% if(r.consultation_id){ %><a href="/consultations/<%= r.consultation_id %>" title="Деталі консультації №<%= r.consultation_id %>"><%= fmtDateTime(r.consultation_date) %></a><% }else{ %><%= fmtDateTime(r.consultation_date) %><% } %></div>
+        </td>
+        <td data-v="<%= r.reminder_type??'' %>"><div class="operation-name"><%= r.reminder_type %></div><div class="cell-sub operation-context"><%= r.channel %></div></td>
+        <td class="operation-time" data-v="<%= r.scheduled_at||r.sent_time_iso||'' %>">
+          <% if(r.scheduled_at){ %><div><span class="operation-time-label">План:</span> <strong><%= fmtDateTime(r.scheduled_at) %></strong></div>
+          <% }else{ %><div><span class="operation-time-label">Старий час:</span> <%= fmtDateTime(r.sent_time) %></div><div class="cell-sub">План/факт не підтверджено</div><% } %>
+          <% if(r.attempt_started_at){ %><div class="cell-sub"><span class="operation-time-label">Спроба:</span> <%= fmtDateTime(r.attempt_started_at) %><% if(r.attempt_count!=null){ %> (#<%= r.attempt_count %>)<% } %></div>
+          <% }else if(Number(r.attempt_count)>0){ %><div class="cell-sub">Спроб: <%= r.attempt_count %> · час невідомий</div><% } %>
+          <% if(r.simulated_at){ %><div class="cell-sub"><span class="operation-time-label">Імітація:</span> <%= fmtDateTime(r.simulated_at) %></div><% } %>
+        </td>
+        <td data-v="<%= state??'' %>">
+          <%- include('partials/status-badge',{value:statusText}) %>
+          <% if(state==="Невідомий результат"){ %><div class="cell-sub operation-context">Без повтору</div><% } %>
+          <% if(state==="Надіслано"&&!r.simulated_at){ %><div class="cell-sub operation-context">Факт не підтверджено</div><% } %>
+        </td>
+        <td data-v="<%= message %>" class="reminder-message">
+          <% if(message){ %><details class="message-details"><summary aria-label="Розгорнути або згорнути текст нагадування №<%= r.reminder_id %>"><span class="message-preview" aria-hidden="true"><%= message %></span><span class="message-toggle" aria-hidden="true"><span class="message-expand">Повний текст</span><span class="message-collapse">Згорнути текст</span><i class="bi bi-chevron-down" aria-hidden="true"></i></span></summary><p class="message-full"><%= message %></p></details><% }else{ %><span class="text-muted">—</span><% } %>
+        </td>
+        <td class="text-end actions-cell">
+          <% if(retry){ %><button type="button" class="btn btn-sm btn-icon btn-soft-warning" data-reminder-id="<%= r.reminder_id %>" title="Повторна імітація відправки" aria-label="Повторити (тест)" data-ui-action="retry-reminder"><i class="bi bi-send" aria-hidden="true"></i></button><% }else{ %><span class="operation-no-action text-muted" aria-label="Повтор недоступний">—</span><% } %>
+        </td>
+      </tr>
+    <% }); %>
     </tbody>
-    <% if (!reminders.length) { %>
-      <tfoot><tr><td colspan="9" class="py-4">Записів немає</td></tr></tfoot>
-    <% } %>
+    <% if(!reminders.length){ %><tfoot><tr><td colspan="6" class="py-4">Записів немає</td></tr></tfoot><% } %>
   </table>
-</div>
-</div>
+</div></div>
 
 <script<% if(typeof cspNonce==='string'){ %> nonce="<%= cspNonce %>"<% } %>>
 async function retryReminder(button) {

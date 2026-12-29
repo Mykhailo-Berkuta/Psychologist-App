@@ -22,8 +22,11 @@ async function getConsultationOptions(mode) {
 exports.getPayments = async (req, res, next) => {
   try {
     const payments = await runDBCommand(
-      "SELECT p.payment_id,p.receipt_number,cl.full_name AS client_name,c.consultation_date,DATE_FORMAT(p.payment_date, '%Y-%m-%d') AS payment_date,p.amount,p.payment_method,p.payment_type," +
-      "p.consultation_id,p.origin_consultation_id FROM Payment p JOIN Consultation c ON c.consultation_id=p.consultation_id " +
+      "SELECT p.payment_id,p.receipt_number,cl.client_id,cl.full_name AS client_name,c.consultation_date,DATE_FORMAT(p.payment_date, '%Y-%m-%d') AS payment_date,p.amount,p.payment_method,p.payment_type," +
+      "p.consultation_id,p.origin_consultation_id,origin.consultation_id AS origin_id,DATE_FORMAT(origin.consultation_date,'%Y-%m-%d %H:%i') AS origin_date," +
+      "(p.origin_consultation_id IS NOT NULL AND origin.consultation_id IS NULL) AS origin_scope_mismatch " +
+      "FROM Payment p JOIN Consultation c ON c.consultation_id=p.consultation_id " +
+      "LEFT JOIN Consultation origin ON origin.consultation_id=p.origin_consultation_id AND origin.client_id=c.client_id " +
       "JOIN Client cl ON cl.client_id=c.client_id ORDER BY p.payment_date DESC,p.payment_id DESC");
     res.render("payments", { payments });
   } catch (error) { next(error); }
@@ -35,7 +38,7 @@ exports.showAddForm = async (req,res,next) => {
     const mode = req.query.mode === "refund" ? "refund" : "payment";
     const requested = req.query.consultation_id == null ? null : id(req.query.consultation_id,"Консультація");
     const consultations = await getConsultationOptions(mode);
-    const selected = requested == null ? consultations[0] : consultations.find(row => Number(row.consultation_id) === requested);
+    const selected = requested == null ? null : consultations.find(row => Number(row.consultation_id) === requested);
     if(requested!=null&&!selected){
       const rows=await runDBCommand("SELECT consultation_id FROM Consultation WHERE consultation_id=?",[requested]);
       return res.status(rows.length?409:404).render("error",{title:"Операція недоступна",message:rows.length?(mode==="refund"?"Для цієї консультації немає доступної суми повернення.":"Ця консультація не потребує або не приймає оплату."):"Консультацію не знайдено."});

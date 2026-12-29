@@ -646,6 +646,38 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
       assert(sourceDetail.includes("не входять у цей баланс")&&sourceDetail.includes(receipt));
       assert((await expect("/consultations/"+successor,undefined,200,"GET")).text.includes(receipt));
       await expect("/consultations/2147483647",undefined,404,"GET");
+      // Both general entry points require an explicit consultation and amount.
+      // Contextual prefill and native rejection drafts retain the old contract.
+      const beforePayments=await query("SELECT * FROM Payment ORDER BY payment_id");
+      for(const mode of ["payment","refund"]){
+        const form=(await expect("/add_payment?mode="+mode,undefined,200,"GET")).text;
+        assert(form.includes('<option value="" selected>Оберіть консультацію</option>'));
+        assert(/id="paymentAmount"[^>]*value=""/.test(form),"Generic form must not prefill an amount");
+        const missing=await expect("/add_payment",{...payment(successor,"1.23",mode==="refund"?"Повернення":"Оплата"),consultation_id:""},400);
+        assert.equal(missing.json.field,"consultation_id");
+      }
+      const contextual=(await expect("/add_payment?consultation_id="+successor,undefined,200,"GET")).text;
+      assert(/id="paymentAmount"[^>]*value="874.75"/.test(contextual),"Contextual amount must remain prefilled");
+      assert.deepEqual(await query("SELECT * FROM Payment ORDER BY payment_id"),beforePayments);
+
+      // Historical edge cases on the verified private database only. The
+      // actual amount stays positive in storage and a cross-client origin is
+      // deliberately NOT exposed as a clickable source.
+      const journalCurrent=await legacy(0,0,"2018-03-03T10:00","100.00","Скасована");
+      const journalForeign=await legacy(1,1,"2018-03-04T10:00","100.00","Скасована");
+      const journalFixtures={journalCurrent,journalForeign,orig,successor};
+      journalFixtures.mismatch=(await query("INSERT INTO Payment(consultation_id,origin_consultation_id,payment_date,amount,payment_method,payment_type,receipt_number) VALUES(?,?,'2018-03-05',20.25,'Картка','Передоплата','UX-JOURNAL-MISMATCH')",[journalCurrent,journalForeign])).insertId;
+      journalFixtures.unknown=(await query("INSERT INTO Payment(consultation_id,payment_date,amount,payment_method,payment_type,receipt_number) VALUES(?,'2018-03-05',15.50,'Переказ','Оплата','UX-JOURNAL-UNKNOWN')",[journalCurrent])).insertId;
+      await query("UPDATE Payment SET origin_consultation_id=NULL WHERE payment_id=?",[journalFixtures.unknown]);
+      journalFixtures.refund=(await query("INSERT INTO Payment(consultation_id,payment_date,amount,payment_method,payment_type,receipt_number) VALUES(?,'2018-03-06',10.25,'Готівка','Повернення','UX-JOURNAL-REFUND')",[journalCurrent])).insertId;
+      journalFixtures.message="Synthetic reminder "+ "VeryLongPreview ".repeat(14)+"<QA_MESSAGE_END>";
+      journalFixtures.legacyReminder=(await query("INSERT INTO Reminder(consultation_id,reminder_type,channel,sent_time,delivery_status,message_text) VALUES(?,'За добу','Telegram','2018-03-02 10:00','Надіслано',?)",[journalCurrent,journalFixtures.message])).insertId;
+      journalFixtures.uncertainReminder=(await query("INSERT INTO Reminder(consultation_id,reminder_type,channel,sent_time,scheduled_at,attempt_started_at,attempt_count,delivery_status,dispatch_state,message_text) VALUES(?,'За годину','Email','2018-03-03 09:00','2018-03-03 09:00','2018-03-03 09:01',2,'Помилка','unknown','Synthetic uncertain')",[journalCurrent])).insertId;
+      const ledgerPage=(await expect("/payments",undefined,200,"GET")).text;
+      assert(ledgerPage.includes("Потрібна звірка зв'язку")&&ledgerPage.includes("Історичний платіж")&&ledgerPage.includes("−10.25"));
+      const remindersPage=(await expect("/reminders",undefined,200,"GET")).text;
+      assert(remindersPage.includes("План/факт не підтверджено")&&remindersPage.includes("Старий «Надіслано»")&&remindersPage.includes("&lt;QA_MESSAGE_END&gt;")&&!remindersPage.includes("<QA_MESSAGE_END>"));
+      assert.equal((await row("SELECT amount FROM Payment WHERE payment_id=?",[journalFixtures.refund])).amount,"10.25");
       // Browser test uses only this already verified synthetic instance.
       if(process.env.UX_BROWSER_TEST==="1"){
         const cancelFixture=await create(5,2,date(54,"12:00"),{service_id:String(calendarServiceId)});
@@ -690,7 +722,7 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
           }else assert.fail("Unexpected synthetic workflow phase");
         };
         await ux.test("real Edge desktop/tablet/mobile, CSP/CSRF login, actions, forms and logout",async()=>{
-          await require("./uxBrowser").runBrowser({base,loginName:"step2-test",password,day:nextDay,calendarPath,clientId:clients[0],specialistId:specialists[0],serviceId:calendarServiceId,otherClientId:clients[5],conflictDate,detailId:overnight,receipt,privateNote,cancelFixture,securityFixtures,flowDate,flowDb,today});
+          await require("./uxBrowser").runBrowser({base,loginName:"step2-test",password,day:nextDay,calendarPath,clientId:clients[0],specialistId:specialists[0],serviceId:calendarServiceId,otherClientId:clients[5],conflictDate,detailId:overnight,receipt,privateNote,cancelFixture,securityFixtures,journalFixtures,flowDate,flowDb,today});
           assert.equal((await cRow(cancelFixture)).status,"Скасована");
           assert.equal(await net(cancelFixture),"75.00");
           assert.equal((await cRow(securityFixtures.confirm)).status,"Підтверджена");

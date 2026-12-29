@@ -1878,3 +1878,62 @@ th[aria-sort="ascending"] .psf-sort-arrow,th[aria-sort="descending"] .psf-sort-a
 @media(max-width:575.98px) {
   .psf-toolbar .psf-extra-sort {flex:1 1 100%;width:100%;}
 }
+
+/* Compact reminder queue and immutable payment journal. Real table width
+   fits the desktop workspace; small screens keep intentional table scrolling. */
+.list-table .operations-journal {
+  width:100%;table-layout:fixed;
+}
+.list-table .reminders-journal {min-width:900px;}
+.list-table .payments-journal {min-width:790px;}
+.reminders-journal .reminder-col-client {width:20%;}
+.reminders-journal .reminder-col-type {width:11%;}
+.reminders-journal .reminder-col-time {width:23%;}
+.reminders-journal .reminder-col-status {width:15%;}
+.reminders-journal .reminder-col-message {width:24%;}
+.reminders-journal .reminder-col-actions {width:7%;}
+.payments-journal .payment-col-date {width:20%;}
+.payments-journal .payment-col-client {width:27%;}
+.payments-journal .payment-col-amount {width:20%;}
+.payments-journal .payment-col-method {width:12%;}
+.payments-journal .payment-col-origin {width:21%;}
+.list-table .operations-journal :is(th,td) {
+  min-width:0;max-width:none;white-space:normal;overflow-wrap:anywhere;
+}
+.list-table .operations-journal > :not(caption) > * > * {
+  padding:10px 9px;vertical-align:middle;
+}
+.list-table .operations-journal .actions-cell {
+  position:static;box-shadow:none;min-width:0;
+}
+.operations-journal .cell-clamp {max-width:100%;overflow-wrap:anywhere;}
+.operations-journal .operation-name {font-weight:600;line-height:1.36;}
+.operations-journal .operation-context {margin-top:4px;line-height:1.4;}
+.operations-journal .operation-context a {text-decoration:none;font-weight:500;}
+.operations-journal .operation-context a:hover,.operations-journal .operation-context a:focus-visible {text-decoration:underline;}
+.operations-journal .operation-time {font-variant-numeric:tabular-nums;}
+.operations-journal .operation-time strong {font-weight:600;}
+.operations-journal .operation-time-label {color:var(--app-muted);font-size:.78rem;font-weight:500;}
+.operations-journal .operation-time .cell-sub {margin-top:3px;}
+.operations-journal .operation-head-note {display:block;color:var(--app-muted);font-size:.7rem;font-weight:400;line-height:1.25;}
+.operations-journal .payment-movement {font-size:1rem;line-height:1.3;letter-spacing:-.015em;overflow-wrap:anywhere;}
+.operations-journal .operation-warning {font-weight:550;}
+.operations-journal .badge-status {max-width:100%;white-space:normal;overflow-wrap:normal;}
+.reminders-journal .message-details {margin:0;min-width:0;}
+.reminders-journal .message-details summary {list-style:none;cursor:pointer;min-height:32px;border-radius:4px;}
+.reminders-journal .message-details summary::-webkit-details-marker {display:none;}
+.reminders-journal .message-details summary:focus-visible {outline:2px solid var(--app-primary);outline-offset:2px;}
+.reminders-journal .message-preview {
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  overflow:hidden;overflow-wrap:anywhere;line-height:1.38;color:var(--app-text);
+}
+.reminders-journal .message-toggle {
+  display:flex;align-items:center;gap:5px;width:max-content;max-width:100%;
+  font-size:.75rem;font-weight:550;color:var(--app-primary-dark);margin-top:4px;
+}
+.reminders-journal .message-toggle i {font-size:.7rem;}
+.reminders-journal .message-details summary:hover .message-toggle {text-decoration:underline;}
+.reminders-journal .message-collapse,.reminders-journal .message-details[open] .message-preview,.reminders-journal .message-details[open] .message-expand {display:none;}
+.reminders-journal .message-details[open] .message-collapse {display:inline;}
+.reminders-journal .message-details[open] .message-toggle i {transform:rotate(180deg);}
+.reminders-journal .message-full {margin:7px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem;line-height:1.48;}

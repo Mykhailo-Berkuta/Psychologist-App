@@ -43,7 +43,7 @@ function connect(endpoint,port){
     },{once:true});
   });
 }
-async function runBrowser({base,loginName,password,day,calendarPath,clientId,specialistId,serviceId,otherClientId,conflictDate,detailId,receipt,privateNote,cancelFixture,securityFixtures,flowDate,flowDb,today}){
+async function runBrowser({base,loginName,password,day,calendarPath,clientId,specialistId,serviceId,otherClientId,conflictDate,detailId,receipt,privateNote,cancelFixture,securityFixtures,journalFixtures,flowDate,flowDb,today}){
   assert.equal(process.env.BUSINESS_TEST_ISOLATED,"1");
   const target=new URL(base);
   assert.equal(target.hostname,"127.0.0.1");assert(Number(target.port)>1024&&Number(target.port)!==3000);
@@ -302,6 +302,82 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
         assert(ring.focused&&ring.outline==="solid"&&ring.width>=2&&ring.offset<=-ring.width&&ring.visible>10&&ring.full&&ring.underline,"Clamped link lost keyboard indication or title "+JSON.stringify(ring));
       }
     }
+    // The two compact operational journals must genuinely fit the desktop
+    // workspace, with narrow-screen scroll controls (not overflow masking).
+    for(const [route,selector,count] of [["/reminders",".reminders-journal",6],["/payments",".payments-journal",5]]){
+      for(const [width,height] of [[1440,900],[1280,800],[768,900],[360,800]]){
+        await verifyWidth(width,height,route);
+        const measured=await evaluate(`(()=>{const t=document.querySelector(${JSON.stringify(selector)}),w=t.closest('.table-responsive'),rect=w.getBoundingClientRect(),heads=[...t.tHead.rows[0].cells],rows=[...t.tBodies[0].rows],heights=rows.map(r=>Math.round(r.getBoundingClientRect().height)).sort((a,b)=>a-b);
+          const inside=(a,b)=>a.left>=b.left-1&&a.right<=b.right+1;
+          const amountsFit=rows.every(row=>[...row.querySelectorAll('.payment-movement,[data-ui-action=retry-reminder]')].every(el=>{const range=document.createRange();range.selectNodeContents(el);const cell=el.closest('td').getBoundingClientRect();return inside(el.getBoundingClientRect(),cell)&&[...range.getClientRects()].every(r=>inside(r,cell));}));
+          return {headers:heads.length,allRows:rows.every(r=>r.cells.length===heads.length),client:w.clientWidth,scroll:w.scrollWidth,barHidden:w.previousElementSibling.hidden,overflowX:getComputedStyle(w).overflowX,allVisible:heads.every(h=>inside(h.getBoundingClientRect(),rect)),amountsFit,medianRow:heights[Math.floor(heights.length/2)],rowCount:rows.length};})()`);
+        assert(measured.headers===count&&measured.allRows&&measured.amountsFit,"Operation journal content/column integrity "+route+" "+JSON.stringify(measured));
+        if(width>=1280){
+          assert(measured.scroll<=measured.client+2&&measured.barHidden&&measured.allVisible&&!["hidden","clip"].includes(measured.overflowX),"Desktop operation journal must fit "+route+" "+JSON.stringify(measured));
+          console.log("Operation journal desktop "+route+" "+width+" "+JSON.stringify(measured));
+          if(width===1280)await captureForReview(route.slice(1)+"-journal-1280");
+        }else assert(measured.scroll>measured.client+2&&!measured.barHidden,"Narrow operation journal must retain scroll controls");
+        const reachable=await evaluate(`(()=>[...document.querySelectorAll(${JSON.stringify(selector+" thead th")})].map(h=>{h.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});const b=h.querySelector('button')||h,r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}))()`);
+        assert(reachable.length===count&&reachable.every(Boolean),"Operation journal heading unreachable "+route+" "+JSON.stringify(reachable));
+      }
+      await verifyWidth(1280,800,route);
+      // Verify every original filter against its exact physical or named
+      // metadata (including positive amount magnitude, and separate dates).
+      const filters=await evaluate(`(()=>{const t=document.querySelector(${JSON.stringify(selector)}),defs=JSON.parse(t.dataset.filters),rows=[...t.tBodies[0].rows],bar=document.querySelector('.psf-toolbar');
+        const raw=(r,d)=>d.key?r.getAttribute('data-psf-'+d.key):r.cells[d.col].dataset.v;
+        const checks=[];
+        for(const def of defs){const val=rows.map(r=>raw(r,def)).find(v=>v&&v!=='—'),expected=rows.filter(r=>def.type==='daterange'?raw(r,def)?.slice(0,10)===val?.slice(0,10):raw(r,def)===val);
+          bar.querySelector('[aria-haspopup=dialog]').click();const d=document.querySelector('dialog[open]'),g=[...d.querySelectorAll('fieldset')].find(f=>f.querySelector('legend').textContent===def.label);
+          const inputs=[...g.querySelectorAll('input')];if(def.type==='list')inputs.find(x=>x.value===val).checked=true;else for(const input of inputs)input.value=def.type==='daterange'?val.slice(0,10):val;
+          d.querySelector('form').requestSubmit();const visible=rows.filter(r=>!r.hidden);
+          checks.push(!d.open&&expected.length>0&&expected.length===visible.length&&visible.every((r,i)=>r===expected[i]));bar.querySelector('.psf-reset').click();
+        }return checks;})()`);
+      assert(filters.length===4&&filters.every(Boolean),"Operation journal original filters changed "+route+" "+JSON.stringify(filters));
+      // Merged independent sorts use raw metadata, not composite visible text.
+      const sorts=await evaluate(`(()=>{const t=document.querySelector(${JSON.stringify(selector)}),defs=JSON.parse(t.dataset.extraSorts),select=document.querySelector('.psf-extra-sort'),collator=new Intl.Collator('uk',{sensitivity:'base',numeric:true}),checks=[];
+        for(const def of defs)for(const dir of [1,-1]){select.value=def.key+':'+dir;select.dispatchEvent(new Event('change',{bubbles:true}));const rows=[...t.tBodies[0].rows],values=rows.map(r=>r.getAttribute('data-psf-'+def.key));
+          const compare=(a,b)=>!a||!b?(!a&&!b?0:!a?1:-1):dir*(def.type==='num'?Number(a)-Number(b):def.type==='date'?(a<b?-1:a>b?1:0):collator.compare(a,b));
+          checks.push(select.value===def.key+':'+dir&&values.every((v,i)=>!i||compare(values[i-1],v)<=0)&&[...t.querySelectorAll('th[data-sort]')].every(h=>h.getAttribute('aria-sort')==='none'));
+        }return checks;})()`);
+      assert(sorts.length=== (route==="/payments"?8:6)&&sorts.every(Boolean),"Lost independent operation sorts "+route+" "+JSON.stringify(sorts));
+    }
+    const jf=journalFixtures;
+    await verifyWidth(1280,800,"/reminders");
+    const legacySel='tr[data-reminder-row="'+jf.legacyReminder+'"]',uncertainSel='tr[data-reminder-row="'+jf.uncertainReminder+'"]';
+    const reminderTruth=await evaluate(`(()=>{const legacy=document.querySelector(${JSON.stringify(legacySel)}),uncertain=document.querySelector(${JSON.stringify(uncertainSel)}),t=legacy.closest('table'),q=document.querySelector('.psf-search input'),link=legacy.querySelector('a.table-detail-link'),full=legacy.querySelector('.message-full');
+      q.value='QA_MESSAGE_END';q.dispatchEvent(new Event('input',{bubbles:true}));const searchable=!legacy.hidden&&link===legacy.querySelector('a.table-detail-link')&&[...t.tBodies[0].rows].filter(r=>!r.hidden).length===1;
+      document.querySelector('.psf-reset').click();return {searchable,legacy:legacy.cells[2].textContent.includes('План/факт не підтверджено')&&legacy.cells[3].textContent.includes('Старий «Надіслано»')&&!legacy.querySelector('[data-ui-action=retry-reminder]'),uncertain:uncertain.cells[2].textContent.includes('(#2)')&&uncertain.cells[3].textContent.includes('Невідомий результат')&&!uncertain.querySelector('[data-ui-action=retry-reminder]'),escaped:full.textContent===${JSON.stringify(jf.message)}&&!full.children.length};})()`);
+    assert(Object.values(reminderTruth).every(Boolean),"Reminder historical truth/full text failure "+JSON.stringify(reminderTruth));
+    await realClick(legacySel+" summary","center");
+    assert(await evaluate(`document.querySelector(${JSON.stringify(legacySel+" details")}).open&&document.querySelector(${JSON.stringify(legacySel+" .message-full")}).getClientRects().length>0`),"Full message not reachable");
+    // Use actual sequential keyboard focus: clicking nested preview text
+    // does not consistently focus the native summary across browsers.
+    await evaluate(`document.querySelector(${JSON.stringify(legacySel+" td:first-child .operation-context a")}).focus();true`);
+    await key("Tab","Tab",9);
+    assert(await evaluate(`document.activeElement===document.querySelector(${JSON.stringify(legacySel+" summary")})`),"Native summary must be reachable by keyboard");
+    await key(" ","Space",32);
+    await waitFor(async()=>await evaluate(`!document.querySelector(${JSON.stringify(legacySel+" details")}).open&&document.activeElement===document.querySelector(${JSON.stringify(legacySel+" summary")})`));
+
+    await verifyWidth(1280,800,"/payments");
+    const paymentTruth=await evaluate(`(()=>{const row=id=>document.querySelector('tr[data-payment-row="'+id+'"]'),m=row(${jf.mismatch}),u=row(${jf.unknown}),r=row(${jf.refund}),moved=document.querySelector('tr[data-psf-receipt="UX-LEDGER-ORIGIN"]');
+      return {mismatch:m.cells[4].textContent.includes('Потрібна звірка')&&!m.cells[4].querySelector('a')&&!m.querySelector('a[href="/consultations/${jf.journalForeign}"]'),unknown:u.cells[4].textContent.includes('Історичний платіж')&&!u.cells[4].querySelector('a'),
+        refund:r.cells[2].dataset.v==='10.25'&&r.querySelector('.payment-movement').textContent.trim()==='−10.25'&&r.cells[2].textContent.includes('Повернення')&&r.cells[4].textContent.includes('Та сама консультація'),
+        distinct:r.cells[0].dataset.v==='2018-03-06'&&r.getAttribute('data-psf-consultation').startsWith('2018-03-03'),moved:moved.cells[1].querySelector('a[href="/consultations/${jf.successor}"]')!=null&&moved.cells[4].querySelector('a[href="/consultations/${jf.orig}"]')!=null&&moved.querySelector('.payment-movement').textContent.trim()==='+125.25',
+        immutable:!document.querySelector('table [data-ui-action],table a[href^="/edit_payment"]')};})()`);
+    assert(Object.values(paymentTruth).every(Boolean),"Payment provenance/sign/immutable UI failure "+JSON.stringify(paymentTruth));
+    const paymentSearch=await evaluate(`(()=>{const t=document.querySelector('.payments-journal'),row=t.querySelector('tr[data-psf-receipt="UX-LEDGER-ORIGIN"]'),a=row.cells[4].querySelector('a'),q=document.querySelector('.psf-search input');
+      q.value='UX-LEDGER-ORIGIN';q.dispatchEvent(new Event('input',{bubbles:true}));const ok=[...t.tBodies[0].rows].filter(r=>!r.hidden).length===1&&!row.hidden&&row.cells[4].querySelector('a')===a;
+      document.querySelector('.psf-reset').click();return ok;})()`);
+    assert(paymentSearch,"Receipt search must preserve source link");
+    for(const mode of ["payment","refund"]){
+      await navigate("/add_payment?mode="+mode);
+      assert(await evaluate(`(()=>{const s=document.querySelector('#paymentConsultation'),a=document.querySelector('#paymentAmount');return !s.value&&!s.checkValidity()&&!a.value&&!a.hasAttribute('max')&&s.options.length>1;})()`),"General "+mode+" form selected a record or amount");
+      assert(await evaluate(`(()=>{const s=document.querySelector('#paymentConsultation'),a=document.querySelector('#paymentAmount');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}));const first=!a.value&&a.max===s.selectedOptions[0].dataset.max;a.value='1.23';
+        s.selectedIndex=s.options.length>2?2:0;s.dispatchEvent(new Event('change',{bubbles:true}));return first&&!a.value&&(s.value?a.max===s.selectedOptions[0].dataset.max:!a.hasAttribute('max'));})()`),"Changing consultation must clear stale payment amount and update cap");
+      await navigate("/add_payment?mode="+mode+"&consultation_id="+jf.successor);
+      const amount=mode==="payment"?"874.75":"125.25";
+      assert(await evaluate(`document.querySelector('#paymentConsultation').value===${JSON.stringify(String(jf.successor))}&&document.querySelector('#paymentAmount').value===${JSON.stringify(amount)}&&document.querySelector('#paymentAmount').max===${JSON.stringify(amount)}`),"Contextual "+mode+" prefill lost");
+    }
     // Actual portal selection: a link opens exactly its own client. An actual
     // menu button opens the correct consultation's cancel dialog, without mutation.
     await verifyWidth(1280,800,"/clients");
@@ -492,7 +568,7 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
     await navigate("/consultations/"+f.remove);
     await choose("delete consultation",'[data-ui-action="delete-consultation"]',"location.pathname==='/consultations'");
     await navigate("/reminders");
-    await choose("retry reminder",'[data-ui-action="retry-reminder"][data-reminder-id="'+f.reminder+'"]',`!document.querySelector('[data-ui-action="retry-reminder"][data-reminder-id="${f.reminder}"]')`);
+    await choose("retry reminder",'[data-ui-action="retry-reminder"][data-reminder-id="'+f.reminder+'"]',`!document.querySelector('[data-ui-action="retry-reminder"][data-reminder-id="${f.reminder}"]')&&document.querySelector('tr[data-reminder-row="${f.reminder}"] td:nth-child(4)').textContent.includes('Імітація')&&document.querySelector('tr[data-reminder-row="${f.reminder}"] td:nth-child(3)').textContent.includes('Імітація:')`);
     async function editDictionary(kind,id,name){
       await navigate("/edit_"+kind+"/"+id);
       await evaluate(`(()=>{const f=document.querySelector('form[data-json-method=PUT]');const input=f.querySelector('[name="${kind==="specialist"?"full_name":kind==="service"?"service_name":"topic_name"}"]');input.value=${JSON.stringify(name)};window.__qaBeforeReload=true;f.requestSubmit();return true;})()`);

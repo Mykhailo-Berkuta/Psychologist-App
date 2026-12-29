@@ -4,64 +4,71 @@ function isoDateTimeValue(value) {
   if (!value) return "";
   if (typeof value === "string") {
     const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(value);
-    if (match) return `${match[1]}T${match[2]}`;
+    if (match) return match[1]+"T"+match[2];
   }
   const date = new Date(value);
-  const pad = (part) => String(part).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const pad = part=>String(part).padStart(2,"0");
+  return Number.isNaN(date.getTime())?"":date.getFullYear()+"-"+pad(date.getMonth()+1)+"-"+pad(date.getDate())+"T"+pad(date.getHours())+":"+pad(date.getMinutes());
+}
+function amountText(value) {
+  // MySQL DECIMAL is supplied as an exact string. Do not convert to a float.
+  const match=/^(\d+)(?:\.(\d{1,2}))?$/.exec(String(value??""));
+  return match?match[1]+"."+(match[2]||"").padEnd(2,"0"):null;
 }
 %>
 <div class="page-header">
   <div>
     <h1>Оплати</h1>
-    <p class="page-subtitle"><%= payments.length %> оплат</p>
+    <p class="page-subtitle"><%= payments.length %> операцій · повернення зі знаком «−»</p>
   </div>
   <div class="page-actions">
     <a href="/add_payment" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Додати оплату</a>
     <a href="/add_payment?mode=refund" class="btn btn-outline-danger">Оформити повернення</a>
   </div>
 </div>
-<div class="list-results">
+<div class="list-results payments-journal-results">
 <div class="table-responsive app-card p-0 list-table">
-<table class="table" data-psf data-search="1,2" data-hint="номер квитанції або ПІБ клієнта (повністю чи частково)" data-filters='[{"col":7,"type":"list","label":"Тип"},{"col":6,"type":"list","label":"Спосіб"},{"col":5,"type":"range","label":"Сума (грн)"},{"col":4,"type":"daterange","label":"Дата оплати"}]'>
-  <thead>
-    <tr>
-      <th class="col-id cell-nowrap text-end" data-sort="num">ID</th>
-      <th class="cell-nowrap" data-sort="text">№ квитанції</th>
-      <th class="cell-long" data-sort="text">Клієнт</th>
-      <th class="cell-nowrap" data-sort="date">Консультація</th>
-      <th class="cell-nowrap" data-sort="date">Дата оплати</th>
-      <th class="cell-nowrap text-end" data-sort="num">Сума (грн)</th>
-      <th class="cell-nowrap" data-sort="text">Спосіб</th>
-      <th class="cell-nowrap" data-sort="text">Тип</th>
-      <th class="text-end">Походження</th>
-    </tr>
-  </thead>
+<table class="table table-compact operations-journal payments-journal" data-psf data-search="0,1" data-hint="номер квитанції або ПІБ клієнта"
+  data-filters='[{"key":"type","type":"list","label":"Тип"},{"col":3,"type":"list","label":"Спосіб"},{"col":2,"type":"range","label":"Сума без знака (грн)"},{"col":0,"type":"daterange","label":"Дата оплати / повернення"}]'
+  data-extra-sorts='[{"key":"id","type":"num","label":"ID операції"},{"key":"receipt","type":"text","label":"№ квитанції"},{"key":"consultation","type":"date","label":"Дата консультації"},{"key":"type","type":"text","label":"Тип"}]'>
+  <colgroup><col class="payment-col-date"><col class="payment-col-client"><col class="payment-col-amount"><col class="payment-col-method"><col class="payment-col-origin"></colgroup>
+  <thead><tr>
+    <th scope="col" data-sort="date" data-sort-label="Дата оплати / повернення">Дата / квитанція</th>
+    <th scope="col" data-sort="text">Клієнт / консультація</th>
+    <th scope="col" data-sort="num" data-sort-label="Сума операції без знака"><span>Сума, грн <small class="operation-head-note">сортування без знака</small></span></th>
+    <th scope="col" data-sort="text">Спосіб</th>
+    <th scope="col">Походження</th>
+  </tr></thead>
   <tbody>
-    <% if (payments.length) { payments.forEach(function(p) { %>
-      <tr>
-        <td class="col-id cell-nowrap text-end"><%= p.payment_id %></td>
-        <td class="cell-nowrap ledger-receipt"><%= p.receipt_number %></td>
-        <td class="cell-long"><div class="cell-clamp" title="<%= p.client_name %>"><%= p.client_name %></div></td>
-        <td class="cell-nowrap" data-v="<%= isoDateTimeValue(p.consultation_date) %>"><%= fmtDateTime(p.consultation_date) %></td>
-        <td class="cell-nowrap" data-v="<%= p.payment_date %>"><%= fmtDate(p.payment_date) %></td>
-        <td class="cell-nowrap text-end ledger-amount <%= p.payment_type==='Повернення'?'text-danger':'' %>" data-v="<%= p.amount %>"><%= Number(p.amount).toFixed(2) %></td>
-        <td class="cell-nowrap"><%= p.payment_method %></td>
-        <td class="cell-nowrap"><%- include('partials/status-badge', {value: p.payment_type}) %></td>
-        <td class="cell-nowrap text-end">
-          <% if (p.origin_consultation_id == null) { %><span class="text-muted">Невідоме (історичний запис)</span>
-          <% } else if (Number(p.origin_consultation_id) !== Number(p.consultation_id)) { %>З консультації №<%= p.origin_consultation_id %>
-          <% } else { %>№<%= p.origin_consultation_id %><% } %>
+    <% payments.forEach(p=>{
+      const refund=p.payment_type==="Повернення";
+      const amount=amountText(p.amount);
+    %>
+      <tr data-payment-row="<%= p.payment_id %>" data-psf-id="<%= p.payment_id %>" data-psf-receipt="<%= p.receipt_number??'' %>" data-psf-consultation="<%= isoDateTimeValue(p.consultation_date) %>" data-psf-type="<%= p.payment_type??'' %>">
+        <td data-v="<%= p.payment_date??'' %>">
+          <div class="operation-name operation-time"><%= fmtDate(p.payment_date) %></div>
+          <div class="cell-sub operation-context ledger-receipt" title="<%= p.receipt_number %>"><%= p.receipt_number %></div>
+        </td>
+        <td data-v="<%= p.client_name??'' %>">
+          <div class="cell-clamp operation-name" title="<%= p.client_name %>"><% if(p.client_id){ %><a href="/clients/<%= p.client_id %>" class="table-detail-link"><%= p.client_name %></a><% }else{ %><%= p.client_name %><% } %></div>
+          <div class="cell-sub operation-context"><a href="/consultations/<%= p.consultation_id %>" title="Деталі поточної консультації №<%= p.consultation_id %>">№<%= p.consultation_id %> · <%= fmtDateTime(p.consultation_date) %></a></div>
+        </td>
+        <td data-v="<%= p.amount??'' %>">
+          <% if(amount!==null){ %><div class="ledger-amount payment-movement <%= refund?'text-danger':'' %>"><%= refund?'−':'+' %><%= amount %></div><% }else{ %><div class="text-danger">Потрібна звірка суми</div><% } %>
+          <div class="operation-context"><%- include('partials/status-badge',{value:p.payment_type}) %></div>
+        </td>
+        <td data-v="<%= p.payment_method??'' %>"><%= p.payment_method %></td>
+        <td class="payment-origin">
+          <% if(Number(p.origin_scope_mismatch)){ %><span class="text-danger operation-warning"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> Потрібна звірка зв'язку</span>
+          <% }else if(p.origin_consultation_id==null){ %><span class="text-muted">Невідоме</span><div class="cell-sub">Історичний платіж</div>
+          <% }else if(Number(p.origin_consultation_id)===Number(p.consultation_id)){ %><span class="text-muted">Та сама консультація</span>
+          <% }else if(p.origin_id!=null&&Number(p.origin_scope_mismatch)===0){ %><div class="operation-name"><a href="/consultations/<%= p.origin_id %>" class="table-detail-link" title="Деталі первинної консультації №<%= p.origin_id %>">З №<%= p.origin_id %></a></div><div class="cell-sub"><%= fmtDateTime(p.origin_date) %></div>
+          <% }else{ %><span class="text-muted">Походження не перевірено</span><% } %>
         </td>
       </tr>
-    <% }); } %>
+    <% }); %>
   </tbody>
-  <% if (!payments.length) { %>
-    <tfoot><tr><td colspan="9" class="py-4">Записів немає</td></tr></tfoot>
-  <% } %>
+  <% if(!payments.length){ %><tfoot><tr><td colspan="5" class="py-4">Записів немає</td></tr></tfoot><% } %>
 </table>
-</div>
-</div>
-
-
+</div></div>
 <%- include('partials/footer') %>

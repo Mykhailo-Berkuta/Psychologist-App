@@ -15,7 +15,7 @@ exports.getReminders=async(req,res,next)=>{
       DATE_FORMAT(r.simulated_at,'%Y-%m-%d %H:%i') AS simulated_at,
       (r.dispatch_state='ready' AND r.scheduled_at IS NOT NULL AND r.delivery_status='Помилка'
         AND r.scheduled_at<=NOW() AND c.consultation_date>NOW() AND c.status IN ('Запланована','Підтверджена')) AS can_retry,
-      cl.full_name AS client_name
+      c.consultation_id,cl.client_id,cl.full_name AS client_name
       FROM Reminder r JOIN Consultation c ON c.consultation_id=r.consultation_id
       JOIN Client cl ON cl.client_id=c.client_id ORDER BY r.reminder_id DESC`);
     const summary={"Очікує":0,"Надіслано":0,"Помилка":0,"Обробляється":0,"Скасовано":0,"Невідомий результат":0,"Старе (неактуальне)":0};
