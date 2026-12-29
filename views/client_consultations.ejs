@@ -187,12 +187,17 @@ const debt = Number(metrics.debt || 0);
             <div class="actions">
               <% if (paymentIsPrimary) { %>
                 <a href="/add_payment?consultation_id=<%= c.consultation_id %>" class="btn btn-sm btn-success">Оплата</a>
+              <% } else if (needsMark) { %>
+                <button type="button" class="btn btn-sm btn-success" onclick="completeConsultation('<%= c.consultation_id %>')">Провести</button>
               <% } else if (canReschedule) { %>
                 <a href="/consultations/<%= c.consultation_id %>/reschedule" class="btn btn-sm btn-outline-warning">Перенести</a>
               <% } %>
               <div class="dropdown">
                 <button type="button" class="btn btn-sm btn-light btn-more" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-label="Інші дії"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
                 <ul class="dropdown-menu dropdown-menu-end">
+                  <% if (c.status === "Запланована") { %>
+                    <li><button type="button" class="dropdown-item text-danger" data-id="<%= c.consultation_id %>" data-title="<%= client.full_name %> · <%= fmtDateTime(c.consultation_date) %>" onclick="openCancelModal(this.dataset.id, this.dataset.title)"><i class="bi bi-x-circle" aria-hidden="true"></i>Скасувати консультацію</button></li>
+                  <% } %>
                   <% if (!paymentIsPrimary && actionBalance > 0 && !isClosed) { %>
                     <li><a href="/add_payment?consultation_id=<%= c.consultation_id %>" class="dropdown-item"><i class="bi bi-cash-coin" aria-hidden="true"></i>Додати оплату</a></li>
                   <% } %>

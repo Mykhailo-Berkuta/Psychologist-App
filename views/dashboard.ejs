@@ -99,6 +99,27 @@ const dashboardDate = `${weekdayNames[today.getDay()]}, ${today.getDate()} ${mon
   <a href="/add_payment" class="btn btn-outline-primary">Нова оплата</a>
 </div>
 
+<% if (Number(overdueConsultationCount) > 0) { %>
+  <section class="app-card attention mb-3" aria-labelledby="overdueConsultationsTitle">
+    <div class="mb-2">
+      <h2 class="dashboard-section-title mb-1" id="overdueConsultationsTitle">Потребують відмітки (<%= overdueConsultationCount %>)</h2>
+      <p class="mb-0 text-muted">Консультації, які вже відбулися, але ще не позначені</p>
+    </div>
+    <% overdueConsultations.forEach(function(consultation) { %>
+      <div class="list-row">
+        <div class="list-row-main">
+          <a class="dashboard-client-name" href="/client/<%= consultation.client_id %>/consultations"><%= consultation.client_name %></a>
+          <div class="cell-sub"><%= consultation.consultation_date_label %> · <%= consultation.specialist_name %></div>
+        </div>
+        <div class="d-flex flex-wrap justify-content-end gap-2">
+          <button type="button" class="btn btn-sm btn-success" onclick="completeConsultation('<%= consultation.consultation_id %>')">Провести</button>
+          <button type="button" class="btn btn-sm btn-outline-danger" data-id="<%= consultation.consultation_id %>" data-title="<%= consultation.client_name %> · <%= consultation.consultation_date_label %>" onclick="openCancelModal(this.dataset.id, this.dataset.title)">Скасувати</button>
+        </div>
+      </div>
+    <% }); %>
+  </section>
+<% } %>
+
 <div class="row g-3">
   <section class="col-lg-7">
     <div class="app-card h-100 p-0">

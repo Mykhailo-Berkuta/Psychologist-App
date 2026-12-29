@@ -181,6 +181,12 @@ function rescheduleFailure(status, message) {
   return error;
 }
 
+function consultationActionFailure(status, message) {
+  const error = new Error(message);
+  error.statusCode = status;
+  return error;
+}
+
 function normalizeTopicIds(topicIds) {
   const values = Array.isArray(topicIds) ? topicIds : topicIds == null ? [] : [topicIds];
   return [...new Set(values.map(Number).filter((id) => Number.isInteger(id) && id > 0))];
@@ -724,6 +730,117 @@ exports.updateConsultation = async (req, res) => {
       return res.status(400).json({ error: invalidConsultationMessage });
     }
     serverError(res, err, "Оновлення консультації", true);
+  }
+};
+
+exports.completeConsultation = async (req, res) => {
+  try {
+    const result = await runDBTransaction(async (conn) => {
+      const rows = await conn.query(
+        `SELECT c.consultation_id, c.status, c.consultation_date,
+                c.consultation_date <= NOW() AS has_started,
+                c.agreed_price - COALESCE((
+                  SELECT SUM(CASE
+                    WHEN p.payment_type IN ('Передоплата', 'Оплата') THEN p.amount
+                    WHEN p.payment_type = 'Повернення' THEN -p.amount
+                    ELSE 0
+                  END)
+                  FROM Payment p
+                  WHERE p.consultation_id = c.consultation_id
+                ), 0.00) AS balance
+         FROM Consultation c
+         WHERE c.consultation_id = ?
+         FOR UPDATE`,
+        [req.params.id]
+      );
+      if (rows.length === 0) {
+        throw consultationActionFailure(404, "Консультацію не знайдено");
+      }
+
+      const consultation = rows[0];
+      if (consultation.status !== "Запланована" || !consultation.has_started) {
+        throw consultationActionFailure(
+          409,
+          "Позначити проведеною можна лише заплановану консультацію, що вже почалась"
+        );
+      }
+
+      await conn.query(
+        `UPDATE Consultation
+         SET status = 'Проведена', cancel_reason = NULL
+         WHERE consultation_id = ?`,
+        [req.params.id]
+      );
+      await syncRemindersForConsultation(conn, req.params.id);
+      return { balance: Number(consultation.balance) };
+    });
+
+    res.json({
+      ok: true,
+      message: "Консультацію позначено проведеною",
+      balance: result.balance,
+    });
+  } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message });
+    }
+    serverError(res, err, "Позначення консультації проведеною", true);
+  }
+};
+
+exports.cancelConsultation = async (req, res) => {
+  const reason = String((req.body && req.body.reason) || "").trim();
+  if (!reason) {
+    return res.status(400).json({ error: "Вкажіть причину скасування" });
+  }
+  if (reason.length > 255) {
+    return res.status(400).json({ error: "Причина скасування має містити не більше 255 символів" });
+  }
+
+  try {
+    const paid = await runDBTransaction(async (conn) => {
+      const rows = await conn.query(
+        `SELECT c.consultation_id, c.status,
+                COALESCE((
+                  SELECT SUM(CASE
+                    WHEN p.payment_type IN ('Передоплата', 'Оплата') THEN p.amount
+                    WHEN p.payment_type = 'Повернення' THEN -p.amount
+                    ELSE 0
+                  END)
+                  FROM Payment p
+                  WHERE p.consultation_id = c.consultation_id
+                ), 0.00) AS paid
+         FROM Consultation c
+         WHERE c.consultation_id = ?
+         FOR UPDATE`,
+        [req.params.id]
+      );
+      if (rows.length === 0) {
+        throw consultationActionFailure(404, "Консультацію не знайдено");
+      }
+      if (rows[0].status !== "Запланована") {
+        throw consultationActionFailure(409, "Скасувати можна лише заплановану консультацію");
+      }
+
+      await conn.query(
+        `UPDATE Consultation
+         SET status = 'Скасована', cancel_reason = ?
+         WHERE consultation_id = ?`,
+        [reason, req.params.id]
+      );
+      await syncRemindersForConsultation(conn, req.params.id);
+      return Number(rows[0].paid);
+    });
+
+    const message = paid > 0
+      ? `Консультацію скасовано. Є сплата ${paid.toFixed(2)} грн: оформіть повернення`
+      : "Консультацію скасовано";
+    res.json({ ok: true, message, paid });
+  } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message });
+    }
+    serverError(res, err, "Скасування консультації", true);
   }
 };
 

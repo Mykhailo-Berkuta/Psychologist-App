@@ -10,6 +10,8 @@ exports.getDashboard = async (req, res, next) => {
       monthlyIncome,
       upcomingConsultations,
       debts,
+      overdueConsultations,
+      overdueConsultationCount,
     ] = await Promise.all([
       runDBCommand(
         `SELECT COUNT(*) AS total
@@ -86,6 +88,25 @@ exports.getDashboard = async (req, res, next) => {
          ORDER BY balance DESC, c.consultation_date ASC
          LIMIT 8`
       ),
+      runDBCommand(
+        `SELECT c.consultation_id, c.client_id,
+                c.consultation_date,
+                DATE_FORMAT(c.consultation_date, '%d.%m.%Y %H:%i') AS consultation_date_label,
+                cl.full_name AS client_name, sp.full_name AS specialist_name
+         FROM Consultation c
+         JOIN Client cl ON cl.client_id = c.client_id
+         JOIN Specialist sp ON sp.specialist_id = c.specialist_id
+         WHERE c.status = 'Запланована'
+           AND c.consultation_date < NOW()
+         ORDER BY c.consultation_date ASC
+         LIMIT 6`
+      ),
+      runDBCommand(
+        `SELECT COUNT(*) AS total
+         FROM Consultation
+         WHERE status = 'Запланована'
+           AND consultation_date < NOW()`
+      ),
     ]);
 
     res.render("dashboard", {
@@ -98,6 +119,8 @@ exports.getDashboard = async (req, res, next) => {
       },
       upcomingConsultations,
       debts,
+      overdueConsultations,
+      overdueConsultationCount: overdueConsultationCount[0].total,
     });
   } catch (err) {
     next(err);

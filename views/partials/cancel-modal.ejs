@@ -1,0 +1,27 @@
+<div class="modal fade" id="cancelConsultationModal" tabindex="-1" aria-labelledby="cancelConsultationModalTitle" aria-hidden="true">
+  <div class="modal-dialog">
+    <form class="modal-content" id="cancelConsultationForm">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title fs-5" id="cancelConsultationModalTitle">Скасувати консультацію</h2>
+          <div class="small text-muted" id="cancelConsultationSubtitle"></div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрити"></button>
+      </div>
+      <div class="modal-body">
+        <label for="cancelConsultationReason" class="form-label">Причина скасування</label>
+        <textarea class="form-control" id="cancelConsultationReason" name="reason" maxlength="255" required rows="3"></textarea>
+        <div class="d-flex flex-wrap gap-2 mt-3" aria-label="Швидкі причини">
+          <button type="button" class="chip reason-chip" data-reason="Клієнт захворів">Клієнт захворів</button>
+          <button type="button" class="chip reason-chip" data-reason="Клієнт попросив скасувати">Клієнт попросив скасувати</button>
+          <button type="button" class="chip reason-chip" data-reason="Не з'явився">Не з'явився</button>
+          <button type="button" class="chip reason-chip" data-reason="Психолог не може">Психолог не може</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Назад</button>
+        <button type="submit" class="btn btn-danger" id="confirmCancelConsultation" disabled>Скасувати консультацію</button>
+      </div>
+    </form>
+  </div>
+</div>

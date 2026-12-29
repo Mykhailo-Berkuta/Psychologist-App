@@ -1,6 +1,7 @@
 </main>
 </div>
 </div>
+<%- include('cancel-modal') %>
 <script src="/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
 <script>
 document.querySelectorAll('.actions .btn-icon[title]').forEach(el => {
@@ -9,6 +10,92 @@ document.querySelectorAll('.actions .btn-icon[title]').forEach(el => {
 });
 </script>
 <script>
+async function completeConsultation(id) {
+  if (!confirm("Позначити консультацію проведеною?")) return;
+
+  try {
+    const response = await fetch(`/consultations/${id}/complete`, { method: "POST" });
+    const result = await response.json();
+    if (!response.ok) {
+      alert(result.error || "Не вдалося позначити консультацію проведеною");
+      return;
+    }
+
+    const balance = Number(result.balance || 0);
+    if (balance > 0 && confirm(`Залишок до сплати: ${balance.toFixed(2)} грн. Перейти до оплати?`)) {
+      window.location.href = `/add_payment?consultation_id=${encodeURIComponent(id)}`;
+      return;
+    }
+    window.location.reload();
+  } catch (error) {
+    console.error(error);
+    alert("Не вдалося з'єднатися із сервером");
+  }
+}
+
+function openCancelModal(id, title) {
+  const modalElement = document.getElementById("cancelConsultationModal");
+  const form = document.getElementById("cancelConsultationForm");
+  const reason = document.getElementById("cancelConsultationReason");
+  const confirmButton = document.getElementById("confirmCancelConsultation");
+  form.dataset.consultationId = id;
+  document.getElementById("cancelConsultationSubtitle").textContent = title || "";
+  reason.value = "";
+  confirmButton.disabled = true;
+  bootstrap.Modal.getOrCreateInstance(modalElement).show();
+}
+
+document.getElementById("cancelConsultationReason").addEventListener("input", (event) => {
+  document.getElementById("confirmCancelConsultation").disabled = !event.target.value.trim();
+});
+
+document.querySelectorAll(".reason-chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    const reason = document.getElementById("cancelConsultationReason");
+    reason.value = chip.dataset.reason;
+    reason.dispatchEvent(new Event("input", { bubbles: true }));
+    reason.focus();
+  });
+});
+
+document.getElementById("cancelConsultationForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const reason = document.getElementById("cancelConsultationReason").value.trim();
+  if (!reason) return;
+
+  const id = form.dataset.consultationId;
+  const button = document.getElementById("confirmCancelConsultation");
+  button.disabled = true;
+  button.textContent = "Скасування…";
+  try {
+    const response = await fetch(`/consultations/${encodeURIComponent(id)}/cancel`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason }),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      alert(result.error || "Не вдалося скасувати консультацію");
+      return;
+    }
+
+    bootstrap.Modal.getInstance(document.getElementById("cancelConsultationModal")).hide();
+    alert(result.message);
+    if (Number(result.paid) > 0 && confirm("Перейти до оформлення повернення?")) {
+      window.location.href = `/add_payment?consultation_id=${encodeURIComponent(id)}`;
+      return;
+    }
+    window.location.reload();
+  } catch (error) {
+    console.error(error);
+    alert("Не вдалося з'єднатися із сервером");
+  } finally {
+    button.textContent = "Скасувати консультацію";
+    button.disabled = !document.getElementById("cancelConsultationReason").value.trim();
+  }
+});
+
 // Надсилає запит на сервер (PUT, DELETE тощо) і переходить на сторінку з відповіді
 async function sendRequest(url, method, body) {
   try {
