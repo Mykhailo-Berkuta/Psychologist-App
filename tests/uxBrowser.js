@@ -141,7 +141,7 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
       const states=Array.from(d.querySelectorAll('input[type=checkbox]')).filter(i=>['Запланована','Підтверджена','Test specialist 0'].includes(i.value));
       if(states.length!==3)return false;states.forEach(i=>i.checked=true);
       const all=Array.from(document.querySelector('table[data-psf]').tBodies[0].rows);
-      const expected=all.filter(r=>['Запланована','Підтверджена'].includes(r.cells[6].dataset.v)&&r.cells[3].dataset.v==='Test specialist 0');
+      const expected=all.filter(r=>['Запланована','Підтверджена'].includes(r.cells[3].dataset.v)&&r.getAttribute('data-psf-specialist')==='Test specialist 0');
       d.querySelector('form').requestSubmit();const visible=all.filter(r=>!r.hidden);
       return !d.open&&visible.length>0&&visible.length===expected.length&&visible.every((r,i)=>r===expected[i]);})()`),"Actual OR-within/AND-across list filters failed");
     // Clear search plus every saved filter in this table with one action.
@@ -150,6 +150,54 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
       const reset=bar.querySelector('.psf-reset'),filtered=[...table.tBodies[0].rows].every(r=>r.hidden)&&bar.querySelector('[aria-haspopup=dialog]').textContent.includes('(2)');
       const buttons=bar.querySelectorAll('button');reset.click();
       return filtered&&buttons.length===2&&q.value===''&&reset.disabled&&document.activeElement===q&&[...table.tBodies[0].rows].every(r=>!r.hidden)&&bar.querySelector('[aria-haspopup=dialog]').textContent==='Фільтри';})()`),"One reset must clear both search and filters");
+    // A secondary topic that is not the visible preview must remain searchable.
+    assert(await evaluate(`(()=>{const table=document.querySelector('.consultations-table--journal'),q=document.querySelector('.psf-search input'),row=[...table.tBodies[0].rows].find(r=>r.querySelector('.journal-topic-more')&&r.cells[1].dataset.v.includes('ДовгеІмя'));
+      if(!row||row.querySelector('.journal-topic-more').textContent.trim()!=='+1'||row.querySelector('.journal-topic').textContent.includes('Test topic'))return false;
+      q.value='Test topic';q.dispatchEvent(new Event('input',{bubbles:true}));const found=!row.hidden&&row.cells[2].textContent.includes('Test topic');
+      q.value='';q.dispatchEvent(new Event('input',{bubbles:true}));return found;})()`),"Full topic metadata hidden from compact preview must remain searchable");
+    // Check every previously independent financial range via actual dialog
+    // controls and raw DECIMAL metadata, not the merged display text.
+    for(const [label,field] of [['Узгоджена ціна (грн)','price'],['До сплати (грн)','due'],['До повернення (грн)','refund']]){
+      const result=await evaluate(`(()=>{const table=document.querySelector('.consultations-table--journal'),all=[...table.tBodies[0].rows],field=${JSON.stringify(field)},label=${JSON.stringify(label)};
+        const raw=r=>field==='price'?r.cells[4].dataset.v:r.getAttribute('data-psf-'+field);
+        const cents=v=>{const m=/^(-?)([0-9]+)(?:[.]([0-9]+))?$/.exec(v||'');if(!m)return null;return (m[1]?-1n:1n)*(BigInt(m[2])*100n+BigInt((m[3]||'').padEnd(2,'0').slice(0,2)));};
+        const target=all.map(raw).find(v=>cents(v)>0n),expected=all.filter(r=>cents(raw(r))===cents(target));
+        document.querySelector('[aria-haspopup=dialog]').click();const d=document.querySelector('dialog[open]'),group=[...d.querySelectorAll('fieldset')].find(f=>f.querySelector('legend').textContent===label),inputs=group?.querySelectorAll('input[type=number]');
+        if(!target||!inputs||inputs.length!==2)return {ok:false};
+        inputs[0].value=target;inputs[1].value=target;d.querySelector('form').requestSubmit();const actual=all.filter(r=>!r.hidden);
+        const ok=!d.open&&expected.length>0&&expected.length<all.length&&actual.length===expected.length&&actual.every((r,i)=>r===expected[i]);
+        document.querySelector('.psf-reset').click();return {ok,count:actual.length,expected:expected.length,reset:all.every(r=>!r.hidden)};})()`);
+      assert(result.ok&&result.reset,"Merged financial range mapped incorrectly: "+field+" "+JSON.stringify(result));
+    }
+    // Service and date stayed ordinary columns; their original filters must
+    // still select the exact data rather than metadata in the neighboring cell.
+    assert(await evaluate(`(()=>{const t=document.querySelector('.consultations-table--journal'),all=[...t.tBodies[0].rows],service='Calendar session',date=all[0].cells[0].dataset.v.slice(0,10);
+      for(const kind of ['service','date']){
+        document.querySelector('[aria-haspopup=dialog]').click();const d=document.querySelector('dialog[open]');
+        if(kind==='service'){const g=[...d.querySelectorAll('fieldset')].find(f=>f.querySelector('legend').textContent==='Послуга'),input=[...g.querySelectorAll('input[type=checkbox]')].find(i=>i.value===service);if(!input)return false;input.checked=true;}
+        else{const g=[...d.querySelectorAll('fieldset')].find(f=>f.querySelector('legend').textContent==='Дата консультації'),inputs=g.querySelectorAll('input[type=date]');inputs[0].value=date;inputs[1].value=date;}
+        const expected=all.filter(r=>kind==='service'?r.cells[2].dataset.v===service:r.cells[0].dataset.v.slice(0,10)===date);
+        d.querySelector('form').requestSubmit();const actual=all.filter(r=>!r.hidden);
+        if(d.open||!expected.length||actual.length!==expected.length||!actual.every((r,i)=>r===expected[i]))return false;
+        document.querySelector('.psf-reset').click();
+      }return true;})()`),"Ordinary service/date filters lost their physical-column meaning");
+    // Previously separate specialist, due and refund sorts remain accessible
+    // in the added select; exact comparison and arrow/selection state agree.
+    const sortResult=await evaluate(`(()=>{const table=document.querySelector('.consultations-table--journal'),select=document.querySelector('.psf-extra-sort'),ids=[...table.tBodies[0].rows].map(r=>r.dataset.consultationId).sort().join(',');
+      const cents=v=>{const m=/^(-?)([0-9]+)(?:[.]([0-9]+))?$/.exec(v||'');return m?(m[1]?-1n:1n)*(BigInt(m[2])*100n+BigInt((m[3]||'').padEnd(2,'0').slice(0,2))):null;},collator=new Intl.Collator('uk',{sensitivity:'base',numeric:true});
+      const sorted=(key,dir)=>{const rows=[...table.tBodies[0].rows],values=rows.map(r=>r.getAttribute('data-psf-'+key));return new Set(values).size>1&&values.every((a,i)=>{if(!i)return true;const b=values[i-1];if(key==='specialist')return collator.compare(b,a)*dir<=0;const x=cents(b),y=cents(a);return x!==null&&y!==null&&(dir===1?x<=y:x>=y);})&&rows.map(r=>r.dataset.consultationId).sort().join(',')===ids;};
+      const checks=[];
+      for(const key of ['specialist','due','refund'])for(const dir of [1,-1]){
+        select.value=key+':'+dir;select.dispatchEvent(new Event('change',{bubbles:true}));
+        checks.push(sorted(key,dir)&&[...table.querySelectorAll('th[aria-sort]')].every(h=>h.getAttribute('aria-sort')==='none')&&select.value===key+':'+dir);
+      }
+      const q=document.querySelector('.psf-search input');q.value='nothing-matches-qa';q.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.psf-reset').click();
+      const kept=select.value==='refund:-1'&&sorted('refund',-1);
+      const header=table.querySelector('.journal-payment-head .psf-sort-button');header.click();
+      const rows=[...table.tBodies[0].rows],prices=rows.map(r=>cents(r.cells[4].dataset.v));
+      const priceSort=select.value===''&&header.closest('th').getAttribute('aria-sort')==='ascending'&&prices.every((v,i)=>!i||prices[i-1]<=v);
+      return {checks,kept,priceSort,optionCount:select.options.length};})()`);
+    assert(sortResult.checks.length===6&&sortResult.checks.every(Boolean)&&sortResult.kept&&sortResult.priceSort&&sortResult.optionCount===7,"Extra sorting or price header state failed "+JSON.stringify(sortResult));
     const jsErrors=[];
     cdp.on("Runtime.exceptionThrown",event=>jsErrors.push(event.exceptionDetails?.exception?.className||event.exceptionDetails?.text||"Exception"));
     async function key(key,code,vk){
@@ -193,6 +241,23 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
         await verifyWidth(width,height,route);
         const scrollState=await evaluate(`(()=>{const r=document.querySelector('.table-responsive'),n=r.previousElementSibling;return {overflow:r.scrollWidth>r.clientWidth+2,hidden:n.hidden,sticky:getComputedStyle(r.querySelector('.actions-cell')).position,prev:n.querySelector('button').disabled,next:n.querySelectorAll('button')[1].disabled};})()`);
         assert.equal(scrollState.hidden,!scrollState.overflow,"Scroll controls must appear only for overflowing table");
+        if(route.includes("consultations")){
+          const journal=await evaluate(`(()=>{const t=document.querySelector('.consultations-table--journal'),w=t.closest('.table-responsive'),bounds=w.getBoundingClientRect(),heads=[...t.tHead.rows[0].cells],rows=[...t.tBodies[0].rows],heights=rows.map(r=>Math.round(r.getBoundingClientRect().height)).sort((a,b)=>a-b);
+            const inCell=(r,c)=>r.left>=c.left-1&&r.right<=c.right+1;
+            const amountsFit=rows.every(row=>{const cell=row.cells[4],c=cell.getBoundingClientRect(),amounts=[...cell.querySelectorAll('.journal-price,.journal-finance-line strong')];return amounts.every(el=>{const range=document.createRange();range.selectNodeContents(el);return [...range.getClientRects()].every(r=>inCell(r,c));});});
+            const actionsFit=rows.every(row=>{const c=row.cells[5].getBoundingClientRect();return [...row.querySelectorAll('.actions>.btn,[data-row-menu]')].every(el=>inCell(el.getBoundingClientRect(),c));});
+            const finances=rows.every(r=>{const d=r.getAttribute('data-psf-due'),f=r.getAttribute('data-psf-refund'),due=[...r.querySelectorAll('.journal-finance-line--due strong,.journal-finance-line--debt strong')],refund=r.querySelector('.journal-finance-line--refund strong');return (!(Number(d)>0)||due.some(el=>el.textContent.includes(d)))&&(!(Number(f)>0)||refund?.textContent.includes(f));});
+            return {headers:heads.length,allRows:rows.every(r=>r.cells.length===6),client:w.clientWidth,scroll:w.scrollWidth,
+              viewport:document.documentElement.clientWidth,sidebar:Math.round(document.querySelector('.app-sidebar').getBoundingClientRect().width),
+              overflowX:getComputedStyle(w).overflowX,allHeadersVisible:heads.every(el=>inCell(el.getBoundingClientRect(),bounds)),
+              amountsFit,actionsFit,finances,medianRow:heights[Math.floor(heights.length/2)],minRow:heights[0],maxRow:heights.at(-1),rowCount:rows.length};})()`);
+          assert(journal.headers===6&&journal.allRows&&journal.amountsFit&&journal.actionsFit&&journal.finances,"Journal lost column/amount/action integrity "+JSON.stringify(journal));
+          if(width>=1280){
+            assert(!scrollState.overflow&&scrollState.hidden&&journal.scroll<=journal.client+2&&journal.allHeadersVisible&&!["hidden","clip"].includes(journal.overflowX),"Desktop journal must show six columns without horizontal scroll or masking "+JSON.stringify(journal));
+            console.log("Consultation journal desktop "+width+" "+JSON.stringify(journal));
+            if(width===1280)await captureForReview("consultations-journal-1280");
+          }else assert(scrollState.overflow&&!scrollState.hidden,"Narrow journal must retain reachable horizontal controls");
+        }
         if(scrollState.overflow){
           assert(scrollState.sticky!=="sticky"&&scrollState.prev&&!scrollState.next,"Hidden overlapping sticky column or invalid boundary");
           await realClick('.table-scroll-actions button:last-child');
@@ -218,10 +283,9 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
         await evaluate("document.querySelector('h1').click();true");
         assert(await evaluate("!document.querySelector('.row-menu-portal')"),"Outside click must close menu");
         if(route.includes("consultations")){
-          const finance=await evaluate(`(()=>{const wrap=document.querySelector('.table-responsive');wrap.scrollIntoView({block:'start'});wrap.scrollLeft=wrap.scrollWidth;const actions=wrap.querySelector('thead .actions-cell'),a=actions.getBoundingClientRect(),heads=[...wrap.querySelectorAll('.finance-head')];return {scrollable:wrap.scrollWidth>=wrap.clientWidth,headings:heads.map(h=>{const r=h.getBoundingClientRect(),b=h.querySelector('button').getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1&&r.right<=a.left+1;}),last:heads.at(-1).getBoundingClientRect().right<=a.left+1};})()`);
-          assert(finance.scrollable&&finance.headings.every(Boolean)&&finance.last,"Financial headings collide "+JSON.stringify(finance));
-          const reachable=await evaluate(`(()=>[...document.querySelectorAll('.finance-head')].map(h=>{h.scrollIntoView({block:'center',inline:'start',behavior:'instant'});const b=h.querySelector('button'),r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}))()`);
-          assert(reachable.every(Boolean),"Financial header not independently reachable "+JSON.stringify(reachable));
+          const reachable=await evaluate(`(()=>[...document.querySelectorAll('.consultations-table--journal thead th')].map(h=>{h.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});const b=h.querySelector('button')||h,r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}))()`);
+          assert(reachable.length===6&&reachable.every(Boolean),"One or more compact journal headings unreachable "+JSON.stringify(reachable));
+          if(width>=1280)assert(await evaluate("document.querySelector('.table-responsive').scrollLeft===0"),"Desktop journal acquired a hidden horizontal offset");
         }
         // Reach a clamped full-name link through genuine keyboard Tab, not
         // element.click. Its containing overflow boundary must show an inset
@@ -246,7 +310,21 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
     await realClick('.row-menu-portal a[href="/clients/'+clientId+'"]');
     await waitFor(async()=>await evaluate("location.pathname==='/clients/"+clientId+"'&&document.readyState==='complete'"));
     await verifyWidth(1280,800,"/consultations?view=all");
-    await evaluate(`document.querySelector('tr:has(a[href="/consultations/${cancelFixture}"]) [data-row-menu]').dataset.qaMenu='selected';true`);
+    // Both the date link and the explicitly named menu item open the same
+    // consultation details, while the contextual mutation still targets it.
+    const dateLink='tr[data-consultation-id="'+cancelFixture+'"] .journal-date-link';
+    assert(await evaluate(`document.querySelector(${JSON.stringify(dateLink)}).getAttribute('aria-label').includes('Деталі консультації №'+${JSON.stringify(String(cancelFixture))})`),"Detail date link accessible name missing");
+    await realClick(dateLink,"center");
+    await waitFor(async()=>await evaluate("location.pathname==='/consultations/"+cancelFixture+"'&&document.readyState==='complete'"));
+    await verifyWidth(1280,800,"/consultations?view=all");
+    await evaluate(`document.querySelector('tr[data-consultation-id="${cancelFixture}"] [data-row-menu]').dataset.qaMenu='selected';true`);
+    await realClick('[data-qa-menu="selected"]',"center");
+    const detailMenu='.row-menu-portal a[href="/consultations/'+cancelFixture+'"]';
+    assert(await evaluate(`document.querySelector(${JSON.stringify(detailMenu)}).textContent.includes('Переглянути деталі')`),"Detail menu item not explicit");
+    await realClick(detailMenu);
+    await waitFor(async()=>await evaluate("location.pathname==='/consultations/"+cancelFixture+"'&&document.readyState==='complete'"));
+    await verifyWidth(1280,800,"/consultations?view=all");
+    await evaluate(`document.querySelector('tr[data-consultation-id="${cancelFixture}"] [data-row-menu]').dataset.qaMenu='selected';true`);
     await realClick('[data-qa-menu="selected"]',"center");
     await realClick('.row-menu-portal [data-ui-action="cancel-consultation"][data-id="'+cancelFixture+'"]');
     await waitFor(async()=>await evaluate("document.querySelector('#cancelConsultationModal').classList.contains('show')"));

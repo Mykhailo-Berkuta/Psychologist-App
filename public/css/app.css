@@ -1805,3 +1805,76 @@ th[aria-sort="ascending"] .psf-sort-arrow,th[aria-sort="descending"] .psf-sort-a
 @media(max-width:575.98px) {
   .app-card.calendar-day,.app-card.booking-optional {padding:0;}
 }
+
+
+/* Six true cells in the consultation journal. The client history table keeps
+   its detailed ledger layout. At desktop widths the fixed column ratios fit
+   the real content region including the sidebar and scrollbar. A genuine
+   minimum for small viewports leaves existing horizontal navigation usable. */
+.list-table .consultations-table--journal {
+  width:100%;min-width:920px;table-layout:fixed;
+}
+.consultations-table--journal .journal-col-date {width:13.5%;}
+.consultations-table--journal .journal-col-client {width:18%;}
+.consultations-table--journal .journal-col-service {width:17%;}
+.consultations-table--journal .journal-col-status {width:14%;}
+.consultations-table--journal .journal-col-payment {width:20%;}
+.consultations-table--journal .journal-col-actions {width:17.5%;}
+.list-table .consultations-table--journal :is(th,td) {
+  min-width:0;max-width:none;white-space:normal;overflow-wrap:anywhere;
+}
+.list-table .consultations-table--journal > :not(caption) > * > * {
+  padding:10px 8px;vertical-align:middle;
+}
+.consultations-table--journal .journal-date-link {
+  display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums;
+  font-weight:650;color:var(--app-primary-dark);text-decoration:none;
+}
+.consultations-table--journal .journal-date-link i {font-size:.7rem;flex:0 0 auto;color:var(--app-muted);}
+.consultations-table--journal .journal-date-link:hover,.consultations-table--journal .journal-date-link:focus-visible {text-decoration:underline;}
+.consultations-table--journal .journal-time {font-variant-numeric:tabular-nums;line-height:1.35;}
+.consultations-table--journal .journal-today {font-size:.75rem;color:var(--app-primary);font-weight:600;margin-top:2px;}
+.consultations-table--journal .cell-clamp {max-width:100%;overflow-wrap:anywhere;}
+.consultations-table--journal .journal-name {font-weight:600;line-height:1.35;}
+.consultations-table--journal .journal-secondary {margin-top:3px;font-weight:400;line-height:1.35;}
+.consultations-table--journal .journal-topics {display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;margin-top:5px;}
+.consultations-table--journal .journal-topic {
+  display:block;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:.75rem;flex:0 1 auto;
+}
+.consultations-table--journal .journal-topic-more {flex:0 0 auto;font-variant-numeric:tabular-nums;font-size:.75rem;}
+.consultations-table--journal .journal-status .badge-status {max-width:100%;white-space:normal;overflow-wrap:normal;}
+.consultations-table--journal .journal-overdue {
+  display:flex;align-items:flex-start;gap:4px;margin-top:5px;color:var(--app-warning);font-size:.77rem;font-weight:600;line-height:1.35;
+}
+.consultations-table--journal .journal-overdue i {flex:0 0 auto;}
+.consultations-table--journal .journal-transfer {display:flex;flex-wrap:wrap;gap:3px 8px;margin-top:5px;}
+.consultations-table--journal .journal-transfer a {font-size:.77rem;color:var(--app-primary);text-decoration:none;}
+.consultations-table--journal .journal-transfer a:hover {text-decoration:underline;}
+.list-table .consultations-table--journal tbody tr.row-overdue>td:nth-child(2) {box-shadow:none;}
+.list-table .consultations-table--journal tbody tr.row-today>td:nth-child(2) {border-left:0;}
+.list-table .consultations-table--journal tbody tr.row-today>td:first-child {box-shadow:inset 3px 0 var(--app-primary);}
+.list-table .consultations-table--journal tbody tr.row-overdue>td:first-child {box-shadow:inset 3px 0 #c48d33;}
+.list-table .consultations-table--journal tbody tr.psf-found>td:first-child {box-shadow:inset 3px 0 var(--app-primary);}
+.consultations-table--journal .journal-finance {
+  display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;max-width:100%;
+  font-variant-numeric:tabular-nums;font-size:.81rem;line-height:1.35;
+}
+.journal-price-line,.journal-finance-line {display:flex;align-items:baseline;gap:3px 5px;flex-wrap:wrap;max-width:100%;min-width:0;}
+.journal-price-label,.journal-finance-note {font-size:.76rem;color:var(--app-muted);}
+.journal-price {font-size:.94rem;font-weight:650;overflow-wrap:anywhere;white-space:normal;min-width:0;max-width:100%;color:var(--app-text);}
+.journal-price small {font-size:.73rem;font-weight:500;color:var(--app-muted);}
+.journal-finance-line strong {font-weight:650;min-width:0;max-width:100%;overflow-wrap:anywhere;}
+.journal-finance-line--due,.journal-finance-line--refund {color:var(--app-warning);}
+.journal-finance-line--debt,.journal-review {color:var(--app-danger);}
+.journal-review {display:flex;align-items:flex-start;gap:4px;font-size:.75rem;line-height:1.35;font-weight:650;max-width:100%;overflow-wrap:anywhere;}
+.journal-review i {flex:0 0 auto;}
+.journal-review--unknown {color:var(--app-muted);}
+.list-table .consultations-table--journal .actions-cell {position:static;white-space:normal;box-shadow:none;}
+.consultations-table--journal .actions {min-width:0;gap:4px;flex-wrap:wrap;white-space:normal;}
+.consultations-table--journal .actions>.btn {max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;}
+.consultations-table--journal .actions>.dropdown {flex:0 0 auto;}
+.psf-toolbar .psf-extra-sort {flex:0 1 198px;min-width:0;max-width:100%;min-height:40px;font-size:.82rem;}
+@media(max-width:575.98px) {
+  .psf-toolbar .psf-extra-sort {flex:1 1 100%;width:100%;}
+}

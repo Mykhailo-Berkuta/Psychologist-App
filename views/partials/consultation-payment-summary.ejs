@@ -1,0 +1,46 @@
+<%
+  // Compact journal presentation of the reporting query's existing DECIMAL
+  // values. No balance is recalculated; normalized strings are used only to
+  // distinguish zero, positive/negative and exact equality for labels.
+  function amount(value) {
+    if (typeof value !== "string" && typeof value !== "number") return null;
+    const text=String(value);
+    const m=/^(-?)(\d+)(?:\.(\d+))?$/.exec(text);
+    if(!m)return null;
+    const integer=m[2].replace(/^0+(?=\d)/,""),fraction=(m[3]||"").replace(/0+$/,"");
+    const zero=integer==="0"&&fraction==="";
+    const sign=zero?0:m[1]==="-"?-1:1;
+    return {text,sign,value:(sign<0?"-":"")+integer+"."+fraction};
+  }
+  const price=amount(c.agreed_price),net=amount(c.paid_amount),due=amount(c.due_amount);
+  const debt=amount(c.debt_amount),refund=amount(c.refund_amount);
+  const flagKnown=[0,1,"0","1",false,true].includes(c.anomaly);
+  const closed=["Скасована","Перенесена","Неявка"].includes(c.status);
+  const billable=["Запланована","Підтверджена","Проведена"].includes(c.status);
+  const incomplete=!flagKnown||(!closed&&!billable)||![price,net,due,debt,refund].every(Boolean);
+  const anomaly=(flagKnown&&Boolean(Number(c.anomaly)))||[price,due,debt,refund].some(a=>a&&a.sign<0)||Boolean(net&&net.sign<0);
+  const positive=a=>Boolean(a&&a.sign>0);
+  const dueVisible=positive(due)&&(!positive(debt)||due.value!==debt.value);
+  const obligations=positive(debt)||positive(due)||positive(refund);
+  const conflicting=(positive(due)||positive(debt))&&positive(refund);
+  const normal=!incomplete&&!anomaly&&!conflicting;
+  const settled=normal&&billable&&!obligations&&price.value===net.value;
+  const partial=normal&&billable&&positive(net)&&positive(due)&&!positive(debt)&&!positive(refund);
+  const unclear=normal&&!obligations&&(!closed&&!settled||closed&&net.sign!==0);
+  const review=anomaly||conflicting||unclear;
+%>
+<div class="journal-finance">
+  <div class="journal-price-line">
+    <span class="journal-price-label">Ціна</span>
+    <strong class="journal-price" title="<%= price?'Узгоджена ціна: '+price.text+' грн':'Узгоджена ціна невідома' %>"><%= price?price.text:"—" %><% if(price){ %> <small>грн</small><% } %></strong>
+  </div>
+  <% if(review){ %><span class="journal-review"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> Потрібна звірка</span><% } %>
+  <% if(incomplete){ %><span class="journal-review journal-review--unknown">Дані оплати неповні</span><% } %>
+  <% if(net&&net.sign<0){ %><div class="journal-finance-line text-danger"><span>Нетто</span><strong><%= net.text %> грн</strong></div><% } %>
+  <% if(settled){ %><span class="payment-badge payment-badge--paid"><%= price.sign===0?"Безкоштовно":"Сплачено" %></span><% } %>
+  <% if(partial){ %><span class="payment-badge payment-badge--partial">Частково</span><% } %>
+  <% if(positive(debt)){ %><div class="journal-finance-line journal-finance-line--debt"><span>Борг</span><strong><%= debt.text %> грн</strong></div><% } %>
+  <% if(dueVisible){ %><div class="journal-finance-line journal-finance-line--due"><span>До сплати</span><strong><%= due.text %> грн</strong></div><% } %>
+  <% if(positive(refund)){ %><div class="journal-finance-line journal-finance-line--refund"><span>До повернення</span><strong><%= refund.text %> грн</strong></div><% } %>
+  <% if(normal&&closed&&!obligations&&!review){ %><span class="journal-finance-note">Без донарахування</span><% } %>
+</div>

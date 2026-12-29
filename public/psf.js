@@ -76,14 +76,25 @@
       };
       const searchValue = (row, col) => cell(row, col)?.textContent || "";
       const validColumn = col => Number.isInteger(col) && col >= 0 && col < headers.length;
+      // Merged visual cells may expose independent, opt-in row metadata.
+      // Reject malformed/mixed definitions; other tables keep their original
+      // physical-column mapping and never read arbitrary row properties.
+      const validKey = key => typeof key==="string" && /^[a-z][a-z0-9-]{0,31}$/.test(key);
+      const validField = d => Boolean(d&&(validColumn(d.col)&&d.key===undefined||validKey(d.key)&&d.col===undefined));
+      const fieldValue = (row,def) => validKey(def.key) ? (row.getAttribute("data-psf-"+def.key)??"") : value(row,def.col);
+      const fieldId = def => validKey(def.key) ? "key:"+def.key : "col:"+def.col;
       const searchCols = String(table.dataset.search || "").split(",").filter(Boolean).map(Number).filter(validColumn);
-      let definitions = [];
+      let definitions = [], extraSorts = [];
       try {
         const parsed = JSON.parse(table.dataset.filters || "[]");
-        if (Array.isArray(parsed)) definitions = parsed.filter(d => d && validColumn(d.col) && ["list", "range", "daterange"].includes(d.type) && typeof d.label === "string");
+        if (Array.isArray(parsed)) definitions = parsed.filter(d => validField(d) && ["list", "range", "daterange"].includes(d.type) && typeof d.label === "string");
       } catch (_) { /* Invalid static configuration: preserve original table. */ }
-      let saved = new Map(), query = null, info = null, filterButton = null, resetButton = null, dialog = null;
-      const sortState = { col: -1, dir: 1 };
+      try {
+        const parsed=JSON.parse(table.dataset.extraSorts||"[]");
+        if(Array.isArray(parsed))extraSorts=parsed.filter(d=>validField(d)&&validKey(d.key)&&["text","num","date"].includes(d.type)&&typeof d.label==="string");
+      } catch (_) { /* Additional sort controls are optional. */ }
+      let saved = new Map(), query = null, info = null, filterButton = null, resetButton = null, dialog = null, extraSortSelect=null;
+      const sortState = { field: "", dir: 1 };
       function el(tag, className, text) {
         const item = document.createElement(tag);
         if (className) item.className = className;
@@ -91,6 +102,19 @@
         return item;
       }
       const sortable = [];
+      function sortBy(def,dir) {
+        sortState.field=fieldId(def);sortState.dir=dir;
+        const sorted=rows().map((row,i)=>({row,i})).sort((a,b)=>
+          compareValues(fieldValue(a.row,def),fieldValue(b.row,def),def.type,dir)||a.i-b.i);
+        sorted.forEach(({row})=>tbody.append(row));
+        sortable.forEach(item=>{
+          const active=sortState.field===fieldId(item);
+          item.th.setAttribute("aria-sort",active?dir===1?"ascending":"descending":"none");
+          item.indicator.textContent=active?dir===1?"↑":"↓":"↕";
+        });
+        if(extraSortSelect)extraSortSelect.value=validKey(def.key)?def.key+":"+dir:"";
+        document.dispatchEvent(new Event("psf:changed"));
+      }
       headers.forEach((th, col) => {
         if (!["text", "num", "date"].includes(th.dataset.sort)) return;
         const label = th.textContent.trim();
@@ -107,17 +131,8 @@
         th.setAttribute("aria-sort", "none");
         sortable.push({ th, col, indicator });
         button.addEventListener("click", () => {
-          sortState.dir = sortState.col === col ? -sortState.dir : 1;
-          sortState.col = col;
-          const sorted = rows().map((row, i) => ({row, i})).sort((a, b) =>
-            compareValues(value(a.row, col), value(b.row, col), th.dataset.sort, sortState.dir) || a.i - b.i);
-          sorted.forEach(({row}) => tbody.append(row));
-          sortable.forEach(item => {
-            const active = item.col === col;
-            item.th.setAttribute("aria-sort", active ? sortState.dir === 1 ? "ascending" : "descending" : "none");
-            item.indicator.textContent = active ? sortState.dir === 1 ? "↑" : "↓" : "↕";
-          });
-          document.dispatchEvent(new Event("psf:changed"));
+          const def={col,type:th.dataset.sort};
+          sortBy(def,sortState.field===fieldId(def)?-sortState.dir:1);
         });
       });
 
@@ -125,8 +140,8 @@
         return definitions.every((def, i) => {
           const selected = saved.get(i);
           if (!selected) return true;
-          if (def.type === "list") return selected.includes(value(row, def.col));
-          return rangeMatches(value(row, def.col), selected, def.type);
+          if (def.type === "list") return selected.includes(fieldValue(row, def));
+          return rangeMatches(fieldValue(row, def), selected, def.type);
         });
       }
       function refresh() {
@@ -149,7 +164,7 @@
         if (resetButton) resetButton.disabled = !text.length && !saved.size;
         document.dispatchEvent(new Event("psf:changed"));
       }
-      if (!searchCols.length && !definitions.length) return;
+      if (!searchCols.length && !definitions.length && !extraSorts.length) return;
       const toolbar = el("div", "psf-toolbar app-card");
       const title = el("span", "visually-hidden", "Пошук і фільтри таблиці");
       toolbar.append(title);
@@ -181,6 +196,25 @@
         refresh();
       });
       toolbar.append(resetButton);
+      if(extraSorts.length) {
+        extraSortSelect=el("select","form-select psf-extra-sort");
+        extraSortSelect.setAttribute("aria-label","Додаткове сортування");
+        const placeholder=el("option","","Інші сортування");placeholder.value="";placeholder.disabled=true;placeholder.selected=true;
+        extraSortSelect.append(placeholder);
+        const choices=new Map();
+        extraSorts.forEach(def=>{
+          [1,-1].forEach(dir=>{
+            const id=def.key+":"+dir;
+            if(choices.has(id))return;
+            choices.set(id,{def,dir});
+            const option=el("option","",def.label+(def.type==="text"?(dir===1?" (А–Я)":" (Я–А)"):(dir===1?" ↑":" ↓")));
+            option.value=id;option.setAttribute("aria-label",def.label+(dir===1?", за зростанням":", за спаданням"));
+            extraSortSelect.append(option);
+          });
+        });
+        extraSortSelect.addEventListener("change",()=>{const choice=choices.get(extraSortSelect.value);if(choice)sortBy(choice.def,choice.dir);});
+        toolbar.append(extraSortSelect);
+      }
       info = el("span", "psf-info text-muted small");
       info.setAttribute("role", "status"); info.setAttribute("aria-live", "polite");
       toolbar.append(info);
@@ -205,7 +239,7 @@
           group.append(el("legend", "h6", def.label));
           const active = saved.get(i);
           if (def.type === "list") {
-            const options = Array.from(new Set(rows().map(row => value(row, def.col)))).sort((a,b) => compareValues(a,b,"text"));
+            const options = Array.from(new Set(rows().map(row => fieldValue(row, def)))).sort((a,b) => compareValues(a,b,"text"));
             const list = el("div", "psf-options");
             if (!options.length) list.append(el("p", "small text-muted", "Доступних значень немає."));
             const inputs = options.map((v, k) => {

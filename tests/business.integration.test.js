@@ -668,7 +668,7 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
         const longService=(await query("INSERT INTO ServiceType(service_name,format,duration_min,price) VALUES(?,'Онлайн',60,99999.99)",["QA "+"ТривалаНазваПослуги".repeat(7)])).insertId;
         const longTopic=(await query("INSERT INTO Topic(topic_name,category) VALUES(?,?)",["QA "+"ДовгаТема".repeat(15),"QA category"])).insertId;
         const longId=(await query("INSERT INTO Consultation(client_id,specialist_id,service_id,consultation_date,status,agreed_price,agreed_duration_min) VALUES(?,?,?,?,'Запланована',99999.99,60)",[longClient,longSpecialist,longService,date(90).replace("T"," ")])).insertId;
-        await query("INSERT INTO ConsultationTopic(consultation_id,topic_id) VALUES(?,?)",[longId,longTopic]);
+        await query("INSERT INTO ConsultationTopic(consultation_id,topic_id) VALUES(?,?),(?,?)",[longId,longTopic,longId,topicId]);
         await expect("/add_payment",payment(longId,"99999.99","Передоплата","UX-LONG-AMOUNT"),201);
         // Browser creates, confirms and pays itself. Only the time shift uses
         // direct SQL on an explicitly private verified fixture.

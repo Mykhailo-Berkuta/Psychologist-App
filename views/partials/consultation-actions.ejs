@@ -1,5 +1,6 @@
 <%
   const ux=typeof workspaceUX!=="undefined"&&workspaceUX;
+  const journalMode=typeof journal!=="undefined"&&journal;
   const active = c.status === "Запланована" || c.status === "Підтверджена";
   const started = Boolean(Number(c.has_started));
   const ended = Boolean(Number(c.has_ended));
@@ -18,6 +19,9 @@
     ended && canPay ? "payment" : canComplete ? "complete" :
     canConfirm ? "confirm" : canReschedule ? "reschedule" : canPay ? "payment" : "";
   const hasSecondary = active || (canPay && primary !== "payment") || (canRefund && primary !== "refund");
+  // The compact journal's primary action remains unchanged. Expose details
+  // in its existing menu, or directly when there is no primary action.
+  const showMenu=hasSecondary||(journalMode&&ux&&Boolean(primary));
 %>
 <div class="actions">
   <% if (primary === "payment") { %>
@@ -30,11 +34,14 @@
     <button type="button" class="btn btn-sm btn-primary" data-ui-action="confirm-consultation" data-id="<%= c.consultation_id %>">Підтвердити</button>
   <% } else if (primary === "reschedule") { %>
     <a href="/consultations/<%= c.consultation_id %>/reschedule<%= ux?'?return_detail=1':'' %>" class="btn btn-sm btn-outline-warning">Перенести</a>
+  <% } else if (journalMode&&ux) { %>
+    <a href="/consultations/<%= c.consultation_id %>" class="btn btn-sm btn-outline-secondary detail-link" aria-label="Деталі консультації №<%= c.consultation_id %>">Деталі</a>
   <% } %>
-  <% if (hasSecondary) { %>
+  <% if (showMenu) { %>
     <div class="dropdown">
       <button type="button" class="btn btn-sm btn-light btn-more" data-row-menu aria-haspopup="menu" aria-expanded="false" aria-label="Інші дії консультації №<%= c.consultation_id %>"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
       <ul class="row-menu-list">
+        <% if (journalMode&&ux) { %><li><a href="/consultations/<%= c.consultation_id %>" class="dropdown-item">Переглянути деталі</a></li><% } %>
         <% if (canConfirm && primary !== "confirm") { %><li><button type="button" class="dropdown-item" data-ui-action="confirm-consultation" data-id="<%= c.consultation_id %>">Підтвердити</button></li><% } %>
         <% if (canComplete && primary !== "complete") { %><li><button type="button" class="dropdown-item" data-ui-action="complete-consultation" data-id="<%= c.consultation_id %>">Провести</button></li><% } %>
         <% if (canNoShow) { %><li><button type="button" class="dropdown-item" data-ui-action="no-show" data-id="<%= c.consultation_id %>">Позначити неявку</button></li><% } %>
@@ -51,7 +58,7 @@
         <% } %>
       </ul>
     </div>
-  <% } else if (!primary) { %>
+  <% } else if (!primary&&!(journalMode&&ux)) { %>
     <span class="text-muted">Історія</span>
   <% } %>
 </div>
