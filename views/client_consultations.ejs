@@ -1,129 +1,226 @@
-<%- include('partials/header', {title: 'Консультації клієнта'}) %>
+<%- include('partials/header', {title: 'Картка клієнта'}) %>
+<%
+function isoDateTimeValue(value) {
+  if (!value) return "";
+  if (typeof value === "string") {
+    const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(value);
+    if (match) return `${match[1]}T${match[2]}`;
+  }
+  const date = new Date(value);
+  const pad = (part) => String(part).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+function avatarInitials(name) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "—";
+  return `${parts[0][0]}${parts.length > 1 ? parts[parts.length - 1][0] : ""}`.toUpperCase();
+}
+function avatarClass(id) {
+  return `avatar--${Math.abs(Number(id) || 0) % 6 + 1}`;
+}
+function isSameLocalDay(left, right) {
+  return left.getFullYear() === right.getFullYear()
+    && left.getMonth() === right.getMonth()
+    && left.getDate() === right.getDate();
+}
+const heldCount = Number(metrics.held_count || 0);
+const plannedCount = Number(metrics.planned_count || 0);
+const paidTotal = Number(metrics.paid_total || 0);
+const debt = Number(metrics.debt || 0);
+%>
 <div class="page-header">
   <div>
-    <h1>Консультації: <%= client.full_name %></h1>
-    <p class="page-subtitle"><%= consultations.length %> консультацій</p>
+    <h1>Картка клієнта</h1>
+    <nav aria-label="Хлібні крихти">
+      <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item"><a href="/clients">Клієнти</a></li>
+        <li class="breadcrumb-item active" aria-current="page"><%= client.full_name %></li>
+      </ol>
+    </nav>
   </div>
-  <a href="/add_consultation?client_id=<%= client.client_id %>" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Додати консультацію</a>
 </div>
-<a href="/reports/client/<%= client.client_id %>" class="btn btn-info mb-3" target="_blank">Картка (PDF)</a>
-<div class="card mb-3">
-  <div class="card-body">
-    <h5 class="card-title"><%= client.full_name %></h5>
-    <p class="card-text mb-1">Вік: <%= client.age == null ? "—" : client.age %></p>
-    <p class="card-text mb-1">Кількість консультацій: <%= client.consultations_count %></p>
-    <p class="card-text mb-1">Загальна вартість: <%= Number(client.total_cost).toFixed(2) %> грн</p>
-    <p class="card-text mb-0">До найближчої консультації:
-      <% if (client.days_to_next == null) { %>
-        —
-      <% } else if (Number(client.days_to_next) === 0) { %>
-        сьогодні
-      <% } else if (Number(client.days_to_next) === 1) { %>
-        завтра
+
+<section class="app-card profile-header mb-3">
+  <div class="profile-identity">
+    <span class="avatar avatar--lg <%= avatarClass(client.client_id) %>" aria-hidden="true"><%= avatarInitials(client.full_name) %></span>
+    <div class="profile-name">
+      <h2><%= client.full_name %></h2>
+      <div class="profile-status"><%- include('partials/status-badge', {value: client.status}) %></div>
+      <p class="mb-0 text-muted"><%= client.age == null ? "—" : client.age %> років, <%= client.gender || "—" %></p>
+    </div>
+  </div>
+  <div class="profile-actions">
+    <a href="/add_consultation?client_id=<%= client.client_id %>" class="btn btn-primary">Записати</a>
+    <a href="/reports/client/<%= client.client_id %>" class="btn btn-outline-secondary" target="_blank">Картка PDF</a>
+    <a href="/edit_client/<%= client.client_id %>" class="btn btn-outline-secondary">Редагувати</a>
+  </div>
+</section>
+
+<section class="app-card mb-4" aria-label="Контакти клієнта">
+  <h2 class="profile-section-title">Контакти</h2>
+  <dl class="profile-meta mb-0">
+    <div>
+      <dt>Телефон</dt>
+      <dd><a href="tel:<%= client.phone %>"><%= client.phone || "—" %></a></dd>
+    </div>
+    <div>
+      <dt>Email</dt>
+      <dd><% if (client.email) { %><a href="mailto:<%= client.email %>"><%= client.email %></a><% } else { %>—<% } %></dd>
+    </div>
+    <div>
+      <dt>Бажаний спосіб зв'язку</dt>
+      <dd><%= client.contact_method || "—" %></dd>
+    </div>
+    <div>
+      <dt>Джерело</dt>
+      <dd><%= client.contact_source || "—" %></dd>
+    </div>
+    <div>
+      <dt>Дата реєстрації</dt>
+      <dd><%= fmtDate(client.registration_date) %></dd>
+    </div>
+    <div>
+      <dt>Дата народження</dt>
+      <dd><%= fmtDate(client.birth_date) %></dd>
+    </div>
+  </dl>
+</section>
+
+<div class="row row-cols-1 row-cols-sm-2 row-cols-xl-5 g-3 mb-4">
+  <div class="col"><div class="kpi"><div class="kpi-label">Проведено</div><div class="kpi-value"><%= heldCount %></div></div></div>
+  <div class="col"><div class="kpi"><div class="kpi-label">Заплановано</div><div class="kpi-value"><%= plannedCount %></div></div></div>
+  <div class="col"><div class="kpi"><div class="kpi-label">Сплачено</div><div class="kpi-value"><%= paidTotal.toFixed(2) %> <small>грн</small></div></div></div>
+  <div class="col">
+    <div class="kpi <%= debt > 0 ? 'kpi--debt' : 'kpi--clear' %>">
+      <div class="kpi-label">Борг</div>
+      <% if (debt > 0) { %>
+        <div class="kpi-value"><%= debt.toFixed(2) %> <small>грн</small></div>
       <% } else { %>
-        через <%= client.days_to_next %> дн.
+        <div class="kpi-value kpi-value--clear"><i class="bi bi-check-circle-fill" aria-hidden="true"></i> Боргів немає</div>
       <% } %>
-    </p>
+    </div>
+  </div>
+  <div class="col">
+    <div class="kpi">
+      <div class="kpi-label">Найближча</div>
+      <div class="kpi-value kpi-value--date"><%= metrics.nearest_consultation ? fmtDateTime(metrics.nearest_consultation) : "—" %></div>
+    </div>
   </div>
 </div>
-<p class="text-muted">
-  Телефон: <%= client.phone %> · Статус: <%= client.status %>
-</p>
 
-<div class="list-results">
-<div class="table-responsive app-card p-0 list-table">
-<table class="table">
-  <thead>
-    <tr>
-      <th class="col-id cell-nowrap text-end">ID</th><th class="cell-nowrap">Дата і час</th><th class="cell-nowrap">Закінчення</th><th class="cell-long">Психолог</th><th class="cell-long">Послуга</th><th class="cell-long">Теми</th>
-      <th class="cell-nowrap text-end">Узгоджена ціна (грн)</th><th class="cell-nowrap text-end">Сплачено (грн)</th><th class="cell-nowrap text-end">Залишок (грн)</th>
-      <th class="cell-nowrap">Статус</th><th class="cell-long--wide">Нотатки</th><th class="cell-nowrap text-end actions-cell">Дії</th>
-    </tr>
-  </thead>
-  <tbody>
-    <% if (consultations.length) { consultations.forEach(function(c) {
-      const actionBalance = Number(c.balance || 0);
-      const canReschedule = c.status === "Запланована" && new Date(c.consultation_date).getTime() > Date.now();
-      const paymentIsPrimary = c.status === "Проведена" && actionBalance > 0;
-      const rescheduleIsPrimary = canReschedule;
-    %>
+<div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+  <h2 class="mb-0">Історія консультацій</h2>
+  <span class="text-muted"><%= consultations.length %></span>
+</div>
+
+<% if (consultations.length) { %>
+  <div class="list-results">
+  <div class="table-responsive app-card p-0 list-table">
+  <table class="table table-compact consultations-table" data-psf data-search="3,4,5,10" data-hint="психолог, послуга, тема або нотатки (повністю чи частково)" data-filters='[{"col":9,"type":"list","label":"Статус"},{"col":3,"type":"list","label":"Психолог"},{"col":4,"type":"list","label":"Послуга"},{"col":1,"type":"daterange","label":"Дата консультації"},{"col":6,"type":"range","label":"Ціна (грн)"},{"col":8,"type":"range","label":"Залишок (грн)"}]'>
+    <thead>
       <tr>
-        <td class="col-id cell-nowrap text-end"><%= c.consultation_id %></td>
-        <td class="cell-nowrap"><%= fmtDateTime(c.consultation_date) %></td>
-        <td class="cell-nowrap" data-v="<%= c.end_time ? new Date(c.end_time).getTime() : '' %>"><%= fmtTime(c.end_time) %></td>
-        <td class="cell-long"><div class="cell-clamp" title="<%= c.specialist_name %>"><%= c.specialist_name %></div></td>
-        <td class="cell-long"><div class="cell-clamp" title="<%= c.service_name ? c.service_name + ' (' + c.format + ')' : '—' %>"><%= c.service_name ? c.service_name + " (" + c.format + ")" : "—" %></div></td>
-        <td class="cell-long">
-          <% const topics = c.topic_names ? String(c.topic_names).split(",").map(topic => topic.trim()).filter(Boolean) : []; %>
-          <% const topicText = topics.join(", "); %>
-          <% if (topics.length) { %>
-            <div class="topic-chips">
-              <% topics.slice(0, 2).forEach(function(topic) { %><span class="chip"><%= topic %></span><% }); %>
-              <% if (topics.length > 2) { %><span class="chip" title="<%= topicText %>">+<%= topics.length - 2 %></span><% } %>
-            </div>
-            <span class="visually-hidden"><%= topicText %></span>
-          <% } else { %>
-            —
-          <% } %>
-        </td>
-        <td class="cell-nowrap text-end"><%= c.agreed_price %></td>
-        <td class="cell-nowrap text-end"><%= Number(c.paid_amount).toFixed(2) %></td>
-        <%
-          const isClosed = c.status === "Скасована" || c.status === "Перенесена";
-          const balance = Number(c.balance || 0);
-          const paidAmount = Number(c.paid_amount || 0);
-        %>
-        <td class="cell-nowrap text-end" data-v="<%= isClosed ? '0' : balance.toFixed(2) %>">
-          <% if (isClosed) { %>
-            <span class="text-muted">—</span>
-            <% if (paidAmount > 0) { %>
-              <div class="cell-sub text-refund">до повернення <%= paidAmount.toFixed(2) %> грн</div>
-            <% } %>
-          <% } else if (c.status === "Проведена" && balance > 0) { %>
-            <span class="text-danger fw-semibold"><%= balance.toFixed(2) %></span>
-          <% } else if (c.status === "Запланована" && balance > 0) { %>
-            <span class="text-muted"><%= balance.toFixed(2) %></span>
-            <div class="cell-sub">до сплати</div>
-          <% } else { %>
-            <span><%= balance.toFixed(2) %></span>
-          <% } %>
-        </td>
-        <td class="cell-nowrap"><%- include('partials/status-badge', {value: c.status}) %></td>
-        <td class="cell-long--wide"><% if (c.notes) { %><div class="cell-clamp" title="<%= c.notes %>"><%= c.notes %></div><% } else { %>—<% } %></td>
-        <td class="cell-nowrap text-end actions-cell">
-          <div class="actions">
-            <% if (paymentIsPrimary) { %>
-              <a href="/add_payment?consultation_id=<%= c.consultation_id %>" class="btn btn-sm btn-success">Оплата</a>
-            <% } else if (rescheduleIsPrimary) { %>
-              <a href="/consultations/<%= c.consultation_id %>/reschedule" class="btn btn-sm btn-outline-warning">Перенести</a>
-            <% } %>
-            <div class="dropdown">
-              <button type="button" class="btn btn-sm btn-light btn-more" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-label="Інші дії"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
-              <ul class="dropdown-menu dropdown-menu-end">
-                <% if (!paymentIsPrimary && actionBalance > 0 && c.status !== "Скасована" && c.status !== "Перенесена") { %>
-                  <li><a href="/add_payment?consultation_id=<%= c.consultation_id %>" class="dropdown-item"><i class="bi bi-cash-coin" aria-hidden="true"></i>Додати оплату</a></li>
-                <% } %>
-                <% if (canReschedule && !rescheduleIsPrimary) { %>
-                  <li><a href="/consultations/<%= c.consultation_id %>/reschedule" class="dropdown-item"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Перенести</a></li>
-                <% } %>
-                <li><a href="/edit_consultation/<%= c.consultation_id %>" class="dropdown-item"><i class="bi bi-pencil-square" aria-hidden="true"></i>Редагувати</a></li>
-                <li><hr class="dropdown-divider"></li>
-                <li><button type="button" class="dropdown-item text-danger" data-id="<%= c.consultation_id %>" onclick="deleteClientConsultation(this.dataset.id)"><i class="bi bi-trash3" aria-hidden="true"></i>Видалити</button></li>
-              </ul>
-            </div>
-          </div>
-        </td>
+        <th class="col-id cell-nowrap text-end" data-sort="num">ID</th>
+        <th class="cell-nowrap" data-sort="date">Дата і час</th>
+        <th class="cell-nowrap" data-sort="num">Закінчення</th>
+        <th class="cell-long" data-sort="text">Психолог</th>
+        <th class="cell-long" data-sort="text">Послуга</th>
+        <th class="cell-long" data-sort="text">Теми</th>
+        <th class="cell-nowrap text-end" data-sort="num">Узгоджена ціна (грн)</th>
+        <th class="cell-nowrap text-end" data-sort="num">Сплачено (грн)</th>
+        <th class="cell-nowrap text-end" data-sort="num">Залишок (грн)</th>
+        <th class="cell-nowrap" data-sort="text">Статус</th>
+        <th class="cell-long--wide" data-sort="text">Нотатки</th>
+        <th class="cell-nowrap text-end actions-cell">Дії</th>
       </tr>
-    <% }); } %>
-  </tbody>
-  <% if (!consultations.length) { %>
-    <tfoot><tr><td colspan="12" class="py-4">Записів немає</td></tr></tfoot>
-  <% } %>
-</table>
-</div>
-</div>
+    </thead>
+    <tbody>
+      <% consultations.forEach(function(c) {
+        const actionBalance = Number(c.balance || 0);
+        const canReschedule = c.status === "Запланована" && new Date(c.consultation_date).getTime() > Date.now();
+        const paymentIsPrimary = c.status === "Проведена" && actionBalance > 0;
+        const isClosed = c.status === "Скасована" || c.status === "Перенесена";
+        const consultationDate = new Date(c.consultation_date);
+        const hasValidDate = !Number.isNaN(consultationDate.getTime());
+        const isTodayScheduled = c.status === "Запланована" && hasValidDate && isSameLocalDay(consultationDate, new Date());
+        const needsMark = c.status === "Запланована" && hasValidDate && consultationDate.getTime() < Date.now();
+        const balance = Number(c.balance || 0);
+        const paidAmount = Number(c.paid_amount || 0);
+        const topics = c.topic_names ? String(c.topic_names).split(",").map(topic => topic.trim()).filter(Boolean) : [];
+        const topicText = topics.join(", ");
+      %>
+        <tr class="<%= isTodayScheduled ? 'row-today' : '' %> <%= needsMark ? 'row-overdue' : '' %>">
+          <td class="col-id cell-nowrap text-end"><%= c.consultation_id %></td>
+          <td class="cell-nowrap" data-v="<%= isoDateTimeValue(c.consultation_date) %>"><%= fmtDateTime(c.consultation_date) %>
+            <% if (isTodayScheduled) { %><div class="cell-sub">Сьогодні</div><% } %>
+          </td>
+          <td class="cell-nowrap" data-v="<%= c.end_time ? new Date(c.end_time).getTime() : '' %>"><%= fmtTime(c.end_time) %></td>
+          <td class="cell-long"><div class="cell-clamp" title="<%= c.specialist_name %>"><%= c.specialist_name %></div></td>
+          <td class="cell-long"><div class="cell-clamp" title="<%= c.service_name ? c.service_name + ' (' + c.format + ')' : '—' %>"><%= c.service_name ? c.service_name + " (" + c.format + ")" : "—" %></div></td>
+          <td class="cell-long">
+            <% if (topics.length) { %>
+              <div class="topic-chips">
+                <% topics.slice(0, 2).forEach(function(topic) { %><span class="chip"><%= topic %></span><% }); %>
+                <% if (topics.length > 2) { %><span class="chip" title="<%= topicText %>">+<%= topics.length - 2 %></span><% } %>
+              </div>
+              <span class="visually-hidden"><%= topicText %></span>
+            <% } else { %>—<% } %>
+          </td>
+          <td class="cell-nowrap text-end" data-v="<%= c.agreed_price %>"><%= c.agreed_price %></td>
+          <td class="cell-nowrap text-end" data-v="<%= paidAmount.toFixed(2) %>"><%= paidAmount.toFixed(2) %></td>
+          <td class="cell-nowrap text-end" data-v="<%= isClosed ? '0' : balance.toFixed(2) %>">
+            <% if (isClosed) { %>
+              <span class="text-muted">—</span>
+              <% if (paidAmount > 0) { %><div class="cell-sub text-refund">до повернення <%= paidAmount.toFixed(2) %> грн</div><% } %>
+            <% } else if (c.status === "Проведена" && balance > 0) { %>
+              <span class="text-danger fw-semibold"><%= balance.toFixed(2) %></span>
+            <% } else if (c.status === "Запланована" && balance > 0) { %>
+              <span class="text-muted"><%= balance.toFixed(2) %></span><div class="cell-sub">до сплати</div>
+            <% } else { %><span><%= balance.toFixed(2) %></span><% } %>
+          </td>
+          <td class="cell-nowrap" data-v="<%= c.status %>">
+            <% if (needsMark) { %><span class="badge-status badge-status--attention">Потребує відмітки</span><% } else { %>
+              <%- include('partials/status-badge', {value: c.status}) %>
+            <% } %>
+          </td>
+          <td class="cell-long--wide"><% if (c.notes) { %><div class="cell-clamp" title="<%= c.notes %>"><%= c.notes %></div><% } else { %>—<% } %></td>
+          <td class="cell-nowrap text-end actions-cell">
+            <div class="actions">
+              <% if (paymentIsPrimary) { %>
+                <a href="/add_payment?consultation_id=<%= c.consultation_id %>" class="btn btn-sm btn-success">Оплата</a>
+              <% } else if (canReschedule) { %>
+                <a href="/consultations/<%= c.consultation_id %>/reschedule" class="btn btn-sm btn-outline-warning">Перенести</a>
+              <% } %>
+              <div class="dropdown">
+                <button type="button" class="btn btn-sm btn-light btn-more" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-label="Інші дії"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                  <% if (!paymentIsPrimary && actionBalance > 0 && !isClosed) { %>
+                    <li><a href="/add_payment?consultation_id=<%= c.consultation_id %>" class="dropdown-item"><i class="bi bi-cash-coin" aria-hidden="true"></i>Додати оплату</a></li>
+                  <% } %>
+                  <% if (canReschedule && !paymentIsPrimary) { %>
+                    <li><a href="/consultations/<%= c.consultation_id %>/reschedule" class="dropdown-item"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Перенести</a></li>
+                  <% } %>
+                  <li><a href="/edit_consultation/<%= c.consultation_id %>" class="dropdown-item"><i class="bi bi-pencil-square" aria-hidden="true"></i>Редагувати</a></li>
+                  <li><hr class="dropdown-divider"></li>
+                  <li><button type="button" class="dropdown-item text-danger" data-id="<%= c.consultation_id %>" onclick="deleteClientConsultation(this.dataset.id)"><i class="bi bi-trash3" aria-hidden="true"></i>Видалити</button></li>
+                </ul>
+              </div>
+            </div>
+          </td>
+        </tr>
+      <% }); %>
+    </tbody>
+  </table>
+  </div>
+  </div>
+<% } else { %>
+  <div class="app-card empty-state">
+    <i class="bi bi-calendar-x empty-state-icon" aria-hidden="true"></i>
+    <p class="mb-3">Консультацій ще немає</p>
+    <a href="/add_consultation?client_id=<%= client.client_id %>" class="btn btn-primary">Записати</a>
+  </div>
+<% } %>
 
-<a href="/clients" class="btn btn-secondary mb-4">До списку клієнтів</a>
+<a href="/clients" class="btn btn-link mt-3">До списку клієнтів</a>
 <script>
 function deleteClientConsultation(id) {
   if (confirm("Видалити консультацію?")) {

@@ -47,6 +47,10 @@ exports.getClients = async (req, res, next) => {
              (SELECT COUNT(*)
               FROM Consultation c
               WHERE c.client_id = cl.client_id) AS consultations_count,
+             (SELECT COUNT(*)
+              FROM Consultation c
+              WHERE c.client_id = cl.client_id
+                AND c.status = 'Проведена') AS held_count,
              COALESCE(
                (SELECT SUM(c.agreed_price)
                 FROM Consultation c
@@ -58,8 +62,27 @@ exports.getClients = async (req, res, next) => {
               FROM Consultation c
               WHERE c.client_id = cl.client_id
                 AND c.status = 'Запланована'
-                AND DATE(c.consultation_date) >= CURDATE()) AS days_to_next
+                AND DATE(c.consultation_date) >= CURDATE()) AS days_to_next,
+             COALESCE(debt_summary.debt, 0.00) AS debt
       FROM Client cl
+      LEFT JOIN (
+        SELECT c.client_id,
+               SUM(c.agreed_price - COALESCE(pt.paid_amount, 0.00)) AS debt
+        FROM Consultation c
+        LEFT JOIN (
+          SELECT consultation_id,
+                 SUM(CASE
+                   WHEN payment_type IN ('Передоплата', 'Оплата') THEN amount
+                   WHEN payment_type = 'Повернення' THEN -amount
+                   ELSE 0
+                 END) AS paid_amount
+          FROM Payment
+          GROUP BY consultation_id
+        ) pt ON pt.consultation_id = c.consultation_id
+        WHERE c.status = 'Проведена'
+          AND c.agreed_price - COALESCE(pt.paid_amount, 0.00) > 0
+        GROUP BY c.client_id
+      ) debt_summary ON debt_summary.client_id = cl.client_id
     `);
     res.render("clients", { clients });
   } catch (err) {
@@ -114,29 +137,47 @@ exports.getClientConsultations = async (req, res, next) => {
   try {
     const clients = await runDBCommand(
       `SELECT cl.*,
-              TIMESTAMPDIFF(YEAR, cl.birth_date, CURDATE()) AS age,
-              (SELECT COUNT(*)
-               FROM Consultation c
-               WHERE c.client_id = cl.client_id) AS consultations_count,
-              COALESCE(
-                (SELECT SUM(c.agreed_price)
-                 FROM Consultation c
-                 WHERE c.client_id = cl.client_id
-                   AND c.status NOT IN ('Скасована', 'Перенесена')),
-                0
-              ) AS total_cost,
-              (SELECT DATEDIFF(DATE(MIN(c.consultation_date)), CURDATE())
-               FROM Consultation c
-               WHERE c.client_id = cl.client_id
-                 AND c.status = 'Запланована'
-                 AND DATE(c.consultation_date) >= CURDATE()) AS days_to_next
+              TIMESTAMPDIFF(YEAR, cl.birth_date, CURDATE()) AS age
        FROM Client cl
        WHERE cl.client_id = ?`,
       [req.params.id]
     );
     if (clients.length === 0) {
-      return res.status(404).send("Клієнта не знайдено");
+      return res.status(404).render("error", {
+        title: "Клієнта не знайдено",
+        message: "Клієнта з таким ідентифікатором не існує.",
+      });
     }
+    const metricsRows = await runDBCommand(
+      `SELECT
+         COALESCE(SUM(CASE WHEN c.status = 'Проведена' THEN 1 ELSE 0 END), 0) AS held_count,
+         COALESCE(SUM(CASE WHEN c.status = 'Запланована' THEN 1 ELSE 0 END), 0) AS planned_count,
+         COALESCE(SUM(COALESCE(pt.paid_amount, 0.00)), 0.00) AS paid_total,
+         COALESCE(SUM(CASE
+           WHEN c.status = 'Проведена'
+             AND c.agreed_price - COALESCE(pt.paid_amount, 0.00) > 0
+           THEN c.agreed_price - COALESCE(pt.paid_amount, 0.00)
+           ELSE 0
+         END), 0.00) AS debt,
+         MIN(CASE
+           WHEN c.status = 'Запланована' AND c.consultation_date >= NOW()
+           THEN c.consultation_date
+           ELSE NULL
+         END) AS nearest_consultation
+       FROM Consultation c
+       LEFT JOIN (
+         SELECT consultation_id,
+                SUM(CASE
+                  WHEN payment_type IN ('Передоплата', 'Оплата') THEN amount
+                  WHEN payment_type = 'Повернення' THEN -amount
+                  ELSE 0
+                END) AS paid_amount
+         FROM Payment
+         GROUP BY consultation_id
+       ) pt ON pt.consultation_id = c.consultation_id
+       WHERE c.client_id = ?`,
+      [req.params.id]
+    );
     const consultations = await runDBCommand(
       `SELECT c.consultation_id, c.consultation_date,
              DATE_ADD(c.consultation_date, INTERVAL st.duration_min MINUTE) AS end_time,
@@ -166,10 +207,13 @@ exports.getClientConsultations = async (req, res, next) => {
          GROUP BY ct.consultation_id
        ) topic_list ON topic_list.consultation_id = c.consultation_id
        WHERE c.client_id = ?
-       ORDER BY c.consultation_date`,
+       ORDER BY
+         CASE WHEN c.status = 'Запланована' THEN 0 ELSE 1 END ASC,
+         CASE WHEN c.status = 'Запланована' THEN c.consultation_date END ASC,
+         CASE WHEN c.status <> 'Запланована' THEN c.consultation_date END DESC`,
       [req.params.id]
     );
-    res.render("client_consultations", { client: clients[0], consultations });
+    res.render("client_consultations", { client: clients[0], metrics: metricsRows[0], consultations });
   } catch (err) {
     return next(err);
   }

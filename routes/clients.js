@@ -6,6 +6,7 @@ router.get("/clients", clientController.getClients);
 router.get("/add_client", clientController.showAddForm);
 router.post("/add_client", clientController.addClient);
 router.get("/client/:id/consultations", clientController.getClientConsultations);
+router.get("/clients/:id", clientController.getClientConsultations);
 
 router.get("/edit_client/:id", clientController.showEditForm);
 router.put("/clients/:id", clientController.updateClient);
