@@ -33,8 +33,8 @@
   <% } %>
   <% if (hasSecondary) { %>
     <div class="dropdown">
-      <button type="button" class="btn btn-sm btn-light btn-more" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-label="Інші дії"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
-      <ul class="dropdown-menu dropdown-menu-end">
+      <button type="button" class="btn btn-sm btn-light btn-more" data-row-menu aria-haspopup="menu" aria-expanded="false" aria-label="Інші дії консультації №<%= c.consultation_id %>"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
+      <ul class="row-menu-list">
         <% if (canConfirm && primary !== "confirm") { %><li><button type="button" class="dropdown-item" data-ui-action="confirm-consultation" data-id="<%= c.consultation_id %>">Підтвердити</button></li><% } %>
         <% if (canComplete && primary !== "complete") { %><li><button type="button" class="dropdown-item" data-ui-action="complete-consultation" data-id="<%= c.consultation_id %>">Провести</button></li><% } %>
         <% if (canNoShow) { %><li><button type="button" class="dropdown-item" data-ui-action="no-show" data-id="<%= c.consultation_id %>">Позначити неявку</button></li><% } %>

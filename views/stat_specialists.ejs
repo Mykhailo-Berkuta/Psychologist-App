@@ -1,11 +1,10 @@
 <%- include('partials/header', {title: 'Завантаження психологів'}) %>
-<h1 class="my-4">Завантаження психологів</h1>
-<p class="text-muted">Записи і тривалість проведених — за датою консультації; чисті надходження — за датою платежу. Перенос є окремою спробою, не проведеною зустріччю. Тривалість за збереженим погодженим значенням; старі оцінки позначено.</p>
+<div class="page-header"><div><h1>Завантаження психологів</h1><p class="page-subtitle">Записи і тривалість проведених — за датою консультації; чисті надходження — за датою платежу. Перенос є окремою спробою, не проведеною зустріччю. Тривалість за збереженим погодженим значенням; старі оцінки позначено.</p></div></div>
 
 <% if (error) { %>
   <div class="alert alert-danger" role="alert"><%= error %></div>
 <% } %>
-<form action="/stats/specialists" method="get" class="row g-3 mb-4">
+<form action="/stats/specialists" method="get" class="row g-3 mb-4 period-form">
   <div class="col-md-4">
     <label class="form-label" for="startDate">Період з</label>
     <input type="date" class="form-control" id="startDate" name="startDate" value="<%= startDate %>" required>
@@ -18,12 +17,12 @@
     <% [["day","День"],["month","Місяць"],["year","Рік"]].forEach(function(g){ %><option value="<%= g[0] %>" <%= (typeof granularity === "undefined" ? "month":granularity)===g[0] ? "selected":"" %>><%= g[1] %></option><% }) %>
   </select></div>
   <div class="col-12">
-    <button type="submit" class="btn btn-success">Сформувати</button>
+    <button type="submit" class="btn btn-primary">Сформувати</button>
   </div>
 </form>
 <% if (stats && stats.length > 0) { %>
   <p><b>Період:</b> з <%= startDate %> по <%= endDate %></p>
-  <div class="table-responsive">
+  <div class="table-responsive app-card p-0 analytics-table">
     <table class="table table-striped" data-psf>
       <thead>
         <tr>
@@ -67,7 +66,7 @@
 <% if (typeof cash !== "undefined" && cash) { %>
   <h2 class="h5 mt-4">Рух коштів за датою платежу</h2>
   <p>Надходження: <%= cash.income %> грн; повернення: <%= cash.refunds %> грн; нетто: <%= cash.net %> грн.</p>
-  <% if (cashGroups.length) { %><div class="table-responsive"><table class="table table-striped"><thead><tr><th>Період</th><th>Надходження</th><th>Повернення</th><th>Нетто</th></tr></thead><tbody>
+  <% if (cashGroups.length) { %><div class="table-responsive app-card p-0 analytics-table"><table class="table table-striped"><thead><tr><th>Період</th><th>Надходження</th><th>Повернення</th><th>Нетто</th></tr></thead><tbody>
   <% cashGroups.forEach(function(row){ %><tr><td><%= row.period %></td><td><%= row.income %></td><td><%= row.refunds %></td><td><%= row.net %></td></tr><% }) %></tbody></table></div><% } else { %><p>За період руху коштів немає.</p><% } %>
   <a href="/reports/financial?from=<%= startDate %>&amp;to=<%= endDate %>&amp;granularity=<%= granularity %>" target="_blank" class="btn btn-outline-secondary">Фінансовий PDF за цей період</a>
 <% } %>

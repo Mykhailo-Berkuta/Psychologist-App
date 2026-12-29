@@ -1,15 +1,14 @@
 <%- include('partials/header', {title: 'Активність клієнтів'}) %>
-<h1 class="my-4">Активність клієнтів</h1>
-<p class="text-muted">Проведені зустрічі у вибраному періоді; сума оплат нетто — за датою платежу. Залишки та звірка — поточний стан усієї історії, незалежно від періоду.</p>
+<div class="page-header"><div><h1>Активність клієнтів</h1><p class="page-subtitle">Проведені зустрічі у вибраному періоді; сума оплат нетто — за датою платежу. Залишки та звірка — поточний стан усієї історії, незалежно від періоду.</p></div></div>
 
 <% if (typeof error !== "undefined" && error) { %><div class="alert alert-danger" role="alert"><%= error %></div><% } %>
-<form method="get" class="row g-3 mb-4"><div class="col-md-4"><label class="form-label" for="startDate">Період з</label>
+<form method="get" class="row g-3 mb-4 period-form"><div class="col-md-4"><label class="form-label" for="startDate">Період з</label>
 <input type="date" name="startDate" id="startDate" class="form-control" value="<%= typeof startDate === 'undefined' ? '' : startDate %>" required></div>
 <div class="col-md-4"><label class="form-label" for="endDate">По (включно)</label>
 <input type="date" name="endDate" id="endDate" class="form-control" value="<%= typeof endDate === 'undefined' ? '' : endDate %>" required></div>
-<div class="col-12"><button class="btn btn-success">Сформувати</button></div></form>
+<div class="col-12"><button class="btn btn-primary">Сформувати</button></div></form>
 <% if (stats && stats.length > 0) { %>
-  <div class="table-responsive">
+  <div class="table-responsive app-card p-0 analytics-table">
     <table class="table table-striped" data-psf>
       <thead>
         <tr>

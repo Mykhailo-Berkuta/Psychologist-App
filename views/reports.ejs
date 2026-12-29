@@ -1,8 +1,8 @@
 <%- include('partials/header', {title: 'Звіти'}) %>
-<h1 class="my-4">Звіти</h1>
-<div class="card mb-4">
-  <div class="card-body">
-    <h5 class="card-title">Фінансовий звіт за період</h5>
+<div class="page-header"><div><h1>Звіти</h1><p class="page-subtitle">Фінансові підсумки за датою оплати.</p></div></div>
+<div class="app-card mb-4">
+  <div>
+    <h2 class="h5 card-title">Фінансовий звіт за період</h2>
     <form action="/reports/financial" method="get" target="_blank">
       <div class="row g-3 align-items-end">
         <div class="col-md-4">

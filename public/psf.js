@@ -82,7 +82,7 @@
         const parsed = JSON.parse(table.dataset.filters || "[]");
         if (Array.isArray(parsed)) definitions = parsed.filter(d => d && validColumn(d.col) && ["list", "range", "daterange"].includes(d.type) && typeof d.label === "string");
       } catch (_) { /* Invalid static configuration: preserve original table. */ }
-      let saved = new Map(), query = null, info = null, filterButton = null, dialog = null;
+      let saved = new Map(), query = null, info = null, filterButton = null, resetButton = null, dialog = null;
       const sortState = { col: -1, dir: 1 };
       function el(tag, className, text) {
         const item = document.createElement(tag);
@@ -96,7 +96,7 @@
         const label = th.textContent.trim();
         const button = el("button", "psf-sort-button");
         button.type = "button";
-        button.setAttribute("aria-label", "Сортувати: " + label);
+        button.setAttribute("aria-label", "Сортувати: " + (th.dataset.sortLabel || label));
         // Keep all original header nodes (icons, spans, tooltips). No HTML rewriting.
         if (th.querySelector("a,button,input,select,textarea")) button.append(el("span", "", "↕"));
         else while (th.firstChild) button.append(th.firstChild);
@@ -117,6 +117,7 @@
             item.th.setAttribute("aria-sort", active ? sortState.dir === 1 ? "ascending" : "descending" : "none");
             item.indicator.textContent = active ? sortState.dir === 1 ? "↑" : "↓" : "↕";
           });
+          document.dispatchEvent(new Event("psf:changed"));
         });
       });
 
@@ -140,8 +141,13 @@
           row.classList.toggle("psf-found", hit && hasSearch);
           if (hit) found++;
         });
-        if (info) info.textContent = "Показано " + found + " з " + all.length;
-        if (filterButton) filterButton.textContent = saved.size ? "Фільтри (" + saved.size + ")" : "Фільтри";
+        if (info) info.textContent = "Показано " + found + " з " + all.length + (!found && all.length ? " · Нічого не знайдено" : "");
+        if (filterButton) {
+          filterButton.textContent = saved.size ? "Фільтри (" + saved.size + ")" : "Фільтри";
+          filterButton.classList.toggle("psf-filters-active",saved.size>0);
+        }
+        if (resetButton) resetButton.disabled = !text.length && !saved.size;
+        document.dispatchEvent(new Event("psf:changed"));
       }
       if (!searchCols.length && !definitions.length) return;
       const toolbar = el("div", "psf-toolbar app-card");
@@ -154,20 +160,27 @@
         const hint = table.dataset.hint || "значення у таблиці";
         query.placeholder = "Пошук: " + hint;
         query.setAttribute("aria-label", "Пошук: " + hint);
-        const clear = el("button", "btn btn-outline-secondary", "Очистити");
-        clear.type = "button"; clear.addEventListener("click", () => { query.value = "";refresh();query.focus(); });
         query.addEventListener("input", refresh);
-        group.append(query, clear); toolbar.append(group);
+        group.append(query); toolbar.append(group);
       }
       if (definitions.length) {
         filterButton = el("button", "btn btn-outline-primary", "Фільтри");
         filterButton.type = "button"; filterButton.id = prefix + "-filters";
         filterButton.setAttribute("aria-haspopup", "dialog");
+        filterButton.setAttribute("aria-controls",prefix+"-dialog");
         filterButton.addEventListener("click", () => buildDialog());
-        const reset = el("button", "btn btn-outline-secondary", "Скинути фільтри");
-        reset.type = "button"; reset.addEventListener("click", () => { saved = new Map(); refresh(); });
-        toolbar.append(filterButton, reset);
+        toolbar.append(filterButton);
       }
+      resetButton = el("button", "btn btn-outline-secondary psf-reset", "Скинути");
+      resetButton.type = "button";
+      resetButton.setAttribute("aria-label",searchCols.length&&definitions.length?"Скинути пошук і фільтри":searchCols.length?"Скинути пошук":"Скинути фільтри");
+      resetButton.addEventListener("click", () => {
+        if (query) query.value = "";
+        saved = new Map();
+        (query || filterButton)?.focus();
+        refresh();
+      });
+      toolbar.append(resetButton);
       info = el("span", "psf-info text-muted small");
       info.setAttribute("role", "status"); info.setAttribute("aria-live", "polite");
       toolbar.append(info);

@@ -65,6 +65,8 @@ function openCancelModal(id, title) {
   document.getElementById("cancelConsultationSubtitle").textContent = title || "";
   reason.value = "";
   confirmButton.disabled = true;
+  const previousFocus=document.activeElement;
+  modalElement.addEventListener("hidden.bs.modal",()=>{if(previousFocus?.isConnected&&previousFocus.getClientRects().length)previousFocus.focus({preventScroll:true});},{once:true});
   bootstrap.Modal.getOrCreateInstance(modalElement).show();
 }
 
@@ -213,5 +215,6 @@ document.addEventListener("click",event=>{
 
 </script>
 <script src="/psf.js"></script>
+<script src="/js/row-menu.js"></script>
 </body>
 </html>

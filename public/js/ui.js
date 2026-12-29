@@ -55,6 +55,7 @@
 
   function confirmDialog(options) {
     const config = options || {};
+    const previousFocus = document.activeElement;
     const modalElement = document.getElementById("confirmModal");
     const title = document.getElementById("confirmModalTitle");
     const message = document.getElementById("confirmModalMessage");
@@ -84,6 +85,7 @@
         confirmButton.removeEventListener("click", onConfirm);
         modalElement.removeEventListener("shown.bs.modal", onShown);
         modalElement.removeEventListener("hidden.bs.modal", onHidden);
+        if(previousFocus?.isConnected&&previousFocus.getClientRects().length)previousFocus.focus({preventScroll:true});
         resolve(selectedResult === true);
       };
 

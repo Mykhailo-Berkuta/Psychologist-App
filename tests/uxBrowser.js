@@ -43,7 +43,7 @@ function connect(endpoint,port){
     },{once:true});
   });
 }
-async function runBrowser({base,loginName,password,day,calendarPath,clientId,specialistId,serviceId,otherClientId,conflictDate,detailId,receipt,privateNote,cancelFixture,securityFixtures}){
+async function runBrowser({base,loginName,password,day,calendarPath,clientId,specialistId,serviceId,otherClientId,conflictDate,detailId,receipt,privateNote,cancelFixture,securityFixtures,flowDate,flowDb,today}){
   assert.equal(process.env.BUSINESS_TEST_ISOLATED,"1");
   const target=new URL(base);
   assert.equal(target.hostname,"127.0.0.1");assert(Number(target.port)>1024&&Number(target.port)!==3000);
@@ -65,7 +65,8 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
     const page=pages.find(x=>x.type==="page"&&x.url==="about:blank");assert(page,"Verified new headless page missing");
     cdp=await connect(page.webSocketDebuggerUrl,port);
     await cdp.send("Page.enable");await cdp.send("Runtime.enable");await cdp.send("Network.enable");
-    const loginRequests=[];
+    const loginRequests=[],documentResponses=new Map();
+    cdp.on("Network.responseReceived",event=>{if(event.type==="Document"&&new URL(event.response.url).origin===target.origin)documentResponses.set(event.response.url,event.response.status);});
     cdp.on("Network.requestWillBeSent",event=>{const r=event.request;if(r?.method==="POST"&&new URL(r.url).pathname==="/login"){const safe={};for(const [k,v] of Object.entries(r.headers||{}))if(["origin","sec-fetch-site"].includes(k.toLowerCase()))safe[k]=v;loginRequests.push(safe);}});
     // Record only CSP directive labels, no URLs, body text or credentials.
     await cdp.send("Page.addScriptToEvaluateOnNewDocument",{source:`document.addEventListener("securitypolicyviolation",event=>{try{
@@ -77,16 +78,28 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
       if(result.exceptionDetails)throw Error("Browser JS error: "+(result.exceptionDetails.text||"evaluation failed"));
       return result.result?.value;
     };
-    async function navigate(route){
+    async function navigate(route,expectedStatus=200){
       assert(route.startsWith("/")&&!route.startsWith("//"));
       const url=base+route;
+      documentResponses.delete(url);
       await cdp.send("Page.navigate",{url});
       await waitFor(async()=>await evaluate("location.href==="+JSON.stringify(url)+"&&document.readyState==='complete'"));
+      await waitFor(()=>documentResponses.has(url));
+      assert.equal(documentResponses.get(url),expectedStatus,"Unexpected HTTP document status "+route);
+    }
+    // Optional internal visual review; only the verified private profile,
+    // automatically removed in finally, can contain these synthetic screenshots.
+    async function captureForReview(name){
+      if(process.env.UX_POLISH_CAPTURE!=="1")return;
+      assert(/^[a-z0-9-]+$/.test(name));
+      const file=path.join(profile,name+".png"),shot=await cdp.send("Page.captureScreenshot",{format:"png"});
+      await fs.writeFile(file,Buffer.from(shot.data,"base64"));
+      console.log("Synthetic UI review image: "+file);
     }
     const ck=JSON.stringify(privateNote);
-    const verifyWidth=async(width,height,route)=>{
+    const verifyWidth=async(width,height,route,expectedStatus=200)=>{
       await cdp.send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<600,screenWidth:width,screenHeight:height});
-      await navigate(route);
+      await navigate(route,expectedStatus);
       const measured=await evaluate("({width:document.documentElement.clientWidth,inner:window.innerWidth,scroll:document.documentElement.scrollWidth,offenders:Array.from(document.querySelectorAll('body *')).filter(el=>el.getBoundingClientRect().right>document.documentElement.clientWidth+2&&(!el.closest('.table-responsive')||el.classList.contains('table-responsive'))).slice(0,15).map(el=>({tag:el.tagName,cls:String(el.className).split(' ').slice(0,3).join(' '),right:Math.round(el.getBoundingClientRect().right),w:Math.round(el.getBoundingClientRect().width)}))})");
       assert(measured.width<=width&&measured.width>=width-20,"Viewport mismatch "+width+" "+JSON.stringify(measured));
       assert(measured.scroll<=measured.width+2,"Horizontal page overflow "+width+" "+route+" "+JSON.stringify(measured));
@@ -131,6 +144,139 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
       const expected=all.filter(r=>['Запланована','Підтверджена'].includes(r.cells[6].dataset.v)&&r.cells[3].dataset.v==='Test specialist 0');
       d.querySelector('form').requestSubmit();const visible=all.filter(r=>!r.hidden);
       return !d.open&&visible.length>0&&visible.length===expected.length&&visible.every((r,i)=>r===expected[i]);})()`),"Actual OR-within/AND-across list filters failed");
+    // Clear search plus every saved filter in this table with one action.
+    assert(await evaluate(`(()=>{const bar=document.querySelector('.psf-toolbar'),table=document.querySelector('table[data-psf]'),q=bar.querySelector('input');
+      q.value='nothing-matches-qa';q.dispatchEvent(new Event('input',{bubbles:true}));
+      const reset=bar.querySelector('.psf-reset'),filtered=[...table.tBodies[0].rows].every(r=>r.hidden)&&bar.querySelector('[aria-haspopup=dialog]').textContent.includes('(2)');
+      const buttons=bar.querySelectorAll('button');reset.click();
+      return filtered&&buttons.length===2&&q.value===''&&reset.disabled&&document.activeElement===q&&[...table.tBodies[0].rows].every(r=>!r.hidden)&&bar.querySelector('[aria-haspopup=dialog]').textContent==='Фільтри';})()`),"One reset must clear both search and filters");
+    const jsErrors=[];
+    cdp.on("Runtime.exceptionThrown",event=>jsErrors.push(event.exceptionDetails?.exception?.className||event.exceptionDetails?.text||"Exception"));
+    async function key(key,code,vk){
+      await cdp.send("Input.dispatchKeyEvent",{type:"keyDown",key,code,windowsVirtualKeyCode:vk});
+      await cdp.send("Input.dispatchKeyEvent",{type:"keyUp",key,code,windowsVirtualKeyCode:vk});
+    }
+    async function realClick(selector,block="nearest"){
+      const q=await evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el)throw Error('Missing click target');el.scrollIntoView({block:${JSON.stringify(block)},inline:'nearest',behavior:'instant'});const r=el.getBoundingClientRect();const x=r.x+r.width/2,y=r.y+r.height/2;return {x,y,hit:el.contains(document.elementFromPoint(x,y))};})()`);
+      assert(q.hit,"Unreachable target "+selector+" "+JSON.stringify(q));
+      await cdp.send("Input.dispatchMouseEvent",{type:"mousePressed",x:q.x,y:q.y,button:"left",clickCount:1});
+      await cdp.send("Input.dispatchMouseEvent",{type:"mouseReleased",x:q.x,y:q.y,button:"left",clickCount:1});
+    }
+    const menuCheck=async(selector,block)=>{
+      await realClick(selector,block);
+      const actual=await evaluate(`(()=>{const btn=document.querySelector(${JSON.stringify(selector)}),m=document.getElementById(btn.getAttribute('aria-controls')),r=m.getBoundingClientRect();return {portaled:m.parentNode===document.body,expanded:btn.getAttribute('aria-expanded'),focus:m.contains(document.activeElement),fits:r.x>=0&&r.right<=document.documentElement.clientWidth+1&&r.y>=0&&r.bottom<=innerHeight+1,count:m.querySelectorAll('.dropdown-item').length,id:m.id};})()`);
+      assert(actual.portaled&&actual.expanded==="true"&&actual.focus&&actual.fits&&actual.count>0,"Menu not inside viewport "+JSON.stringify(actual));
+      if(block==="center"&&await evaluate("innerWidth===1280")){
+        await captureForReview(await evaluate("location.pathname==='/clients'?'clients-menu':'consultations-menu'"));
+      }
+      const hit=await evaluate(`(()=>{const m=document.getElementById(${JSON.stringify(actual.id)});return [...m.querySelectorAll('.dropdown-item')].map(el=>{el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});})()`);
+      assert(hit.every(Boolean),"Portal menu items hidden by another row or clipping "+JSON.stringify(hit));
+      await key("Home","Home",36);
+      assert(await evaluate("document.activeElement===document.querySelector('.row-menu-portal .dropdown-item')"),"Menu Home failed");
+      if(actual.count>1){await key("ArrowDown","ArrowDown",40);assert(await evaluate("document.activeElement===document.querySelectorAll('.row-menu-portal .dropdown-item')[1]"),"Menu ArrowDown failed");}
+      await key("End","End",35);
+      assert(await evaluate("document.activeElement===Array.from(document.querySelectorAll('.row-menu-portal .dropdown-item')).at(-1)"),"Menu End failed");
+      await key("ArrowUp","ArrowUp",38);
+      if(actual.count>1)assert(await evaluate("document.activeElement===Array.from(document.querySelectorAll('.row-menu-portal .dropdown-item')).at(-2)"),"Menu ArrowUp failed");
+      await key("Escape","Escape",27);
+      assert(await evaluate(`document.activeElement===document.querySelector(${JSON.stringify(selector)})&&!document.querySelector('.row-menu-portal')`),"Menu Escape must restore row focus");
+      await key("ArrowDown","ArrowDown",40);
+      assert(await evaluate("document.querySelector('.row-menu-portal')?.contains(document.activeElement)"),"Menu keyboard trigger failed");
+      await key("Tab","Tab",9);
+      assert(await evaluate(`!document.querySelector('.row-menu-portal')&&document.querySelector(${JSON.stringify(selector)}).getAttribute('aria-expanded')==='false'`),"Menu Tab must close");
+      // The last trigger can legitimately Tab out of the page to browser chrome.
+      if(block!=="end")assert(await evaluate("document.activeElement!==document.body"),"Menu Tab lost focus within the page");
+      return actual.count;
+    };
+    for(const route of ["/clients","/consultations?view=all"]){
+      for(const [width,height] of [[1440,900],[1280,800],[768,900],[360,800]]){
+        await verifyWidth(width,height,route);
+        const scrollState=await evaluate(`(()=>{const r=document.querySelector('.table-responsive'),n=r.previousElementSibling;return {overflow:r.scrollWidth>r.clientWidth+2,hidden:n.hidden,sticky:getComputedStyle(r.querySelector('.actions-cell')).position,prev:n.querySelector('button').disabled,next:n.querySelectorAll('button')[1].disabled};})()`);
+        assert.equal(scrollState.hidden,!scrollState.overflow,"Scroll controls must appear only for overflowing table");
+        if(scrollState.overflow){
+          assert(scrollState.sticky!=="sticky"&&scrollState.prev&&!scrollState.next,"Hidden overlapping sticky column or invalid boundary");
+          await realClick('.table-scroll-actions button:last-child');
+          await waitFor(async()=>await evaluate("document.querySelector('.table-responsive').scrollLeft>1"));
+          await evaluate("document.querySelector('.table-responsive').scrollLeft=document.querySelector('.table-responsive').scrollWidth;true");
+          await waitFor(async()=>await evaluate("document.querySelector('.table-scroll-actions button:last-child').disabled"));
+          await realClick('.table-scroll-actions button:first-of-type');
+          await waitFor(async()=>await evaluate("!document.querySelector('.table-scroll-actions button:last-child').disabled"));
+        }
+        if(route==="/clients"){
+          const status=await evaluate(`(()=>{const b=[...document.querySelectorAll('td .badge-status')].find(e=>e.textContent.trim()==='Активний');const range=document.createRange();range.selectNodeContents(b);return {lines:range.getClientRects().length,height:b.getBoundingClientRect().height};})()`);
+          assert(status.lines<=1&&status.height<40,"Client status broken within word "+JSON.stringify(status));
+        }
+        await evaluate("(()=>{const t=document.querySelector('table[data-psf]');const a=[...t.querySelectorAll('[data-row-menu]')];a[0].dataset.qaMenu='first';a.at(-1).dataset.qaMenu=a.length>1?'last':'first';return a.length;})()");
+        const first=await menuCheck('[data-qa-menu="first"]',"center");
+        await menuCheck('[data-qa-menu="last"]',"end");
+        // A horizontal scroll or resize must either reposition or close, never leave an orphan.
+        await realClick('[data-qa-menu="first"]',"center");
+        await evaluate("(()=>{const r=document.querySelector('.table-responsive');r.scrollLeft=r.scrollLeft?0:r.scrollWidth;window.dispatchEvent(new Event('resize'));return true;})()");
+        await sleep(120);
+        const safe=await evaluate("(()=>{const m=document.querySelector('.row-menu-portal');if(!m)return true;const b=m.getBoundingClientRect();return b.x>=0&&b.right<=document.documentElement.clientWidth+1&&b.y>=0&&b.bottom<=innerHeight+1;})()");
+        assert(safe,"Menu left viewport after scroll");
+        await evaluate("document.querySelector('h1').click();true");
+        assert(await evaluate("!document.querySelector('.row-menu-portal')"),"Outside click must close menu");
+        if(route.includes("consultations")){
+          const finance=await evaluate(`(()=>{const wrap=document.querySelector('.table-responsive');wrap.scrollIntoView({block:'start'});wrap.scrollLeft=wrap.scrollWidth;const actions=wrap.querySelector('thead .actions-cell'),a=actions.getBoundingClientRect(),heads=[...wrap.querySelectorAll('.finance-head')];return {scrollable:wrap.scrollWidth>=wrap.clientWidth,headings:heads.map(h=>{const r=h.getBoundingClientRect(),b=h.querySelector('button').getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1&&r.right<=a.left+1;}),last:heads.at(-1).getBoundingClientRect().right<=a.left+1};})()`);
+          assert(finance.scrollable&&finance.headings.every(Boolean)&&finance.last,"Financial headings collide "+JSON.stringify(finance));
+          const reachable=await evaluate(`(()=>[...document.querySelectorAll('.finance-head')].map(h=>{h.scrollIntoView({block:'center',inline:'start',behavior:'instant'});const b=h.querySelector('button'),r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}))()`);
+          assert(reachable.every(Boolean),"Financial header not independently reachable "+JSON.stringify(reachable));
+        }
+      }
+    }
+    // Actual portal selection: a link opens exactly its own client. An actual
+    // menu button opens the correct consultation's cancel dialog, without mutation.
+    await verifyWidth(1280,800,"/clients");
+    await evaluate(`document.querySelector('tr:has(a[href="/clients/${clientId}"]) [data-row-menu]').dataset.qaMenu='selected';true`);
+    await realClick('[data-qa-menu="selected"]',"center");
+    await realClick('.row-menu-portal a[href="/clients/'+clientId+'"]');
+    await waitFor(async()=>await evaluate("location.pathname==='/clients/"+clientId+"'&&document.readyState==='complete'"));
+    await verifyWidth(1280,800,"/consultations?view=all");
+    await evaluate(`document.querySelector('tr:has(a[href="/consultations/${cancelFixture}"]) [data-row-menu]').dataset.qaMenu='selected';true`);
+    await realClick('[data-qa-menu="selected"]',"center");
+    await realClick('.row-menu-portal [data-ui-action="cancel-consultation"][data-id="'+cancelFixture+'"]');
+    await waitFor(async()=>await evaluate("document.querySelector('#cancelConsultationModal').classList.contains('show')"));
+    assert.equal(await evaluate("document.querySelector('#cancelConsultationForm').dataset.consultationId"),String(cancelFixture));
+    await sleep(350);await key("Escape","Escape",27);
+    await waitFor(async()=>await evaluate("!document.querySelector('#cancelConsultationModal').classList.contains('show')&&document.activeElement===document.querySelector('[data-qa-menu=selected]')"));
+    // Every principal screen, all responsive widths, plus 320px reflow.
+    const pagesToCheck=["/","/clients","/consultations?view=all","/reminders","/payments","/specialists","/services","/topics","/stats/specialists","/stats/clients","/stats/services","/stats/topics","/reports","/add_client","/add_specialist","/add_service","/add_topic","/add_consultation","/add_payment","/add_payment?mode=refund","/edit_client/"+clientId,"/edit_specialist/"+specialistId,"/edit_service/"+serviceId,"/edit_topic/"+securityFixtures.topic,"/consultations/"+detailId+"/reschedule","/clients/"+clientId,"/consultations/"+detailId,"/edit_consultation/"+detailId,calendarPath,calendarPath.replace("view=day","view=week")];
+    for(const [w,h] of [[1440,900],[1280,800],[768,900],[360,800]]){
+      for(const route of pagesToCheck){
+        await verifyWidth(w,h,route);
+        assert(await evaluate("Boolean(document.querySelector('h1'))&&!document.title.startsWith('Помилка')"),"Unexpected error page "+route);
+        if(route==="/"){
+          if(w===1440||w===360)await captureForReview("dashboard-"+w);
+          assert(await evaluate(`(()=>{const cards=[...document.querySelectorAll('.stat-card')];if(cards.length!==5)return false;
+            const money=cards.at(-1).querySelector('.stat-card-value'),number=document.createRange();
+            number.selectNode(money.firstChild);const actualAmountFits=number.getClientRects().length===1;
+            money.firstChild.nodeValue='1234567890.99 ';
+            cards.at(-1).querySelector('.stat-card-label').textContent='Чисті грошові надходження за дуже тривалий місяць';
+            const widths=cards.map(c=>c.getBoundingClientRect().width),sameWidth=Math.max(...widths)-Math.min(...widths)<2;
+            return actualAmountFits&&sameWidth&&cards.every(c=>{const b=c.getBoundingClientRect();return [...c.querySelectorAll('.stat-card-label,.stat-card-value,.stat-card-unit')].every(el=>{const r=el.getBoundingClientRect();return r.right<=b.right+1&&r.bottom<=b.bottom+1&&el.scrollWidth<=el.clientWidth+1;});})&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+2;})()`),"Dashboard KPI overflow or unequal widths "+w);
+        }
+      }
+    }
+    for(const w of [720,640,320])for(const route of ["/","/clients","/consultations?view=all","/add_consultation","/reports"])await verifyWidth(w,800,route);
+    await verifyWidth(360,800,"/consultations/2147483647",404);
+    await verifyWidth(320,800,"/stats/services?startDate=2027-02-29&endDate=2027-03-01",400);
+    assert(await evaluate("Boolean(document.querySelector('[role=alert]'))"),"Invalid report period not explained");
+    await verifyWidth(360,800,"/stats/specialists?startDate=1800-01-01&endDate=1800-01-02");
+    // Measured representative foreground/background contrast (AA normal text,
+    // not a blanket certification). Computed styles, actual CSS definitions.
+    await verifyWidth(1440,900,"/consultations?view=all");
+    const contrast=await evaluate(`(()=>{const rgb=s=>(s.match(/[\\d.]+/g)||[]).map(Number),linear=x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;},l=c=>.2126*linear(c[0])+.7152*linear(c[1])+.0722*linear(c[2]);
+      const pairs=[['.app-nav-link','#1e293b'],['.app-nav-group-label','#1e293b'],['.cell-sub','#f1f5f9'],['.badge-status--warn','#fef3c7'],['.payment-badge--unpaid-muted','#f1f5f9'],['.btn-primary','#0f766e'],['.avatar--5','#b45309'],['.avatar--6','#15803d'],['.btn-outline-warning','#ffffff'],['.text-warning','#ffffff'],['.btn-outline-secondary','#f1f5f9'],['.btn-outline-danger','#fffbeb']];
+      return pairs.map(([selector,bg])=>{let el=document.querySelector(selector);if(!el){el=document.createElement('span');el.className=selector.startsWith('.avatar--')?'avatar '+selector.slice(1):selector.startsWith('.btn-')?'btn '+selector.slice(1):selector.slice(1);document.body.append(el);}
+        const c=rgb(getComputedStyle(el).color),x=bg.match(/../g).slice(1).map(v=>parseInt(v,16));const b=[parseInt(bg.slice(1,3),16),parseInt(bg.slice(3,5),16),parseInt(bg.slice(5,7),16)],fg=c[3]===undefined?c:b.map((v,i)=>c[i]*c[3]+v*(1-c[3]));return {selector,ratio:(Math.max(l(fg),l(b))+.05)/(Math.min(l(fg),l(b))+.05)};});})()`);
+    assert(contrast.every(x=>x.ratio>=4.5),"Representative contrast failed "+JSON.stringify(contrast));
+    await evaluate("document.querySelector('.app-sidebar .app-nav-link').focus();true");
+    await key("Tab","Tab",9);
+    const sidebarFocus=await evaluate(`(()=>{const e=document.activeElement,c=getComputedStyle(e);return e.closest('.app-sidebar')&&c.outlineStyle==='solid'&&parseInt(c.outlineWidth)>=2&&c.outlineColor==='rgb(94, 234, 212)';})()`);
+    assert(sidebarFocus,"Sidebar keyboard focus indicator not visible");
+    console.log("UI polish: 8 viewport/menu cases, all 30 principal screens × 4 widths, 15 equivalent-zoom/narrow-reflow cases, contrast "+JSON.stringify(contrast));
+    assert.deepEqual(jsErrors,[],"Unexpected JS runtime errors while opening menus/screens");
     for(const [w,h] of [[1440,900],[768,980],[360,800]]){await verifyWidth(w,h,calendarPath.replace("view=day","view=week"));assert.equal(await evaluate("document.querySelectorAll('.calendar-day').length"),7);}
     for(const [w,h] of [[1440,900],[768,980],[360,800]])await verifyWidth(w,h,calendarPath);
     assert(await evaluate("Boolean(document.querySelector('.calendar-event'))&&Boolean(document.querySelector('.calendar-slot'))"),"Calendar cards/free intervals missing");
@@ -177,6 +323,34 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
       await waitFor(async()=>await evaluate("document.readyState==='complete'&&!window.__qaBeforeReload"));
       if(after)assert(await evaluate(after),"Action did not produce expected UI: "+action);
     }
+    // Real browser end-to-end: booking → independent confirmation → full
+    // prepayment → test-only clock fixture shift → completion → PDF.
+    await navigate("/add_consultation?client_id="+clientId+"&specialist_id="+specialistId+"&consultation_date="+encodeURIComponent(flowDate));
+    await evaluate(`(()=>{const form=document.querySelector('#consultationForm');form.querySelector('#serviceSelect').value=${JSON.stringify(String(serviceId))};form.querySelector('#serviceSelect').dispatchEvent(new Event('change',{bubbles:true}));form.querySelector('#agreedPrice').value='1000.00';form.querySelector('#agreedPrice').dispatchEvent(new Event('input',{bubbles:true}));window.__qaBeforeReload=true;form.requestSubmit();return true;})()`);
+    await waitFor(async()=>await evaluate("document.readyState==='complete'&&!window.__qaBeforeReload&&location.pathname==='/consultations'"));
+    const flowId=await flowDb("created");
+    await navigate("/consultations/"+flowId);
+    await choose("workflow confirm",'[data-ui-action="confirm-consultation"]',"document.body.textContent.includes('Підтверджена')");
+    async function workflowPayment(amount,number,remaining){
+      await navigate("/add_payment?consultation_id="+flowId+"&return_detail=1");
+      assert.equal(await evaluate("document.querySelector('#paymentAmount').max"),remaining);
+      await evaluate(`(()=>{const form=document.querySelector('form[action="/add_payment"]');form.querySelector('#paymentAmount').value=${JSON.stringify(amount)};form.querySelector('#receipt-number').value=${JSON.stringify(number)};window.__qaBeforeReload=true;form.requestSubmit();return true;})()`);
+      await waitFor(async()=>await evaluate("document.readyState==='complete'&&!window.__qaBeforeReload&&location.pathname==='/consultations/"+flowId+"'"));
+      assert(await evaluate("document.body.textContent.includes("+JSON.stringify(number)+")"),"Workflow receipt missing");
+    }
+    await workflowPayment("250.25","UX-FLOW-ADVANCE","1000.00");
+    assert(await evaluate("document.body.textContent.includes('Частково')&&document.body.textContent.includes('749.75')&&!document.querySelector('[data-ui-action=complete-consultation]')"),"Workflow partial advance or premature completion");
+    await workflowPayment("749.75","UX-FLOW-FINAL","749.75");
+    assert(await evaluate("document.body.textContent.includes('UX-FLOW-ADVANCE')&&document.body.textContent.includes('UX-FLOW-FINAL')&&document.body.textContent.includes('Сплачено')"),"Workflow fully paid ledger missing");
+    await flowDb("advance");
+    await navigate("/consultations/"+flowId);
+    await choose("workflow complete",'[data-ui-action="complete-consultation"]',"document.body.textContent.includes('Проведена')");
+    await flowDb("complete");
+    await navigate("/reports");
+    for(const route of ["/reports/client/"+clientId,"/reports/financial?from="+today+"&to="+today]){
+      const pdf=await evaluate(`(async()=>{const res=await fetch(${JSON.stringify(route)}),bytes=new Uint8Array(await res.arrayBuffer());return {status:res.status,type:res.headers.get('content-type'),magic:String.fromCharCode(...bytes.slice(0,4)),length:bytes.length};})()`);
+      assert(pdf.status===200&&pdf.type.includes("application/pdf")&&pdf.magic==="%PDF"&&pdf.length>1000,"Workflow PDF failed");
+    }
     const f=securityFixtures;
     await navigate("/consultations/"+f.confirm);
     await choose("confirm",'[data-ui-action="confirm-consultation"]',"document.body.textContent.includes('Підтверджена')");
@@ -216,6 +390,7 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
     await evaluate("document.querySelector('form[action=\\\"/logout\\\"]').requestSubmit();true");
     await waitFor(async()=>await evaluate("location.pathname==='/login'&&document.readyState==='complete'"));
     assert(await evaluate("Boolean(document.querySelector('form[action=\\\"/login\\\"] input[name=_csrf]'))"),"Native logout/login screen failed");
+    for(const w of [1440,1280,768,360,320])await verifyWidth(w,800,"/login");
 
 
   }finally{

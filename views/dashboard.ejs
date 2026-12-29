@@ -41,32 +41,26 @@ const dashboardDate = `${weekdayNames[today.getDay()]}, ${today.getDate()} ${mon
   <span class="text-muted"><%= dashboardDate %></span>
 </div>
 
-<div class="row row-cols-1 row-cols-md-2 row-cols-xl-5 g-3 mb-4">
+<div class="dashboard-kpis mb-4">
   <div class="col">
     <a href="/clients" class="app-card stat-card">
       <span class="stat-icon stat-icon--teal"><i class="bi bi-people" aria-hidden="true"></i></span>
-      <span>
-        <span class="stat-card-label stat-label">Активні клієнти</span>
-        <span class="stat-card-value"><%= counters.activeClients %></span>
-      </span>
+      <span class="stat-card-label">Активні клієнти</span>
+      <span class="stat-card-value"><%= counters.activeClients %></span>
     </a>
   </div>
   <div class="col">
     <a href="/consultations" class="app-card stat-card">
       <span class="stat-icon stat-icon--blue"><i class="bi bi-calendar-day" aria-hidden="true"></i></span>
-      <span>
-        <span class="stat-card-label stat-label">Сьогодні ще актуальні</span>
-        <span class="stat-card-value"><%= counters.consultationsToday %></span>
-      </span>
+      <span class="stat-card-label">Актуальні сьогодні</span>
+      <span class="stat-card-value"><%= counters.consultationsToday %></span>
     </a>
   </div>
   <div class="col">
     <a href="/consultations" class="app-card stat-card">
       <span class="stat-icon stat-icon--indigo"><i class="bi bi-calendar-week" aria-hidden="true"></i></span>
-      <span>
-        <span class="stat-card-label stat-label">Актуальні до 7 днів</span>
-        <span class="stat-card-value"><%= counters.consultationsNextWeek %></span>
-      </span>
+      <span class="stat-card-label">Актуальні до 7 днів</span>
+      <span class="stat-card-value"><%= counters.consultationsNextWeek %></span>
     </a>
   </div>
   <div class="col">
@@ -76,19 +70,15 @@ const dashboardDate = `${weekdayNames[today.getDay()]}, ${today.getDate()} ${mon
       <% } else { %>
         <span class="stat-icon stat-icon--muted"><i class="bi bi-check-circle text-success" aria-hidden="true"></i></span>
       <% } %>
-      <span>
-        <span class="stat-card-label stat-label">Помилки нагадувань</span>
-        <span class="stat-card-value"><%= counters.failedReminders %></span>
-      </span>
+      <span class="stat-card-label">Помилки нагадувань</span>
+      <span class="stat-card-value"><%= counters.failedReminders %></span>
     </a>
   </div>
   <div class="col">
     <a href="/payments" class="app-card stat-card">
       <span class="stat-icon stat-icon--green"><i class="bi bi-cash-coin" aria-hidden="true"></i></span>
-      <span>
-        <span class="stat-card-label stat-label">Чисті надходження за місяць</span>
-        <span class="stat-card-value"><%= counters.monthlyIncome %> <span class="stat-card-unit">грн</span></span>
-      </span>
+      <span class="stat-card-label">Чисті надходження за місяць</span>
+      <span class="stat-card-value stat-card-value--money"><%= counters.monthlyIncome %> <span class="stat-card-unit">грн</span></span>
     </a>
   </div>
 </div>
@@ -167,7 +157,7 @@ const dashboardDate = `${weekdayNames[today.getDay()]}, ${today.getDate()} ${mon
     <div class="app-card h-100 p-0">
       <div class="d-flex align-items-center justify-content-between gap-2 p-3">
         <h2 class="dashboard-section-title dashboard-debt-title mb-0"><i class="bi bi-exclamation-circle me-2" aria-hidden="true"></i>Історичні борги</h2>
-        <div class="text-end text-nowrap">
+        <div class="text-end dashboard-debt-summary">
           <strong class="dashboard-debt-total"><%= debtTotal %> грн</strong>
           <div class="cell-sub">усі записи (показано до 8)</div>
         </div>

@@ -9,7 +9,7 @@ const crypto = require("node:crypto");
 
 const isolated = process.env.BUSINESS_TEST_ISOLATED === "1";
 
-test("HTTP consultation, booking and payment invariants on isolated MySQL", { skip: !isolated && "Requires an explicitly isolated MySQL test instance (README)", timeout: 90000 }, async t => {
+test("HTTP consultation, booking and payment invariants on isolated MySQL", { skip: !isolated && "Requires an explicitly isolated MySQL test instance (README)", timeout: 180000 }, async t => {
   // Before any DML or importing app (which creates a pool), verify the target.
   // A normal app/database, a working .env and default MySQL port are rejected.
   const port = Number(process.env.DB_PORT);
@@ -662,8 +662,35 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
         };
         const retryConsultation=(await query("INSERT INTO Consultation(client_id,specialist_id,consultation_date,status,agreed_price,agreed_duration_min) VALUES(?,?,DATE_ADD(NOW(),INTERVAL 41 MINUTE),'Запланована',0,60)",[clients[0],specialists[3]])).insertId;
         securityFixtures.reminder=(await query("INSERT INTO Reminder(consultation_id,reminder_type,channel,sent_time,scheduled_at,delivery_status,message_text) SELECT c.consultation_id,'За годину','SMS',DATE_SUB(c.consultation_date,INTERVAL 1 HOUR),DATE_SUB(c.consultation_date,INTERVAL 1 HOUR),'Помилка',CONCAT('Нагадуємо про консультацію ',DATE_FORMAT(c.consultation_date,'%d.%m.%Y о %H:%i'),' (психолог ',sp.full_name,')') FROM Consultation c JOIN Specialist sp ON sp.specialist_id=c.specialist_id WHERE c.consultation_id=?",[retryConsultation])).insertId;
+        // Synthetic stress fixture for every table/card. Never copied from the working DB.
+        const longClient=(await query("INSERT INTO Client(full_name,phone,contact_method,status) VALUES(?,?,'Телефон','Активний')",["QA "+ "ДовгеІмя".repeat(17),"0678333333"])).insertId;
+        const longSpecialist=(await query("INSERT INTO Specialist(full_name,specialization,education,experience_years,phone,status) VALUES(?,'Test','Test',1,?,'Працює')",["QA "+ "ДовгийПсихолог".repeat(10),"0678444444"])).insertId;
+        const longService=(await query("INSERT INTO ServiceType(service_name,format,duration_min,price) VALUES(?,'Онлайн',60,99999.99)",["QA "+"ТривалаНазваПослуги".repeat(7)])).insertId;
+        const longTopic=(await query("INSERT INTO Topic(topic_name,category) VALUES(?,?)",["QA "+"ДовгаТема".repeat(15),"QA category"])).insertId;
+        const longId=(await query("INSERT INTO Consultation(client_id,specialist_id,service_id,consultation_date,status,agreed_price,agreed_duration_min) VALUES(?,?,?,?,'Запланована',99999.99,60)",[longClient,longSpecialist,longService,date(90).replace("T"," ")])).insertId;
+        await query("INSERT INTO ConsultationTopic(consultation_id,topic_id) VALUES(?,?)",[longId,longTopic]);
+        await expect("/add_payment",payment(longId,"99999.99","Передоплата","UX-LONG-AMOUNT"),201);
+        // Browser creates, confirms and pays itself. Only the time shift uses
+        // direct SQL on an explicitly private verified fixture.
+        let flowId;
+        const flowDate=date(91,"10:00");
+        const flowDb=async phase=>{
+          if(phase==="created"){
+            flowId=await lookup(0,0,flowDate);
+            const c=await cRow(flowId);assert.equal(c.status,"Запланована");assert.equal(c.agreed_price,"1000.00");return flowId;
+          }
+          assert(flowId);
+          if(phase==="advance"){
+            assert.equal((await cRow(flowId)).status,"Підтверджена");assert.equal(await net(flowId),"1000.00");
+            const receipts=await query("SELECT receipt_number,amount,origin_consultation_id FROM Payment WHERE consultation_id=? ORDER BY payment_id",[flowId]);
+            assert.deepEqual(receipts.map(p=>[p.receipt_number,p.amount,Number(p.origin_consultation_id)]),[["UX-FLOW-ADVANCE","250.25",flowId],["UX-FLOW-FINAL","749.75",flowId]]);
+            const update=await query("UPDATE Consultation SET consultation_date=? WHERE consultation_id=? AND status='Підтверджена'",[date(-101,"07:13").replace("T"," "),flowId]);assert.equal(update.affectedRows,1);
+          }else if(phase==="complete"){
+            assert.equal((await cRow(flowId)).status,"Проведена");assert.equal(await net(flowId),"1000.00");
+          }else assert.fail("Unexpected synthetic workflow phase");
+        };
         await ux.test("real Edge desktop/tablet/mobile, CSP/CSRF login, actions, forms and logout",async()=>{
-          await require("./uxBrowser").runBrowser({base,loginName:"step2-test",password,day:nextDay,calendarPath,clientId:clients[0],specialistId:specialists[0],serviceId:calendarServiceId,otherClientId:clients[5],conflictDate,detailId:overnight,receipt,privateNote,cancelFixture,securityFixtures});
+          await require("./uxBrowser").runBrowser({base,loginName:"step2-test",password,day:nextDay,calendarPath,clientId:clients[0],specialistId:specialists[0],serviceId:calendarServiceId,otherClientId:clients[5],conflictDate,detailId:overnight,receipt,privateNote,cancelFixture,securityFixtures,flowDate,flowDb,today});
           assert.equal((await cRow(cancelFixture)).status,"Скасована");
           assert.equal(await net(cancelFixture),"75.00");
           assert.equal((await cRow(securityFixtures.confirm)).status,"Підтверджена");

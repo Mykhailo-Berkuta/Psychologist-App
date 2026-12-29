@@ -27,7 +27,7 @@
   <th class="col-id text-end" data-sort="num">ID</th><th class="cell-nowrap" data-sort="date">Дата й час</th>
   <th class="cell-long" data-sort="text">Клієнт</th><th class="cell-long" data-sort="text">Психолог</th>
   <th class="cell-long" data-sort="text">Послуга</th><th class="cell-long">Теми</th><th data-sort="text">Статус</th>
-  <th class="text-end" data-sort="num">Узгоджено / оплата, грн</th><th class="text-end cell-nowrap" data-sort="num">До сплати</th><th class="text-end cell-nowrap" data-sort="num">До повернення</th><th class="text-end actions-cell">Дії</th>
+  <th class="text-end finance-head" data-sort="num" data-sort-label="Узгоджена ціна">Узгоджено / нетто, грн</th><th class="text-end finance-head" data-sort="num">До сплати, грн</th><th class="text-end finance-head" data-sort="num">До повернення, грн</th><th class="text-end actions-cell">Дії</th>
 </tr></thead><tbody>
 <% consultations.forEach(c=>{
   const active=["Запланована","Підтверджена"].includes(c.status);

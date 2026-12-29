@@ -1,11 +1,10 @@
 <%- include('partials/header', {title: 'Аналіз видів послуг'}) %>
-<h1 class="my-4">Аналіз видів послуг</h1>
-<p class="text-muted">Проведені зустрічі та їх середня узгоджена ціна. Частка скасувань серед фінальних результатів (проведено, скасовано, неявка); відкриті й перенесені не входять у знаменник.</p>
+<div class="page-header"><div><h1>Аналіз видів послуг</h1><p class="page-subtitle">Проведені зустрічі та їх середня узгоджена ціна. Частка скасувань серед фінальних результатів (проведено, скасовано, неявка); відкриті й перенесені не входять у знаменник.</p></div></div>
 
 <% if (error) { %>
   <div class="alert alert-danger" role="alert"><%= error %></div>
 <% } %>
-<form action="/stats/services" method="get" class="row g-3 mb-4">
+<form action="/stats/services" method="get" class="row g-3 mb-4 period-form">
   <div class="col-md-4">
     <label class="form-label" for="startDate">Період з</label>
     <input type="date" class="form-control" id="startDate" name="startDate" value="<%= startDate %>" required>
@@ -15,12 +14,12 @@
     <input type="date" class="form-control" id="endDate" name="endDate" value="<%= endDate %>" required>
   </div>
   <div class="col-12">
-    <button type="submit" class="btn btn-success">Сформувати</button>
+    <button type="submit" class="btn btn-primary">Сформувати</button>
   </div>
 </form>
 <% if (stats && stats.length > 0) { %>
   <p><b>Період:</b> з <%= startDate %> по <%= endDate %></p>
-  <div class="table-responsive">
+  <div class="table-responsive app-card p-0 analytics-table">
     <table class="table table-striped" data-psf>
       <thead>
         <tr>
