@@ -87,6 +87,75 @@ test("DEMO27 append-only import against isolated seeded MySQL",{skip:!isolated&&
       assert.equal((await cli.runFixture(db,apply)).state,"already-present");
       await q("SET timestamp=0");
     });
+
+    await t.test("explicit offline demonstration repair: stale plan, atomic failure, exact correction, replay",async()=>{
+      const repair=require("../scripts/repair-demo-consultations"),sql=require("../services/reportingSql");
+      const parent=path.dirname(dir),planPath=path.join(parent,"private-demo-repair-plan.json");
+      const base=[...baseArgs,"--plan",planPath];
+      const checkSettings=repair.settings([...base,"--check"]);
+      const applySettings=repair.settings([...base,"--apply","--demo-confirmed","--backup-confirmed","--writers-stopped"]);
+      const client=(await one("SELECT client_id FROM Client ORDER BY client_id LIMIT 1")).client_id;
+      const specialist=(await one("SELECT specialist_id FROM Specialist ORDER BY specialist_id LIMIT 1")).specialist_id;
+      const topic=(await one("SELECT topic_id FROM Topic ORDER BY topic_id LIMIT 1")).topic_id;
+      const ids=[];
+      try{
+        const insert=async(date,status,price)=>{
+          const r=await q("INSERT INTO Consultation(client_id,specialist_id,consultation_date,status,agreed_price,agreed_duration_min,notes) VALUES(?,?,?,?,?,50,?)",
+            [client,specialist,date,status,price,"Synthetic repair note preserved"]);
+          ids.push(r.insertId);await q("INSERT INTO ConsultationTopic(consultation_id,topic_id) VALUES(?,?)",[r.insertId,topic]);return r.insertId;
+        };
+        const first=await insert("2026-10-11 13:15:00","Проведена","1200.00");
+        const second=await insert("2026-10-12 13:15:00","Проведена","1200.00");
+        const orphan=await insert("2026-10-13 13:15:00","Перенесена","600.00");
+        await q("INSERT INTO Payment(consultation_id,payment_date,amount,payment_method,payment_type,receipt_number) VALUES(?,'2026-10-10','300.00','Картка','Передоплата','DEMO-REPAIR-TEST')",[orphan]);
+        const before=await cli.snapshot(q);
+        const firstRows=await q("SELECT * FROM Consultation WHERE consultation_id IN (?) ORDER BY consultation_id",[ids]);
+        const previewSettings=repair.settings([...base,"--check","--ids",ids.join(","),"--demo-confirmed"]);
+        const preview=await repair.runRepair(db,previewSettings);
+        assert.equal(preview.state,"ready");assert.deepEqual(preview.plan.candidates.map(c=>c.id),ids);
+        assert.equal(Number(preview.before.anomalies),3);
+        assert.deepEqual(await cli.snapshot(q),before);
+        await assert.rejects(repair.runRepair(db,{...previewSettings,ids:[first,second,applied.examples.D01].sort((a,b)=>a-b)}),/Exact selected IDs/);
+        const bad=structuredClone(preview.plan);
+        bad.candidates[0].cancelReason="Fake";
+        await assert.rejects(repair.runRepair(db,applySettings,bad),/Unsupported candidate/);
+        await q("UPDATE Consultation SET notes='Synthetic stale plan' WHERE consultation_id=?",[first]);
+        const stale=await cli.snapshot(q);
+        await assert.rejects(repair.runRepair(db,applySettings,preview.plan),/differs from approved plan/);
+        assert.deepEqual(await cli.snapshot(q),stale);
+        await q("UPDATE Consultation SET notes='Synthetic repair note preserved' WHERE consultation_id=?",[first]);
+        assert.deepEqual(await cli.snapshot(q),before);
+        await q("CREATE TRIGGER trg_demo_repair_test_rollback BEFORE UPDATE ON Consultation FOR EACH ROW BEGIN IF NEW.consultation_id="+second+" THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic correction failure'; END IF; END");
+        try{
+          await assert.rejects(repair.runRepair(db,applySettings,preview.plan),/Synthetic correction failure/);
+        }finally{await q("DROP TRIGGER trg_demo_repair_test_rollback");}
+        assert.deepEqual(await cli.snapshot(q),before,"All status updates rolled back");
+        const state=await repair.runRepair(db,checkSettings,preview.plan);assert.equal(state.state,"ready");
+        const repaired=await repair.runRepair(db,applySettings,preview.plan);
+        assert.equal(repaired.state,"corrected");assert.equal(repaired.changed,3);
+        assert.equal(Number(repaired.after.anomalies),0);assert.equal(repaired.before.net,repaired.after.net);
+        assert.equal(repaired.before.refund_due,repaired.after.refund_due);
+        const after=await cli.snapshot(q);
+        for(const [table,map] of Object.entries(before)){
+          assert.equal(after[table].size,map.size);
+          for(const [key,digest] of map){
+            if(table==="Consultation"&&ids.includes(Number(key)))assert.notEqual(after[table].get(key),digest);
+            else assert.equal(after[table].get(key),digest);
+          }
+        }
+        const corrected=await q("SELECT * FROM Consultation WHERE consultation_id IN (?) ORDER BY consultation_id",[ids]);
+        assert.deepEqual(corrected,firstRows.map(c=>({...c,status:"Скасована",cancel_reason:c.consultation_id===orphan?repair.ORPHAN_REASON:repair.UNPAID_REASON,active_slot:null})));
+        const orphanRefund=await one("SELECT "+sql.REFUND+" AS refundable FROM Consultation c "+sql.LEDGER_JOIN+" WHERE c.consultation_id=?",[orphan]);
+        assert.equal(orphanRefund.refundable,"300.00");
+        assert.equal((await repair.runRepair(db,checkSettings,preview.plan)).state,"already-corrected");
+        assert.equal((await repair.runRepair(db,applySettings,preview.plan)).state,"already-corrected");
+        assert.deepEqual(await cli.snapshot(q),after,"Repeat is exactly a no-op");
+      }finally{
+        // Only the three deliberately added synthetic consultation rows.
+        if(ids.length){await q("DELETE FROM ConsultationTopic WHERE consultation_id IN (?)",[ids]);await q("DELETE FROM Payment WHERE consultation_id IN (?)",[ids]);await q("DELETE FROM Consultation WHERE consultation_id IN (?)",[ids]);}
+      }
+    });
+
     // The usual application routes and PDF export consume the real fixture.
     // HTTP connections use actual MySQL time; verify only while the intended
     // calendar is still relevant, never fake the user's machine clock.

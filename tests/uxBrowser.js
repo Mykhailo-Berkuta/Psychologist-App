@@ -424,9 +424,9 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
         }
         if(route==="/stats/clients"){
           const stat=await evaluate(`(()=>{const t=document.querySelector('.analytics-table--clients table');
-            return {headers:[...t.tHead.rows[0].cells].map(c=>c.querySelector('.psf-sort-button')?.getAttribute('aria-label')?.replace(/^Сортувати: /,'')??c.textContent.trim()),rows:[...t.tBodies[0].rows].every(r=>r.cells.length===9&&r.cells[0].querySelector('a[href^="/clients/"]')),
+            return {headers:[...t.tHead.rows[0].cells].map(c=>c.querySelector('.psf-sort-button')?.getAttribute('aria-label')?.replace(/^Сортувати: /,'')??c.textContent.trim()),rows:[...t.tBodies[0].rows].every(r=>r.cells.length===8&&r.cells[0].querySelector('a[href^="/clients/"]')),
               width:t.parentElement.clientWidth,scroll:t.parentElement.scrollWidth};})()`);
-          assert.equal(stat.headers.length,9);assert(stat.headers.includes("До сплати за майбутні, грн")&&stat.headers.includes("Звірка (записів)")&&stat.headers.every(label=>!/борг/i.test(label))&&stat.rows,"Client analytics heading/link regression "+JSON.stringify(stat));
+          assert.equal(stat.headers.length,8);assert(stat.headers.includes("До сплати за майбутні, грн")&&stat.headers.every(label=>!/борг|звірк/i.test(label))&&stat.rows,"Client analytics heading/link regression "+JSON.stringify(stat));
           if(w>=1280)assert(stat.scroll<=stat.width+2,"Client analytics overflow after removing debt column "+w+" "+JSON.stringify(stat));
           if(w===1280)await captureForReview("stats-clients-1280");
         }

@@ -36,7 +36,7 @@
       <div><span>До повернення</span><strong class="<%= Number(metrics.refund_total??0)>0?'finance-refund':'' %>"><%= metrics.refund_total??"0.00" %> грн</strong></div>
       <div><span>Найближча консультація</span><strong class="finance-date"><%= metrics.nearest_consultation?fmtDateTime(metrics.nearest_consultation):"Немає" %></strong></div>
     </div>
-    <% if(Number(metrics.anomaly_count)>0){ %><p class="alert alert-warning py-2 mb-0 mt-2">Записів для фінансової звірки: <%= metrics.anomaly_count %>. Перевірте деталі.</p><% } %>
+    <% if(Number(metrics.anomaly_count)>0){ %><p class="alert alert-warning py-2 mb-0 mt-2">В окремих записах є фінансові невідповідності. Перевірте деталі консультацій.</p><% } %>
   </div></div>
 </section>
 <section id="history" class="app-card p-0 mb-4">

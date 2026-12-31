@@ -1000,7 +1000,6 @@ h2 {
 }
 .view-tab.active .view-tab-count {background:#d3e6d9;}
 .view-tab--overdue.has-items:not(.active) .view-tab-count {background:var(--app-warning-soft);color:var(--app-warning);}
-.view-tab--review.has-items:not(.active) .view-tab-count {background:var(--app-danger-soft);color:var(--app-danger);}
 
 mark.psf-mark {
   padding: 0;
@@ -1608,7 +1607,7 @@ th[aria-sort="ascending"] .psf-sort-arrow,th[aria-sort="descending"] .psf-sort-a
 .analytics-table--specialists > table,.analytics-table--services > table {min-width:1050px;}
 .analytics-table--clients > table {min-width:960px;}
 .analytics-table--clients > table :is(th,td) {padding-inline:10px;}
-.analytics-table--clients th:is(:nth-child(3),:nth-child(4),:nth-child(9)) {min-width:80px;}
+.analytics-table--clients th:is(:nth-child(3),:nth-child(4)) {min-width:80px;}
 .analytics-table thead {background:#f8faf7;color:var(--app-muted);font-size:.82rem;line-height:1.35;}
 .analytics-table th,.analytics-table td {vertical-align:middle;padding:10px 12px;}
 .analytics-table th {min-width:96px;word-break:normal;overflow-wrap:normal;font-weight:650;}

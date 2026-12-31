@@ -1,5 +1,5 @@
 <%- include('partials/header', {title: 'Активність клієнтів'}) %>
-<div class="page-header"><div><p class="workspace-kicker">Аналітика</p><h1>Активність клієнтів</h1><p class="page-subtitle">Проведені зустрічі у вибраному періоді; сума оплат нетто — за датою платежу. Залишки та звірка — поточні, незалежно від періоду; до сплати лише за майбутні консультації.</p></div></div>
+<div class="page-header"><div><p class="workspace-kicker">Аналітика</p><h1>Активність клієнтів</h1><p class="page-subtitle">Проведені зустрічі у вибраному періоді; сума оплат нетто — за датою платежу. Залишки — поточні, незалежно від періоду; до сплати лише за майбутні консультації.</p></div></div>
 <%- include('partials/stat-nav',{activeStat:'clients'}) %>
 
 <% if (typeof error !== "undefined" && error) { %><div class="alert alert-danger" role="alert"><%= error %></div><% } %>
@@ -18,7 +18,7 @@
           <th data-sort="text">Статус</th>
           <th data-sort="num">Спроб</th><th data-sort="num">Проведено</th>
           <th data-sort="date">Остання проведена консультація</th>
-          <th data-sort="num">Нетто за період, грн</th><th data-sort="num">До сплати за майбутні, грн</th><th data-sort="num">До повернення зараз, грн</th><th data-sort="num">Звірка (записів)</th>
+          <th data-sort="num">Нетто за період, грн</th><th data-sort="num">До сплати за майбутні, грн</th><th data-sort="num">До повернення зараз, грн</th>
         </tr>
       </thead>
       <tbody>
@@ -28,7 +28,7 @@
             <td><%= s.status %></td>
             <td><%= s.consultations_total ?? s.consultations_count %></td><td data-v="<%= s.consultations_count %>"><%= s.consultations_count %></td>
             <td data-v="<%= s.last_completed_iso || '' %>"><%= s.last_completed_display || "—" %></td>
-            <td data-v="<%= s.net_paid %>"><%= s.net_paid %></td><td data-v="<%= s.future_due_total ?? "0.00" %>"><%= s.future_due_total ?? "0.00" %></td><td data-v="<%= s.refund_total ?? "0.00" %>"><%= s.refund_total ?? "0.00" %></td><td data-v="<%= s.anomaly_count ?? 0 %>"><%= s.anomaly_count ?? 0 %></td>
+            <td data-v="<%= s.net_paid %>"><%= s.net_paid %></td><td data-v="<%= s.future_due_total ?? "0.00" %>"><%= s.future_due_total ?? "0.00" %></td><td data-v="<%= s.refund_total ?? "0.00" %>"><%= s.refund_total ?? "0.00" %></td>
           </tr>
         <% }); %>
       </tbody>

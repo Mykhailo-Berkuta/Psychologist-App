@@ -95,7 +95,7 @@ test("client report puts exact current balances and profile ahead of complete co
   includesAll(render,[
     "Картка клієнта","ПІБ",client.full_name,"Статус: Активний","15.04.1997",client.phone,client.email,client.contact_source,
     "29","Жінка","Email","10.09.2026","Поточний підсумок","1200.00 грн","750.00 грн","150.00 грн",
-    "2700.00 грн","900.00 грн","Несплачено у проведених записах (звірка)","Записів (усі спроби)","Проведено","Відкриті","Записів для звірки",
+    "2700.00 грн","900.00 грн","Несплачено у проведених записах (звірка)","Записів (усі спроби)","Проведено","Відкриті",
     "До сплати: лише майбутні консультації. До повернення: не факт повернення.",
     "Історія записів","07.12.2026","13:15","Коваль Олена","Первинна консультація","Уточнюється",
     "Запланована","Скасована","Проведена","1000.00","Нетто: 250.00","До сплати: 750.00","Несплачено: 900.00","До повернення: 150.00","Потрібна звірка"
@@ -109,7 +109,7 @@ test("client report puts exact current balances and profile ahead of complete co
 test("client profile and history handle empty, long and multi-page records",async()=>{
   const empty=capture(()=>buildClientDocument({...client,age:null,email:null,birth_date:null},[]));
   assert.equal(empty.pages,1);
-  includesAll(empty,["Консультацій немає","0.00 грн","—"]);await finalize(empty);
+  includesAll(empty,["Консультацій немає","0.00 грн","—"]);assert(!empty.values.some(v=>/звірк/i.test(v)));await finalize(empty);
   const name="Ж".repeat(150),email="a".repeat(243)+"@example.com",service="П".repeat(150),specialist="К".repeat(150);
   const long=capture(()=>buildClientDocument({...client,full_name:name,email,contact_source:"Д".repeat(100)},[
     consultation(1,{specialist_name:specialist,service_name:service,agreed_price:"999999.99",paid_amount:"0.00",

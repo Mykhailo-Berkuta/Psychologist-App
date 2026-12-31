@@ -143,7 +143,7 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
       const html=async url=>(await expect(url,undefined,200,"GET")).text;
       const stats=async()=>render(statCtl.getClientsStat,{query:{startDate:day(-1),endDate:day(1)}});
       const rail=page=>page.match(/<dl class="dashboard-finance-rail mb-0">([\s\S]*?)<\/dl>/)?.[1];
-      const reviewRows=page=>[...page.matchAll(/data-consultation-id="(\d+)"/g)].map(m=>Number(m[1])).sort((a,b)=>a-b);
+      const rowHtml=(page,id)=>page.match(new RegExp('<tr[^>]+data-consultation-id="'+id+'"[\\s\\S]*?<\\/tr>'))?.[0];
       const insertPayment=(cid,amount,type)=>query("INSERT INTO Payment(consultation_id,payment_date,amount,payment_method,payment_type,receipt_number) VALUES(?,?,?,'Картка',?,?)",
         [cid,today,amount,type,"FINANCE-QA-"+(++receiptCount)]);
       try{
@@ -192,19 +192,22 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
         assert(profile.includes("До сплати за майбутні")&&profile.includes("90.14 грн")&&profile.includes("999.89")&&profile.includes("Потрібна звірка"));
         assert(!profile.includes("історичний борг"));
         assert(statPage.includes("До сплати за майбутні, грн")&&!statPage.includes("З них борг")&&statPage.includes('href="/clients/'+clients[0]+'"'));
-        const statTable=statPage.match(/<thead>([\s\S]*?)<\/thead>/)?.[1];assert.equal((statTable.match(/<th\b/g)||[]).length,9);
-        const wanted=[old,negative,excess,transfer].sort((a,b)=>a-b);
-        const review=await html("/consultations?view=review");
-        assert.deepEqual(reviewRows(review),wanted);
-        assert.deepEqual(reviewRows(await html("/consultations?view=debt")),wanted,"Previous URL remains usable for reconciliation");
-        assert(review.includes("Потребують звірки")&&!review.includes("З боргом"));
-        const oldRow=review.match(new RegExp('<tr[^>]+data-consultation-id="'+old+'"[\\s\\S]*?<\\/tr>'))?.[0];
+        const statTable=statPage.match(/<thead>([\s\S]*?)<\/thead>/)?.[1];assert.equal((statTable.match(/<th\b/g)||[]).length,8);assert(!statTable.includes("Звірка"));
+        for(const view of ["review","debt"]){
+          const legacyLink=await fetch(base+"/consultations?view="+view,{headers:{Cookie:cookie},redirect:"manual"});
+          assert.equal(legacyLink.status,302);assert.equal(legacyLink.headers.get("location"),"/consultations?view=all");
+        }
+        const all=await html("/consultations?view=all");
+        const navigation=all.match(/<nav class="view-tabs"[\s\S]*?<\/nav>/)?.[0];
+        assert(navigation&&!navigation.includes("Потребують звірки")&&!navigation.includes("З боргом")&&!navigation.includes("view=review")&&!navigation.includes("view=debt"));
+        for(const i of [old,negative,excess,transfer])assert(rowHtml(all,i)?.includes("Потрібна звірка"));
+        const oldRow=rowHtml(all,old);
         assert(oldRow&&oldRow.includes('data-psf-due="0.00"')&&oldRow.includes("999.89 грн")&&oldRow.includes("Несплачено")&&oldRow.includes("Потрібна звірка"));
         const detail=await html("/consultations/"+old);assert(detail.includes("Несплачений залишок")&&detail.includes("999.89 грн")&&detail.includes("Потрібна звірка"));
         const payForm=await html("/add_payment?consultation_id="+old);assert(payForm.includes('value="'+old+'"')&&payForm.includes("999.89"));
         // Legacy settlement remains available through the usual authorized route.
         await expect("/add_payment",payment(old,"999.89"),201);assert.equal(await net(old),"999.89");
-        assert(!(await html("/consultations?view=review")).includes('data-consultation-id="'+old+'"'));
+        assert(!rowHtml(await html("/consultations?view=all"),old).includes("Потрібна звірка"));
         assert.deepEqual((await dashboard()).finance,{future_due_total:"90.14",refund_total:"97.94"});
       } finally {
         // Only these synthetic fixtures, on the already verified disposable DB.

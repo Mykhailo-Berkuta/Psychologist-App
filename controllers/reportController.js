@@ -43,8 +43,8 @@ function buildClientDocument(client,consultations){
     {label:"До повернення",value:money(m.refund_total),color:databaseCents(m.refund_total)>0n?colors.warning:colors.text}
   ],{title:"Поточний підсумок"});
   drawFacts(doc,[
-    fact("Записів (усі спроби)",m.attempts),fact("Проведено",m.held_count),fact("Відкриті",m.planned_count),fact("Записів для звірки",m.anomaly_count)
-  ],{columns:4,gap:5,valueSize:10.5});
+    fact("Записів (усі спроби)",m.attempts),fact("Проведено",m.held_count),fact("Відкриті",m.planned_count)
+  ],{columns:3,gap:5,valueSize:10.5});
   drawFacts(doc,[
     fact("Узгоджена вартість відкритих і проведених",money(m.agreed_total)),
     ...(databaseCents(m.debt)>0n?[fact("Несплачено у проведених записах (звірка)",money(m.debt))]:[])

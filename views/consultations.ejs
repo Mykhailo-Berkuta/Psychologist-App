@@ -7,7 +7,7 @@
     const d=new Date(value),pad=n=>String(n).padStart(2,"0");
     return Number.isNaN(d.getTime())?"":d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds());
   }
-  const tabs=[["upcoming","Майбутні / поточні"],["overdue","Потребують відмітки"],["review","Потребують звірки"],["past","Минулі"],["cancelled","Скасовані / перенесені"],["all","Усі"]];
+  const tabs=[["upcoming","Майбутні / поточні"],["overdue","Потребують відмітки"],["past","Минулі"],["cancelled","Скасовані / перенесені"],["all","Усі"]];
 %>
 <div class="page-header">
   <div><h1>Консультації</h1><p class="page-subtitle"><%= consultations.length %> записів у вибірці</p></div>
@@ -17,7 +17,7 @@
   </div>
 </div>
 <nav class="view-tabs" aria-label="Вкладки консультацій">
-  <% tabs.forEach(([key,label])=>{const count=Number(tabCounts[key]||0);const urgent=key==="overdue"?"view-tab--overdue":key==="review"?"view-tab--review":""; %>
+  <% tabs.forEach(([key,label])=>{const count=Number(tabCounts[key]||0);const urgent=key==="overdue"?"view-tab--overdue":""; %>
     <a href="/consultations?view=<%= key %>" class="view-tab <%= view===key?'active':'' %> <%= urgent %> <%= count&&urgent?'has-items':'' %>" <% if(view===key){ %>aria-current="page"<% } %>><span><%= label %></span><span class="view-tab-count"><%= count %></span></a>
   <% }); %>
 </nav>
