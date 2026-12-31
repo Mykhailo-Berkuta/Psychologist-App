@@ -32,6 +32,25 @@ test("cash groups remain exact and refunds can produce negative period net",()=>
   ]);
   assert.deepEqual(reporting.aggregateCash([]).total,{income:"0.00",refunds:"0.00",net:"0.00"});
 });
+test("operational future due stays separate from exact historical balances",()=>{
+  const base={paid_amount:"0.00",due_amount:"0.00",debt_amount:"0.00",future_due_amount:"0.00",refund_amount:"0.00",agreed_price:"0.00",has_started:0,anomaly:0};
+  const rows=[
+    {...base,status:"Запланована",due_amount:"100.37",future_due_amount:"100.37",agreed_price:"100.37"},
+    {...base,status:"Підтверджена",due_amount:"0.02",future_due_amount:"0.02",agreed_price:"0.12",paid_amount:"0.10"},
+    {...base,status:"Проведена",has_started:1,due_amount:"999.89",debt_amount:"999.89",agreed_price:"999.89",anomaly:1},
+    {...base,status:"Запланована",has_started:1,due_amount:"20.00",agreed_price:"20.00"},
+    {...base,status:"Скасована",has_started:1,paid_amount:"12.34",refund_amount:"12.34"},
+    {...base,status:"Підтверджена",due_amount:"9007199254740993.01",future_due_amount:"9007199254740993.01",agreed_price:"9007199254740993.01"}
+  ];
+  const totals=reporting.consultationTotals(rows);
+  assert.equal(totals.future_due_total,"9007199254741093.40");
+  assert.equal(totals.due_total,"9007199254742113.29");
+  assert.equal(totals.debt,"999.89");
+  assert.equal(totals.refund_total,"12.34");
+  assert.equal(totals.anomaly_count,1);
+  assert.equal(reporting.consultationTotals([]).future_due_total,"0.00");
+});
+
 test("reminders use DB-clock exact boundaries; active confirmation not payment",()=>{
   const c={status:"Підтверджена",start_sql:"2028-02-29 12:00:00",start_label:"29.02.2028 о 12:00",contact_method:"Телефон",
     specialist_name:"Тест",day_at:"2028-02-28 12:00:00",hour_at:"2028-02-29 11:00:00"};

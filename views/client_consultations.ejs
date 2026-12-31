@@ -32,7 +32,7 @@
     <div class="finance-grid">
       <div><span>Проведено</span><strong><%= metrics.held_count||0 %></strong></div><div><span>Відкриті записи</span><strong><%= metrics.planned_count||0 %></strong></div>
       <div><span>Оплачено, нетто</span><strong><%= metrics.paid_total??"0.00" %> грн</strong></div>
-      <div><span>До сплати</span><strong class="<%= Number(metrics.due_total??metrics.debt??0)>0?'finance-due':'' %>"><%= metrics.due_total??metrics.debt??"0.00" %> грн</strong><small>З них історичний борг: <%= metrics.debt??"0.00" %></small></div>
+      <div><span>До сплати за майбутні</span><strong class="<%= Number(metrics.future_due_total??0)>0?'finance-due':'' %>"><%= metrics.future_due_total??"0.00" %> грн</strong></div>
       <div><span>До повернення</span><strong class="<%= Number(metrics.refund_total??0)>0?'finance-refund':'' %>"><%= metrics.refund_total??"0.00" %> грн</strong></div>
       <div><span>Найближча консультація</span><strong class="finance-date"><%= metrics.nearest_consultation?fmtDateTime(metrics.nearest_consultation):"Немає" %></strong></div>
     </div>
@@ -42,8 +42,8 @@
 <section id="history" class="app-card p-0 mb-4">
   <div class="section-card-heading"><div><h2 class="h5 mb-1">Історія консультацій</h2><p class="text-muted small mb-0">Нотатки й причини змін — тільки в деталях конкретної консультації.</p></div><span class="badge text-bg-light"><%= consultations.length %></span></div>
   <% if(consultations.length){ %><div class="table-responsive">
-    <table class="table table-compact consultations-table consultations-table--history" data-psf data-search="2,3,4" data-hint="психолог, послуга або тема" data-filters='[{"col":5,"type":"list","label":"Статус"},{"col":2,"type":"list","label":"Психолог"},{"col":1,"type":"daterange","label":"Дата консультації"},{"col":6,"type":"range","label":"Узгоджена ціна (грн)"},{"col":7,"type":"range","label":"До сплати (грн)"},{"col":8,"type":"range","label":"До повернення (грн)"}]'>
-    <thead><tr><th class="col-id text-end" data-sort="num">ID</th><th data-sort="date">Дата й час</th><th data-sort="text">Психолог</th><th data-sort="text">Послуга</th><th>Теми</th><th data-sort="text">Статус</th><th class="text-end" data-sort="num">Узгоджено / нетто</th><th class="text-end" data-sort="num">До сплати</th><th class="text-end" data-sort="num">До повернення</th><th class="actions-cell text-end">Дії</th></tr></thead>
+    <table class="table table-compact consultations-table consultations-table--history" data-psf data-search="2,3,4" data-hint="психолог, послуга або тема" data-filters='[{"col":5,"type":"list","label":"Статус"},{"col":2,"type":"list","label":"Психолог"},{"col":1,"type":"daterange","label":"Дата консультації"},{"col":6,"type":"range","label":"Узгоджена ціна (грн)"},{"col":7,"type":"range","label":"Несплачений залишок (грн)"},{"col":8,"type":"range","label":"До повернення (грн)"}]'>
+    <thead><tr><th class="col-id text-end" data-sort="num">ID</th><th data-sort="date">Дата й час</th><th data-sort="text">Психолог</th><th data-sort="text">Послуга</th><th>Теми</th><th data-sort="text">Статус</th><th class="text-end" data-sort="num">Узгоджено / нетто</th><th class="text-end" data-sort="num">Несплачений залишок</th><th class="text-end" data-sort="num">До повернення</th><th class="actions-cell text-end">Дії</th></tr></thead>
     <tbody><% consultations.forEach(c=>{
       const closed=["Скасована","Перенесена","Неявка"].includes(c.status);
       const due=c.due_amount??(closed?"0.00":Math.max(0,Number(c.balance||0)).toFixed(2));

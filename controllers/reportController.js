@@ -16,7 +16,7 @@ const statusColor=status=>status==="Проведена"?colors.accent:
 const moneyColor=value=>databaseCents(value)<0n?colors.danger:colors.text;
 const balanceCell=c=>{
   const parts=[];
-  if(databaseCents(c.due_amount)>0n)parts.push(part("До сплати: "+formatPdfMoney(c.due_amount),{color:colors.warning}));
+  if(databaseCents(c.due_amount)>0n)parts.push(part((databaseCents(c.future_due_amount)>0n?"До сплати: ":"Несплачено: ")+formatPdfMoney(c.due_amount),{color:colors.warning}));
   if(databaseCents(c.refund_amount)>0n)parts.push(part("До повернення: "+formatPdfMoney(c.refund_amount),{color:colors.warning}));
   if(Number(c.anomaly))parts.push(part("Потрібна звірка",{color:colors.danger,bold:true}));
   return parts.length?stack(...parts):stack(part("—",secondary));
@@ -39,16 +39,17 @@ function buildClientDocument(client,consultations){
   const m=consultationTotals(consultations);
   drawMetrics(doc,[
     {label:"Чиста сума оплат",value:money(m.paid_total),color:databaseCents(m.paid_total)<0n?colors.danger:colors.accent},
-    {label:"До сплати",value:money(m.due_total),color:databaseCents(m.due_total)>0n?colors.warning:colors.text},
+    {label:"До сплати за майбутні",value:money(m.future_due_total),color:databaseCents(m.future_due_total)>0n?colors.warning:colors.text},
     {label:"До повернення",value:money(m.refund_total),color:databaseCents(m.refund_total)>0n?colors.warning:colors.text}
   ],{title:"Поточний підсумок"});
   drawFacts(doc,[
     fact("Записів (усі спроби)",m.attempts),fact("Проведено",m.held_count),fact("Відкриті",m.planned_count),fact("Записів для звірки",m.anomaly_count)
   ],{columns:4,gap:5,valueSize:10.5});
   drawFacts(doc,[
-    fact("Узгоджена вартість відкритих і проведених",money(m.agreed_total)),fact("Історичний борг (із суми до сплати)",money(m.debt))
+    fact("Узгоджена вартість відкритих і проведених",money(m.agreed_total)),
+    ...(databaseCents(m.debt)>0n?[fact("Несплачено у проведених записах (звірка)",money(m.debt))]:[])
   ],{columns:2,gap:4});
-  addReportText(doc,"До сплати: включно з історичним боргом. До повернення: не факт повернення.",{style:{size:8.5,color:colors.muted},after:10});
+  addReportText(doc,"До сплати: лише майбутні консультації. До повернення: не факт повернення.",{style:{size:8.5,color:colors.muted},after:10});
   if(!consultations.length)drawEmptyState(doc,"Історія записів","Консультацій немає");
   else drawTable(doc,[
     {header:"Дата й час",width:67},{header:"Психолог / послуга",width:164},{header:"Статус",width:85},

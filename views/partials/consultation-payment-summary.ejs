@@ -13,19 +13,19 @@
     return {text,sign,value:(sign<0?"-":"")+integer+"."+fraction};
   }
   const price=amount(c.agreed_price),net=amount(c.paid_amount),due=amount(c.due_amount);
-  const debt=amount(c.debt_amount),refund=amount(c.refund_amount);
+  const debt=amount(c.debt_amount),futureDue=amount(c.future_due_amount),refund=amount(c.refund_amount);
   const flagKnown=[0,1,"0","1",false,true].includes(c.anomaly);
   const closed=["Скасована","Перенесена","Неявка"].includes(c.status);
   const billable=["Запланована","Підтверджена","Проведена"].includes(c.status);
-  const incomplete=!flagKnown||(!closed&&!billable)||![price,net,due,debt,refund].every(Boolean);
-  const anomaly=(flagKnown&&Boolean(Number(c.anomaly)))||[price,due,debt,refund].some(a=>a&&a.sign<0)||Boolean(net&&net.sign<0);
+  const incomplete=!flagKnown||(!closed&&!billable)||![price,net,due,debt,futureDue,refund].every(Boolean);
+  const anomaly=(flagKnown&&Boolean(Number(c.anomaly)))||[price,due,debt,futureDue,refund].some(a=>a&&a.sign<0)||Boolean(net&&net.sign<0);
   const positive=a=>Boolean(a&&a.sign>0);
   const dueVisible=positive(due)&&(!positive(debt)||due.value!==debt.value);
   const obligations=positive(debt)||positive(due)||positive(refund);
   const conflicting=(positive(due)||positive(debt))&&positive(refund);
   const normal=!incomplete&&!anomaly&&!conflicting;
   const settled=normal&&billable&&!obligations&&price.value===net.value;
-  const partial=normal&&billable&&positive(net)&&positive(due)&&!positive(debt)&&!positive(refund);
+  const partial=normal&&billable&&positive(net)&&positive(futureDue)&&!positive(debt)&&!positive(refund);
   const unclear=normal&&!obligations&&(!closed&&!settled||closed&&net.sign!==0);
   const review=anomaly||conflicting||unclear;
 %>
@@ -39,8 +39,8 @@
   <% if(net&&net.sign<0){ %><div class="journal-finance-line text-danger"><span>Нетто</span><strong><%= net.text %> грн</strong></div><% } %>
   <% if(settled){ %><span class="payment-badge payment-badge--paid"><%= price.sign===0?"Безкоштовно":"Сплачено" %></span><% } %>
   <% if(partial){ %><span class="payment-badge payment-badge--partial">Частково</span><% } %>
-  <% if(positive(debt)){ %><div class="journal-finance-line journal-finance-line--debt"><span>Борг</span><strong><%= debt.text %> грн</strong></div><% } %>
-  <% if(dueVisible){ %><div class="journal-finance-line journal-finance-line--due"><span>До сплати</span><strong><%= due.text %> грн</strong></div><% } %>
+  <% if(positive(debt)){ %><div class="journal-finance-line journal-finance-line--debt"><span>Несплачено</span><strong><%= debt.text %> грн</strong></div><% } %>
+  <% if(dueVisible){ %><div class="journal-finance-line journal-finance-line--due"><span><%= positive(futureDue)?"До сплати":"Несплачено" %></span><strong><%= due.text %> грн</strong></div><% } %>
   <% if(positive(refund)){ %><div class="journal-finance-line journal-finance-line--refund"><span>До повернення</span><strong><%= refund.text %> грн</strong></div><% } %>
   <% if(normal&&closed&&!obligations&&!review){ %><span class="journal-finance-note">Без донарахування</span><% } %>
 </div>

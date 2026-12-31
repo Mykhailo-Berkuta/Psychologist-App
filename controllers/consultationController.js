@@ -1,7 +1,7 @@
 "use strict";
 
 const { runDBCommand } = require("../db/connection");
-const { LEDGER_JOIN, AMOUNTS, DEBT } = require("../services/reportingService");
+const { LEDGER_JOIN, AMOUNTS, ANOMALY } = require("../services/reportingService");
 const consultationService = require("../services/consultationService");
 const { CANCEL_REASON } = require("../services/paymentDeadlineService");
 const {parseCalendar}=require("../services/calendarService");
@@ -33,22 +33,22 @@ exports.getConsultations = async (req, res, next) => {
     const conditions = {
       upcoming: "c.status IN ('Запланована','Підтверджена') AND DATE_ADD(c.consultation_date, INTERVAL c.agreed_duration_min MINUTE) > NOW()",
       overdue: "c.status IN ('Запланована','Підтверджена') AND DATE_ADD(c.consultation_date, INTERVAL c.agreed_duration_min MINUTE) <= NOW()",
-      debt: `(${DEBT}) > 0`,
+      review: `(${ANOMALY})`,
       past: "c.status IN ('Проведена','Неявка')",
       cancelled: "c.status IN ('Скасована', 'Перенесена')",
     };
     const views = {
       upcoming: { condition: conditions.upcoming, orderBy: "c.consultation_date ASC" },
       overdue: { condition: conditions.overdue, orderBy: "c.consultation_date ASC" },
-      debt: {
-        condition: conditions.debt,
-        orderBy: `(${DEBT}) DESC, c.consultation_date ASC`,
+      review: {
+        condition: conditions.review,
+        orderBy: "c.consultation_date DESC",
       },
       past: { condition: conditions.past, orderBy: "c.consultation_date DESC" },
       cancelled: { condition: conditions.cancelled, orderBy: "c.consultation_date DESC" },
       all: { condition: null, orderBy: "c.consultation_date DESC" },
     };
-    const requestedView = typeof req.query.view === "string" ? req.query.view : "";
+    const requestedView = typeof req.query.view === "string" ? (req.query.view === "debt" ? "review" : req.query.view) : "";
     const view = Object.prototype.hasOwnProperty.call(views, requestedView) ? requestedView : "upcoming";
     const selectedView = views[view];
 
@@ -56,7 +56,7 @@ exports.getConsultations = async (req, res, next) => {
       SELECT
         COALESCE(SUM(CASE WHEN ${conditions.upcoming} THEN 1 ELSE 0 END), 0) AS upcoming,
         COALESCE(SUM(CASE WHEN ${conditions.overdue} THEN 1 ELSE 0 END), 0) AS overdue,
-        COALESCE(SUM(CASE WHEN ${conditions.debt} THEN 1 ELSE 0 END), 0) AS debt,
+        COALESCE(SUM(CASE WHEN ${conditions.review} THEN 1 ELSE 0 END), 0) AS review,
         COALESCE(SUM(CASE WHEN ${conditions.past} THEN 1 ELSE 0 END), 0) AS past,
         COALESCE(SUM(CASE WHEN ${conditions.cancelled} THEN 1 ELSE 0 END), 0) AS cancelled,
         COALESCE(SUM(CASE WHEN 1 = 1 THEN 1 ELSE 0 END), 0) AS all_count
@@ -69,7 +69,7 @@ exports.getConsultations = async (req, res, next) => {
     const tabCounts = {
       upcoming: countRow.upcoming,
       overdue: countRow.overdue,
-      debt: countRow.debt,
+      review: countRow.review,
       past: countRow.past,
       cancelled: countRow.cancelled,
       all: countRow.all_count,

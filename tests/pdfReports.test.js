@@ -17,7 +17,7 @@ const client={
 const consultation=(i,patch={})=>({
   consultation_id:i,consultation_date:"2026-12-01 09:00",status:"Проведена",has_started:1,
   specialist_name:"Коваль Олена",service_name:"Первинна консультація",
-  agreed_price:"800.00",paid_amount:"800.00",due_amount:"0.00",debt_amount:"0.00",
+  agreed_price:"800.00",paid_amount:"800.00",due_amount:"0.00",future_due_amount:"0.00",debt_amount:"0.00",
   refund_amount:"0.00",anomaly:0,...patch,
 });
 const period={startDate:"2026-12-01",endDate:"2027-03-31",granularity:"month"};
@@ -85,7 +85,7 @@ const firstCall=(rendered,value)=>rendered.calls.find(c=>c.value===value);
 test("client report puts exact current balances and profile ahead of complete consultation history",async()=>{
   const rows=[
     consultation(1),consultation(2,{consultation_date:"2026-12-07 13:15",status:"Запланована",has_started:0,
-      service_name:null,agreed_price:"1000.00",paid_amount:"250.00",due_amount:"750.00"}),
+      service_name:null,agreed_price:"1000.00",paid_amount:"250.00",due_amount:"750.00",future_due_amount:"750.00"}),
     consultation(3,{consultation_date:"2026-12-11 17:00",status:"Скасована",
       agreed_price:"500.00",paid_amount:"150.00",refund_amount:"150.00"}),
     consultation(4,{consultation_date:"2026-12-15 17:00",agreed_price:"900.00",paid_amount:"0.00",due_amount:"900.00",debt_amount:"900.00",anomaly:1}),
@@ -94,13 +94,15 @@ test("client report puts exact current balances and profile ahead of complete co
   assert.equal(render.pages,1);
   includesAll(render,[
     "Картка клієнта","ПІБ",client.full_name,"Статус: Активний","15.04.1997",client.phone,client.email,client.contact_source,
-    "29","Жінка","Email","10.09.2026","Поточний підсумок","1200.00 грн","1650.00 грн","150.00 грн",
-    "2700.00 грн","900.00 грн","Історичний борг (із суми до сплати)","Записів (усі спроби)","Проведено","Відкриті","Записів для звірки",
-    "До сплати: включно з історичним боргом. До повернення: не факт повернення.",
+    "29","Жінка","Email","10.09.2026","Поточний підсумок","1200.00 грн","750.00 грн","150.00 грн",
+    "2700.00 грн","900.00 грн","Несплачено у проведених записах (звірка)","Записів (усі спроби)","Проведено","Відкриті","Записів для звірки",
+    "До сплати: лише майбутні консультації. До повернення: не факт повернення.",
     "Історія записів","07.12.2026","13:15","Коваль Олена","Первинна консультація","Уточнюється",
-    "Запланована","Скасована","Проведена","1000.00","Нетто: 250.00","До сплати: 750.00","До повернення: 150.00","Потрібна звірка"
+    "Запланована","Скасована","Проведена","1000.00","Нетто: 250.00","До сплати: 750.00","Несплачено: 900.00","До повернення: 150.00","Потрібна звірка"
   ]);
   assert(render.values.indexOf("Поточний підсумок")<render.values.indexOf("Історія записів"));
+  assert(render.values.includes("До сплати за майбутні"));
+  assert(!render.values.includes("1650.00 грн")&&!render.values.some(v=>/борг/i.test(v)));
   await finalize(render);
 });
 
@@ -113,7 +115,7 @@ test("client profile and history handle empty, long and multi-page records",asyn
     consultation(1,{specialist_name:specialist,service_name:service,agreed_price:"999999.99",paid_amount:"0.00",
       due_amount:"999999.99",debt_amount:"999999.99",anomaly:1})
   ]));
-  includesAll(long,[name,email,service,specialist,"999999.99 грн","До сплати: 999999.99"]);await finalize(long);
+  includesAll(long,[name,email,service,specialist,"999999.99 грн","Несплачено: 999999.99"]);await finalize(long);
   const rows=Array.from({length:80},(_,i)=>consultation(i+1,{specialist_name:"Психолог "+String(i+1).padStart(3,"0")}));
   const multi=capture(()=>buildClientDocument(client,rows));assert(multi.pages>1&&multi.pages<=6);
   for(const c of rows)once(multi,c.specialist_name);

@@ -158,7 +158,7 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
       q.value='';q.dispatchEvent(new Event('input',{bubbles:true}));return found;})()`),"Full topic metadata hidden from compact preview must remain searchable");
     // Check every previously independent financial range via actual dialog
     // controls and raw DECIMAL metadata, not the merged display text.
-    for(const [label,field] of [['Узгоджена ціна (грн)','price'],['До сплати (грн)','due'],['До повернення (грн)','refund']]){
+    for(const [label,field] of [['Узгоджена ціна (грн)','price'],['До сплати за майбутні (грн)','due'],['До повернення (грн)','refund']]){
       const result=await evaluate(`(()=>{const table=document.querySelector('.consultations-table--journal'),all=[...table.tBodies[0].rows],field=${JSON.stringify(field)},label=${JSON.stringify(label)};
         const raw=r=>field==='price'?r.cells[4].dataset.v:r.getAttribute('data-psf-'+field);
         const cents=v=>{const m=/^(-?)([0-9]+)(?:[.]([0-9]+))?$/.exec(v||'');if(!m)return null;return (m[1]?-1n:1n)*(BigInt(m[2])*100n+BigInt((m[3]||'').padEnd(2,'0').slice(0,2)));};
@@ -422,7 +422,24 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
             return {wide:Math.abs(r.width-g.width)<2,pair:innerWidth>=576?Math.abs(pair[0].top-pair[1].top)<2&&Math.abs(pair[0].width-pair[1].width)<2&&pair[0].width<g.width-8:all.every(n=>Math.abs(n-g.width)<2)};})()`);
           assert(fields.wide&&fields.pair,"Dictionary field grouping/width invalid "+route+" "+w+" "+JSON.stringify(fields));
         }
+        if(route==="/stats/clients"){
+          const stat=await evaluate(`(()=>{const t=document.querySelector('.analytics-table--clients table');
+            return {headers:[...t.tHead.rows[0].cells].map(c=>c.querySelector('.psf-sort-button')?.getAttribute('aria-label')?.replace(/^Сортувати: /,'')??c.textContent.trim()),rows:[...t.tBodies[0].rows].every(r=>r.cells.length===9&&r.cells[0].querySelector('a[href^="/clients/"]')),
+              width:t.parentElement.clientWidth,scroll:t.parentElement.scrollWidth};})()`);
+          assert.equal(stat.headers.length,9);assert(stat.headers.includes("До сплати за майбутні, грн")&&stat.headers.includes("Звірка (записів)")&&stat.headers.every(label=>!/борг/i.test(label))&&stat.rows,"Client analytics heading/link regression "+JSON.stringify(stat));
+          if(w>=1280)assert(stat.scroll<=stat.width+2,"Client analytics overflow after removing debt column "+w+" "+JSON.stringify(stat));
+          if(w===1280)await captureForReview("stats-clients-1280");
+        }
         if(route==="/"){
+          const finance=await evaluate(`(()=>{const section=document.querySelector('.dashboard-finance'),rail=section.querySelector('.dashboard-finance-rail');
+            const cells=[...rail.children],r=rail.getBoundingClientRect(),boxes=cells.map(el=>el.getBoundingClientRect());
+            const layout=innerWidth<576?Math.abs(boxes[0].width-r.width)<2&&Math.abs(boxes[1].width-r.width)<2&&boxes[1].top>=boxes[0].bottom-1:
+              Math.abs(boxes[0].width-boxes[1].width)<2&&Math.abs(boxes[0].top-boxes[1].top)<2;
+            return {labels:cells.map(el=>el.querySelector('dt').textContent.trim()),layout,details:section.querySelector('a[href="/stats/clients"]')?.textContent.includes('Деталі за клієнтами'),
+              fits:cells.every((el,i)=>[...el.querySelectorAll('dt,dd')].every(node=>{const b=node.getBoundingClientRect();return b.right<=boxes[i].right+1&&node.scrollWidth<=node.clientWidth+1;})),
+              old:document.body.innerText.includes('Історичні борги')||section.innerText.includes('Записів для звірки')};})()`);
+          assert.deepEqual(finance.labels,["До сплати за майбутні консультації","До повернення"]);
+          assert(finance.layout&&finance.details&&finance.fits&&!finance.old,"Dashboard finance rail invalid "+w+" "+JSON.stringify(finance));
           if(w===1440||w===360)await captureForReview("dashboard-"+w);
           assert(await evaluate(`(()=>{const cards=[...document.querySelectorAll('.stat-card')];if(cards.length!==5)return false;
             const money=cards.at(-1).querySelector('.stat-card-value'),number=document.createRange();

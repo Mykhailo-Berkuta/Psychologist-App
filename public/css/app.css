@@ -479,12 +479,6 @@ h2 {
   font-weight: 650;
 }
 
-.dashboard-debt-title,
-.dashboard-debt-amount,
-.dashboard-debt-total {
-  color: #a32d3b;
-}
-
 .dashboard-client-name {
   color: var(--app-text);
   font-weight: 600;
@@ -498,13 +492,6 @@ h2 {
 .dashboard-date {
   margin-bottom: .3rem;
   font-size: .85rem;
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-.dashboard-debt-amount {
-  margin-bottom: .35rem;
-  font-size: .9rem;
   font-weight: 650;
   white-space: nowrap;
 }
@@ -1013,7 +1000,7 @@ h2 {
 }
 .view-tab.active .view-tab-count {background:#d3e6d9;}
 .view-tab--overdue.has-items:not(.active) .view-tab-count {background:var(--app-warning-soft);color:var(--app-warning);}
-.view-tab--debt.has-items:not(.active) .view-tab-count {background:var(--app-danger-soft);color:var(--app-danger);}
+.view-tab--review.has-items:not(.active) .view-tab-count {background:var(--app-danger-soft);color:var(--app-danger);}
 
 mark.psf-mark {
   padding: 0;
@@ -1370,10 +1357,10 @@ mark.psf-mark {
 .page-header h1 { overflow-wrap: anywhere; }
 .page-actions { min-width: 0; }
 .page-actions .btn { white-space: normal; }
-.list-row-main,.dashboard-client-name,.dashboard-debt-summary,
+.list-row-main,.dashboard-client-name,
 .cell-sub,.kpi-label,.kpi-value,.profile-meta dd { min-width: 0; overflow-wrap: anywhere; }
 .list-row-side { min-width: 0; max-width: 60%; }
-.dashboard-date,.dashboard-debt-amount { white-space: normal; overflow-wrap: anywhere; }
+.dashboard-date { white-space: normal; overflow-wrap: anywhere; }
 /* One calm metric rail; 2 by 2 operational numbers and a full-width
    financial measure on smaller screens. */
 .dashboard-kpis {
@@ -1418,6 +1405,7 @@ mark.psf-mark {
 .priority-worklist .list-row {padding:12px 16px;}
 .priority-actions {display:flex;flex:0 0 auto;flex-wrap:wrap;justify-content:flex-end;gap:6px;}
 .dashboard-finance-rail {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));}
+.dashboard-finance .dashboard-finance-rail {grid-template-columns:repeat(2,minmax(0,1fr));}
 .dashboard-finance-rail>div {padding:12px 16px;border-right:1px solid var(--app-border);min-width:0;}
 .dashboard-finance-rail>div:last-child {border-right:0;}
 .dashboard-finance-rail dt {font-size:.84rem;color:var(--app-muted);font-weight:500;}
@@ -1426,8 +1414,6 @@ mark.psf-mark {
 .dashboard-finance-rail dd.text-due,.dashboard-finance-rail dd.text-refund {color:var(--app-warning);}
 .section-link {font-size:.84rem;font-weight:600;text-decoration:none;color:var(--app-primary);white-space:normal;text-align:right;}
 .section-link:hover {text-decoration:underline;}
-.dashboard-debt-title {color:var(--app-text);}
-.dashboard-debt-total {color:var(--app-text);font-variant-numeric:tabular-nums;}
 .dashboard-section-title {font-size:1.03rem;font-weight:650;line-height:1.35;}
 @media (max-width:575.98px) {
   .dashboard-kpis .stat-card {min-height:96px;padding:12px;gap:8px 6px;}
@@ -1439,12 +1425,13 @@ mark.psf-mark {
   .dashboard-finance-rail>div:last-child {grid-column:1/-1;border-top:1px solid var(--app-border);}
   .dashboard-finance-rail>div:nth-child(2) {border-right:0;}
   .dashboard-finance-rail>div {padding:10px 12px;}
+  .dashboard-finance .dashboard-finance-rail {grid-template-columns:minmax(0,1fr);}
+  .dashboard-finance .dashboard-finance-rail>div {border-right:0;}
   .priority-worklist .list-row {padding:12px;}
   .priority-actions {width:100%;justify-content:flex-start;}
   .list-row {flex-wrap:wrap;align-items:flex-start;}
   .list-row-main {min-width:min(130px,100%);}
   .list-row-side {margin-left:auto;max-width:100%;}
-  .dashboard-debt-summary {max-width:50%;}
 }
 /* The scroll container remains bounded. Financial headings and values no longer
    fight with nowrap or the desktop sticky actions column. */
@@ -1618,7 +1605,10 @@ th[aria-sort="ascending"] .psf-sort-arrow,th[aria-sort="descending"] .psf-sort-a
 .analytics-results-heading {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 16px;margin:0 0 8px;}
 .analytics-results-heading h2 {font-size:1rem;font-weight:650;margin:0;}
 .analytics-table > table {margin-bottom:0;min-width:560px;--bs-table-border-color:var(--app-border);--bs-table-bg:var(--app-surface);--bs-table-striped-bg:#f8faf7;}
-.analytics-table--specialists > table,.analytics-table--services > table,.analytics-table--clients > table {min-width:1050px;}
+.analytics-table--specialists > table,.analytics-table--services > table {min-width:1050px;}
+.analytics-table--clients > table {min-width:960px;}
+.analytics-table--clients > table :is(th,td) {padding-inline:10px;}
+.analytics-table--clients th:is(:nth-child(3),:nth-child(4),:nth-child(9)) {min-width:80px;}
 .analytics-table thead {background:#f8faf7;color:var(--app-muted);font-size:.82rem;line-height:1.35;}
 .analytics-table th,.analytics-table td {vertical-align:middle;padding:10px 12px;}
 .analytics-table th {min-width:96px;word-break:normal;overflow-wrap:normal;font-weight:650;}

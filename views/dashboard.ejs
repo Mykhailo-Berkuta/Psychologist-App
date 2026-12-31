@@ -30,7 +30,6 @@ function formatConsultationDate(value) {
   return `${dayLabel} · ${dateLabel} ${timeLabel}`;
 }
 
-const debtTotal = typeof finance !== 'undefined' ? finance.debt_total : debts.reduce((total, debt) => total + Number(debt.balance || 0), 0).toFixed(2);
 const today = new Date();
 const weekdayNames = ["неділя", "понеділок", "вівторок", "середа", "четвер", "п'ятниця", "субота"];
 const monthNames = ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"];
@@ -121,16 +120,15 @@ const dashboardDate = `${weekdayNames[today.getDay()]}, ${today.getDate()} ${mon
 
 <% if (typeof finance !== 'undefined') { %>
   <section class="app-card dashboard-finance p-0 mb-3" aria-labelledby="dashboard-finance-title">
-    <header class="section-card-heading"><div><h2 id="dashboard-finance-title" class="dashboard-section-title mb-1">Поточні залишки</h2><p class="cell-sub mb-0">До сплати — включно з історичними боргами</p></div><a href="/stats/clients" class="section-link">Деталі за клієнтами <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a></header>
+    <header class="section-card-heading"><div><h2 id="dashboard-finance-title" class="dashboard-section-title mb-1">Поточні залишки</h2><p class="cell-sub mb-0">Оплати майбутніх зустрічей та суми до повернення</p></div><a href="/stats/clients" class="section-link">Деталі за клієнтами <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a></header>
     <dl class="dashboard-finance-rail mb-0">
-      <div><dt>До сплати</dt><dd class="<%= Number(finance.due_total)>0?'text-due':'' %>"><%= finance.due_total %> <small>грн</small></dd></div>
+      <div><dt>До сплати за майбутні консультації</dt><dd class="<%= Number(finance.future_due_total)>0?'text-due':'' %>"><%= finance.future_due_total %> <small>грн</small></dd></div>
       <div><dt>До повернення</dt><dd class="<%= Number(finance.refund_total)>0?'text-refund':'' %>"><%= finance.refund_total %> <small>грн</small></dd></div>
-      <div><dt>Записів для звірки</dt><dd class="<%= Number(finance.anomaly_count)>0?'text-warning':'' %>"><%= finance.anomaly_count %></dd></div>
     </dl>
   </section>
 <% } %>
 <div class="row g-3">
-  <section class="col-lg-7">
+  <section class="col-12">
     <div class="app-card h-100 p-0">
       <div class="section-card-heading align-items-center">
         <h2 class="dashboard-section-title mb-0"><i class="bi bi-clock text-primary me-2" aria-hidden="true"></i>Поточні та найближчі консультації</h2>
@@ -161,36 +159,5 @@ const dashboardDate = `${weekdayNames[today.getDay()]}, ${today.getDate()} ${mon
     </div>
   </section>
 
-  <section class="col-lg-5">
-    <div class="app-card h-100 p-0">
-      <div class="section-card-heading align-items-center">
-        <h2 class="dashboard-section-title dashboard-debt-title mb-0"><i class="bi bi-exclamation-circle me-2" aria-hidden="true"></i>Історичні борги</h2>
-        <div class="text-end dashboard-debt-summary">
-          <strong class="dashboard-debt-total <%= Number(debtTotal)>0?'text-danger':'' %>"><%= debtTotal %> грн</strong>
-          <div class="cell-sub">усі записи (показано до 8)</div>
-        </div>
-      </div>
-      <% if (debts.length === 0) { %>
-        <div class="empty-state empty-state--success">
-          <i class="bi bi-check-circle empty-state-icon" aria-hidden="true"></i>
-          <div>Заборгованостей немає</div>
-        </div>
-      <% } else { %>
-        <% debts.forEach(function(debt) { %>
-          <div class="list-row">
-            <span class="avatar <%= avatarClass(debt.client_id) %>"><%= avatarInitials(debt.client_name) %></span>
-            <div class="list-row-main">
-              <a class="dashboard-client-name" href="/client/<%= debt.client_id %>/consultations"><%= debt.client_name %></a>
-              <div class="cell-sub"><%= debt.consultation_date %></div>
-            </div>
-            <div class="list-row-side text-end">
-              <div class="dashboard-debt-amount"><%= debt.balance %> грн</div>
-              <a href="/add_payment?consultation_id=<%= debt.consultation_id %>" class="btn btn-sm btn-soft-success">Додати оплату</a>
-            </div>
-          </div>
-        <% }); %>
-      <% } %>
-    </div>
-  </section>
 </div>
 <%- include('partials/footer') %>

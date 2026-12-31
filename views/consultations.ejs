@@ -7,7 +7,7 @@
     const d=new Date(value),pad=n=>String(n).padStart(2,"0");
     return Number.isNaN(d.getTime())?"":d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds());
   }
-  const tabs=[["upcoming","Майбутні / поточні"],["overdue","Потребують відмітки"],["debt","З боргом"],["past","Минулі"],["cancelled","Скасовані / перенесені"],["all","Усі"]];
+  const tabs=[["upcoming","Майбутні / поточні"],["overdue","Потребують відмітки"],["review","Потребують звірки"],["past","Минулі"],["cancelled","Скасовані / перенесені"],["all","Усі"]];
 %>
 <div class="page-header">
   <div><h1>Консультації</h1><p class="page-subtitle"><%= consultations.length %> записів у вибірці</p></div>
@@ -17,14 +17,14 @@
   </div>
 </div>
 <nav class="view-tabs" aria-label="Вкладки консультацій">
-  <% tabs.forEach(([key,label])=>{const count=Number(tabCounts[key]||0);const urgent=key==="overdue"?"view-tab--overdue":key==="debt"?"view-tab--debt":""; %>
+  <% tabs.forEach(([key,label])=>{const count=Number(tabCounts[key]||0);const urgent=key==="overdue"?"view-tab--overdue":key==="review"?"view-tab--review":""; %>
     <a href="/consultations?view=<%= key %>" class="view-tab <%= view===key?'active':'' %> <%= urgent %> <%= count&&urgent?'has-items':'' %>" <% if(view===key){ %>aria-current="page"<% } %>><span><%= label %></span><span class="view-tab-count"><%= count %></span></a>
   <% }); %>
 </nav>
 <div class="list-results journal-results"><div class="table-responsive app-card p-0 list-table">
 <table class="table table-compact consultations-table consultations-table--journal" data-psf data-search="1,2" data-hint="клієнт, психолог, послуга, тема"
-  data-filters='[{"col":3,"type":"list","label":"Статус"},{"key":"specialist","type":"list","label":"Психолог"},{"col":2,"type":"list","label":"Послуга"},{"col":0,"type":"daterange","label":"Дата консультації"},{"col":4,"type":"range","label":"Узгоджена ціна (грн)"},{"key":"due","type":"range","label":"До сплати (грн)"},{"key":"refund","type":"range","label":"До повернення (грн)"}]'
-  data-extra-sorts='[{"key":"specialist","type":"text","label":"Психолог"},{"key":"due","type":"num","label":"До сплати"},{"key":"refund","type":"num","label":"До повернення"}]'>
+  data-filters='[{"col":3,"type":"list","label":"Статус"},{"key":"specialist","type":"list","label":"Психолог"},{"col":2,"type":"list","label":"Послуга"},{"col":0,"type":"daterange","label":"Дата консультації"},{"col":4,"type":"range","label":"Узгоджена ціна (грн)"},{"key":"due","type":"range","label":"До сплати за майбутні (грн)"},{"key":"refund","type":"range","label":"До повернення (грн)"}]'
+  data-extra-sorts='[{"key":"specialist","type":"text","label":"Психолог"},{"key":"due","type":"num","label":"До сплати за майбутні"},{"key":"refund","type":"num","label":"До повернення"}]'>
 <colgroup><col class="journal-col-date"><col class="journal-col-client"><col class="journal-col-service"><col class="journal-col-status"><col class="journal-col-payment"><col class="journal-col-actions"></colgroup>
 <thead><tr>
   <th scope="col" data-sort="date">Дата й час</th>
@@ -50,7 +50,7 @@
   const crossDay=fmtDate(c.end_time)!==fmtDate(c.consultation_date);
 %>
 <tr class="<%= today?'row-today':'' %> <%= needsMark?'row-overdue':'' %>" data-consultation-id="<%= c.consultation_id %>"
-    data-psf-specialist="<%= c.specialist_name??'' %>" data-psf-due="<%= c.due_amount??'' %>" data-psf-refund="<%= c.refund_amount??'' %>">
+    data-psf-specialist="<%= c.specialist_name??'' %>" data-psf-due="<%= c.future_due_amount??'' %>" data-psf-refund="<%= c.refund_amount??'' %>">
   <td class="journal-date" data-v="<%= iso(c.consultation_date) %>">
     <% if(ux){ %><a class="table-detail-link journal-date-link" href="/consultations/<%= c.consultation_id %>" title="<%= dateTitle %>" aria-label="<%= dateTitle %>"><%= fmtDate(c.consultation_date) %><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a><% } else { %><strong><%= fmtDate(c.consultation_date) %></strong><% } %>
     <div class="cell-sub journal-time" title="<%= fmtDateTime(c.consultation_date) %> — <%= fmtDateTime(c.end_time) %>"><%= fmtTime(c.consultation_date) %>–<%= fmtTime(c.end_time) %></div>

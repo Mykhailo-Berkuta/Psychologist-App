@@ -1,6 +1,6 @@
 const { runDBCommand } = require("../db/connection");
 const {paymentHistory}=require("../services/consultationReadService");
-const { LEDGER_JOIN, NET, DUE, DEBT, REFUND, ANOMALY, BILLABLE, AMOUNTS, consultationTotals, snapshot } = require("../services/reportingService");
+const { LEDGER_JOIN, NET, FUTURE_DUE, REFUND, ANOMALY, BILLABLE, AMOUNTS, consultationTotals, snapshot } = require("../services/reportingService");
 const { transaction, isBusinessError, fail, id } = require("../services/businessRules");
 const { checkDeactivation } = require("../services/bookingService");
 const { isFkRestrict } = require("../db/errors");
@@ -55,15 +55,14 @@ exports.getClients = async (req, res, next) => {
         COALESCE(summary.consultations_count,0) AS consultations_count,
         COALESCE(summary.held_count,0) AS held_count,
         COALESCE(summary.total_cost,0.00) AS total_cost,
-        COALESCE(summary.debt,0.00) AS debt,
-        COALESCE(summary.due_total,0.00) AS due_total,
+        COALESCE(summary.future_due_total,0.00) AS future_due_total,
         COALESCE(summary.refund_total,0.00) AS refund_total,
         COALESCE(summary.anomaly_count,0) AS anomaly_count,
         DATEDIFF(DATE(summary.nearest),CURDATE()) AS days_to_next
       FROM Client cl LEFT JOIN (
         SELECT c.client_id,COUNT(*) AS consultations_count,SUM(c.status='Проведена') AS held_count,
           SUM(CASE WHEN ${BILLABLE} THEN c.agreed_price ELSE 0 END) AS total_cost,
-          SUM(${DUE}) AS due_total,SUM(${DEBT}) AS debt,SUM(${REFUND}) AS refund_total,SUM(${ANOMALY}) AS anomaly_count,
+          SUM(${FUTURE_DUE}) AS future_due_total,SUM(${REFUND}) AS refund_total,SUM(${ANOMALY}) AS anomaly_count,
           MIN(CASE WHEN c.status IN ('Запланована','Підтверджена') AND c.consultation_date>NOW() THEN c.consultation_date END) AS nearest
         FROM Consultation c ${LEDGER_JOIN} GROUP BY c.client_id
       ) summary ON summary.client_id=cl.client_id

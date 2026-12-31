@@ -131,6 +131,92 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
         [clients[ci],specialists[si],serviceId,start.replace("T"," "),status,price,duration,status==="Скасована"?"Synthetic cancellation":null])).insertId;
     }
 
+    await t.test("future payment balances exclude closed and already-started records while reconciliation stays accessible",async()=>{
+      const ids=[];
+      async function fixture(ci,si,start,price,status="Запланована"){
+        const cid=await legacy(ci,si,start,price,status);ids.push(cid);return cid;
+      }
+      const ctl=require("../controllers/dashboardController"),statCtl=require("../controllers/statController");
+      async function render(fn,request={}){let value;const res={status(){return this;},render(_view,data){value=data;}};
+        await fn(request,res,err=>{throw err;});return value;}
+      const dashboard=async()=>render(ctl.getDashboard);
+      const html=async url=>(await expect(url,undefined,200,"GET")).text;
+      const stats=async()=>render(statCtl.getClientsStat,{query:{startDate:day(-1),endDate:day(1)}});
+      const rail=page=>page.match(/<dl class="dashboard-finance-rail mb-0">([\s\S]*?)<\/dl>/)?.[1];
+      const reviewRows=page=>[...page.matchAll(/data-consultation-id="(\d+)"/g)].map(m=>Number(m[1])).sort((a,b)=>a-b);
+      const insertPayment=(cid,amount,type)=>query("INSERT INTO Payment(consultation_id,payment_date,amount,payment_method,payment_type,receipt_number) VALUES(?,?,?,'Картка',?,?)",
+        [cid,today,amount,type,"FINANCE-QA-"+(++receiptCount)]);
+      try{
+        const empty=await dashboard();assert.deepEqual(empty.finance,{future_due_total:"0.00",refund_total:"0.00"});
+        const partial=await fixture(0,0,date(2),"100.37");
+        await insertPayment(partial,"20.25","Передоплата");
+        await fixture(0,1,date(3),"10.02","Підтверджена");
+        const old=await fixture(0,0,date(-50),"999.89","Проведена");
+        const cancelled=await fixture(0,1,date(-51),"100.00","Скасована");
+        await insertPayment(cancelled,"77.77","Передоплата");await insertPayment(cancelled,"7.07","Повернення");
+        await fixture(1,1,date(5),"0.00");
+        const paid=await fixture(1,2,date(6),"19.99");
+        await insertPayment(paid,"19.99","Передоплата");
+        const negative=await fixture(1,2,date(7),"44.44");
+        await insertPayment(negative,"0.01","Повернення");
+        const excess=await fixture(1,2,date(8),"50.00");
+        await insertPayment(excess,"70.00","Передоплата");
+        // Exercise the start boundary before the HTTP middleware reconciles it.
+        const atStart=(await row("SELECT DATE_FORMAT(NOW(),'%Y-%m-%dT%H:%i:%s') AS dt")).dt;
+        const started=await fixture(2,2,atStart,"123.45");
+        await insertPayment(started,"5.02","Передоплата");
+        const overduePaid=await fixture(2,2,date(-48),"25.25");
+        await insertPayment(overduePaid,"25.25","Передоплата");
+        const transfer=await fixture(3,3,date(-47),"25.00","Перенесена");
+        await insertPayment(transfer,"2.22","Передоплата");
+
+        assert.deepEqual((await dashboard()).finance,{future_due_total:"90.14",refund_total:"92.92"});
+        const paymentBefore=await query("SELECT * FROM Payment ORDER BY payment_id");
+        const page=await html("/");
+        const values=rail(page);assert(values);
+        assert.equal((values.match(/<dt>/g)||[]).length,2);
+        assert(values.includes("До сплати за майбутні консультації")&&values.includes("90.14")&&values.includes("97.94"));
+        assert(!values.includes("999.89")&&!page.includes("Історичні борги")&&!values.includes("Записів для звірки"));
+        assert(page.includes('href="/stats/clients"')&&page.includes('data-ui-action="complete-consultation" data-id="'+overduePaid+'"'));
+        assert.equal((await cRow(started)).status,"Скасована");
+        assert.deepEqual(await query("SELECT * FROM Payment ORDER BY payment_id"),paymentBefore,"Reading operational balances must not alter payment history");
+        assert.equal((await cRow(old)).status,"Проведена");assert.equal(await net(old),"0.00");
+
+        const s=(await stats()).stats,client=s.find(c=>c.client_id===clients[0]);
+        assert.equal(client.future_due_total,"90.14");assert.equal(client.due_total,"1090.03");assert.equal(client.debt,"999.89");
+        assert.equal(client.refund_total,"70.70");assert.equal(Number(client.anomaly_count),1);
+        assert.equal(s.find(c=>c.client_id===clients[1]).future_due_total,"0.00");
+        assert.equal(s.find(c=>c.client_id===clients[5]).future_due_total,"0.00");
+        const clientsPage=await html("/clients"),profile=await html("/clients/"+clients[0]),statPage=await html("/stats/clients");
+        assert(clientsPage.includes("До сплати за майбутні")&&clientsPage.includes('data-v="90.14"')&&!clientsPage.includes(">Борг<"));
+        assert(profile.includes("До сплати за майбутні")&&profile.includes("90.14 грн")&&profile.includes("999.89")&&profile.includes("Потрібна звірка"));
+        assert(!profile.includes("історичний борг"));
+        assert(statPage.includes("До сплати за майбутні, грн")&&!statPage.includes("З них борг")&&statPage.includes('href="/clients/'+clients[0]+'"'));
+        const statTable=statPage.match(/<thead>([\s\S]*?)<\/thead>/)?.[1];assert.equal((statTable.match(/<th\b/g)||[]).length,9);
+        const wanted=[old,negative,excess,transfer].sort((a,b)=>a-b);
+        const review=await html("/consultations?view=review");
+        assert.deepEqual(reviewRows(review),wanted);
+        assert.deepEqual(reviewRows(await html("/consultations?view=debt")),wanted,"Previous URL remains usable for reconciliation");
+        assert(review.includes("Потребують звірки")&&!review.includes("З боргом"));
+        const oldRow=review.match(new RegExp('<tr[^>]+data-consultation-id="'+old+'"[\\s\\S]*?<\\/tr>'))?.[0];
+        assert(oldRow&&oldRow.includes('data-psf-due="0.00"')&&oldRow.includes("999.89 грн")&&oldRow.includes("Несплачено")&&oldRow.includes("Потрібна звірка"));
+        const detail=await html("/consultations/"+old);assert(detail.includes("Несплачений залишок")&&detail.includes("999.89 грн")&&detail.includes("Потрібна звірка"));
+        const payForm=await html("/add_payment?consultation_id="+old);assert(payForm.includes('value="'+old+'"')&&payForm.includes("999.89"));
+        // Legacy settlement remains available through the usual authorized route.
+        await expect("/add_payment",payment(old,"999.89"),201);assert.equal(await net(old),"999.89");
+        assert(!(await html("/consultations?view=review")).includes('data-consultation-id="'+old+'"'));
+        assert.deepEqual((await dashboard()).finance,{future_due_total:"90.14",refund_total:"97.94"});
+      } finally {
+        // Only these synthetic fixtures, on the already verified disposable DB.
+        if(ids.length){
+          await query("DELETE FROM Reminder WHERE consultation_id IN (?)",[ids]);
+          await query("DELETE FROM ConsultationTopic WHERE consultation_id IN (?)",[ids]);
+          await query("DELETE FROM Payment WHERE consultation_id IN (?)",[ids]);
+          await query("DELETE FROM Consultation WHERE consultation_id IN (?)",[ids]);
+        }
+      }
+    });
+
     await t.test("CSRF, session rotation, origin/header guards and request limits",async()=>{
       const tables=["Client","Specialist","ServiceType","Consultation","Topic","ConsultationTopic","Payment","Reminder"];
       async function digest(){const h=crypto.createHash("sha256");for(const table of tables){h.update(JSON.stringify(await query("SELECT * FROM "+table+" ORDER BY 1,2")));}return h.digest("hex");}

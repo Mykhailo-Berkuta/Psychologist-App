@@ -34,7 +34,7 @@
       <div class="finance-grid">
         <div><span>Узгоджено</span><strong><%= c.agreed_price %> грн</strong></div>
         <div><span>Нетто</span><strong><%= c.paid_amount %> грн</strong></div>
-        <div><span>До сплати</span><strong class="<%= Number(c.due_amount)>0?'finance-due':'' %>"><%= c.due_amount %> грн</strong></div>
+        <div><span><%= Number(c.due_amount)>0&&!Number(c.future_due_amount)?'Несплачений залишок':'До сплати' %></span><strong class="<%= Number(c.due_amount)>0?'finance-due':'' %>"><%= c.due_amount %> грн</strong></div>
         <div><span>До повернення</span><strong class="<%= Number(c.refund_amount)>0?'finance-refund':'' %>"><%= c.refund_amount %> грн</strong></div>
       </div>
       <%- include('partials/payment-state',{c}) %>

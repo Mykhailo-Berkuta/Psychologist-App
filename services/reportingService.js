@@ -15,6 +15,9 @@ const END = "DATE_ADD(c.consultation_date, INTERVAL c.agreed_duration_min MINUTE
 const BILLABLE = "c.status IN ('Запланована','Підтверджена','Проведена')";
 const CLOSED_NO_SERVICE = "c.status IN ('Скасована','Неявка','Перенесена')";
 const DUE = `CASE WHEN ${BILLABLE} AND ${NET} >= 0 THEN GREATEST(c.agreed_price-${NET},0) ELSE 0 END`;
+// Only amounts that can still be paid under the pre-start rule belong in
+// the operational balance. Historical amounts remain in DUE/DEBT for review.
+const FUTURE_DUE = `CASE WHEN c.status IN ('Запланована','Підтверджена') AND c.consultation_date>NOW() THEN ${DUE} ELSE 0 END`;
 const DEBT = `CASE WHEN c.status='Проведена' AND ${NET}>=0 THEN GREATEST(c.agreed_price-${NET},0) ELSE 0 END`;
 const REFUND = `CASE WHEN ${CLOSED_NO_SERVICE} THEN GREATEST(${NET},0)
   WHEN ${BILLABLE} THEN GREATEST(${NET}-c.agreed_price,0) ELSE 0 END`;
@@ -25,7 +28,7 @@ const ANOMALY = `(${NET}<0 OR ${NET}>c.agreed_price
 const CONSULTATION_PERIOD = "c.consultation_date >= ? AND c.consultation_date <= CONCAT(?, ' 23:59:59.999999')";
 const PAYMENT_PERIOD = "p.payment_date BETWEEN ? AND ?";
 const AMOUNTS = `${NET} AS paid_amount,c.agreed_price-${NET} AS balance,
-  ${DUE} AS due_amount,${DEBT} AS debt_amount,${REFUND} AS refund_amount,${ANOMALY} AS anomaly`;
+  ${DUE} AS due_amount,${FUTURE_DUE} AS future_due_amount,${DEBT} AS debt_amount,${REFUND} AS refund_amount,${ANOMALY} AS anomaly`;
 const GRANULARITIES = ["day", "month", "year"];
 
 function isValidISODate(value) {
@@ -100,10 +103,11 @@ function groupCashByPeriod(payments, granularity) {
   return [...groups].sort(([a],[b])=>a.localeCompare(b)).map(([period,values])=>({period,...values}));
 }
 function consultationTotals(rows) {
-  let paid=0n, due=0n, debt=0n, refund=0n, agreed=0n;
+  let paid=0n, due=0n, futureDue=0n, debt=0n, refund=0n, agreed=0n;
   let held_count=0, planned_count=0, anomaly_count=0, nearest_consultation=null;
   for (const c of rows) {
     paid+=databaseCents(c.paid_amount); due+=databaseCents(c.due_amount);
+    futureDue+=databaseCents(c.future_due_amount);
     debt+=databaseCents(c.debt_amount); refund+=databaseCents(c.refund_amount);
     if (isActive(c.status) || c.status===STATUS.COMPLETED) agreed+=databaseCents(c.agreed_price);
     if (c.status===STATUS.COMPLETED) held_count++;
@@ -114,7 +118,7 @@ function consultationTotals(rows) {
     anomaly_count+=Number(c.anomaly)?1:0;
   }
   return { attempts:rows.length,held_count,planned_count,anomaly_count,nearest_consultation,
-    paid_total:decimal(paid),due_total:decimal(due),debt:decimal(debt),
+    paid_total:decimal(paid),due_total:decimal(due),future_due_total:decimal(futureDue),debt:decimal(debt),
     refund_total:decimal(refund),agreed_total:decimal(agreed) };
 }
 
@@ -123,6 +127,6 @@ function snapshot(callback) {
   return runDBTransaction(conn=>callback(conn.query),{isolation:"REPEATABLE READ"});
 }
 
-module.exports={NET_SQL,LEDGER_JOIN,NET,END,BILLABLE,DUE,DEBT,REFUND,ANOMALY,AMOUNTS,
+module.exports={NET_SQL,LEDGER_JOIN,NET,END,BILLABLE,DUE,FUTURE_DUE,DEBT,REFUND,ANOMALY,AMOUNTS,
   CONSULTATION_PERIOD,PAYMENT_PERIOD,periodInput,defaultPeriod,getPeriod,params,isValidISODate,
   cashPayments,aggregateCash,groupCashByPeriod,consultationTotals,snapshot};

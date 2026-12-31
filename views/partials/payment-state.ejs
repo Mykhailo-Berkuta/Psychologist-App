@@ -3,6 +3,7 @@
   const net=Number(c.paid_amount||0);
   const due=Number(c.due_amount??Math.max(0,Number(c.balance||0)));
   const refund=Number(c.refund_amount||0);
+  const futureDue=Number(c.future_due_amount||0);
   const price=Number(c.agreed_price||0);
   const closed=["Скасована","Перенесена","Неявка"].includes(c.status);
   const mismatch=Number(c.anomaly)||net<0;
@@ -13,6 +14,6 @@
   <% } else if (closed) { %><span class="text-muted small">Без донарахування</span>
   <% } else if (price===0&&net===0) { %><span class="payment-badge payment-badge--paid">Безкоштовно</span>
   <% } else if (!mismatch&&net===price) { %><span class="payment-badge payment-badge--paid">Сплачено</span>
-  <% } else if (due>0) { %><span class="payment-badge <%= net>0?'payment-badge--partial':'payment-badge--unpaid-muted' %>"><%= net>0?'Частково · ':'' %>До сплати<%= compactMode?'':' '+(c.due_amount??c.balance)+' грн' %></span><% } %>
+  <% } else if (due>0) { %><span class="payment-badge <%= net>0?'payment-badge--partial':'payment-badge--unpaid-muted' %>"><%= futureDue>0?(net>0?'Частково · До сплати':'До сплати'):'Несплачено' %><%= compactMode?'':' '+(c.due_amount??c.balance)+' грн' %></span><% } %>
   <span class="payment-net">Нетто: <%= c.paid_amount??"0.00" %> грн</span>
 </div>

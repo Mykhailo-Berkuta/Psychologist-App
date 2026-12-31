@@ -1,6 +1,6 @@
 "use strict";
 const { getPeriod, params, CONSULTATION_PERIOD, cashPayments, aggregateCash,
-  groupCashByPeriod, LEDGER_JOIN, DUE, DEBT, REFUND, ANOMALY, snapshot } = require("../services/reportingService");
+  groupCashByPeriod, LEDGER_JOIN, DUE, FUTURE_DUE, DEBT, REFUND, ANOMALY, snapshot } = require("../services/reportingService");
 
 const outcomeColumns = `COUNT(c.consultation_id) AS consultations_total,
   SUM(c.status='Проведена') AS consultations_held,
@@ -50,13 +50,13 @@ exports.getClientsStat=async(req,res,next)=>{
         DATE_FORMAT(MAX(CASE WHEN c.status='Проведена' THEN c.consultation_date END),'%d.%m.%Y') AS last_completed_display
         FROM Client cl LEFT JOIN Consultation c ON c.client_id=cl.client_id AND ${CONSULTATION_PERIOD}
         GROUP BY cl.client_id,cl.full_name,cl.status ORDER BY consultations_count DESC,cl.full_name`,params(period));
-      const balances=await query(`SELECT c.client_id, SUM(${DUE}) AS due_total, SUM(${DEBT}) AS debt,
+      const balances=await query(`SELECT c.client_id, SUM(${DUE}) AS due_total, SUM(${FUTURE_DUE}) AS future_due_total, SUM(${DEBT}) AS debt,
         SUM(${REFUND}) AS refund_total,SUM(${ANOMALY}) AS anomaly_count
         FROM Consultation c ${LEDGER_JOIN} GROUP BY c.client_id`);
       const byClient=new Map(balances.map(b=>[Number(b.client_id),b]));
       const cash=aggregateCash(await cashPayments(query,period),p=>Number(p.client_id));
       return rows.map(row=>({...row,net_paid:cash.groups.get(Number(row.client_id))?.net||"0.00",
-        ...(byClient.get(Number(row.client_id))||{due_total:"0.00",debt:"0.00",refund_total:"0.00",anomaly_count:0})}));
+        ...(byClient.get(Number(row.client_id))||{due_total:"0.00",future_due_total:"0.00",debt:"0.00",refund_total:"0.00",anomaly_count:0})}));
     });
     return result(res,"stat_clients",period,{stats});
   }catch(err){next(err);}
