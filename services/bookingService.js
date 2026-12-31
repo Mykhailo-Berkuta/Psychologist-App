@@ -1,6 +1,6 @@
 "use strict";
 
-const { OCCUPIED_SQL, ACTIVE_SQL, fail, dbClock } = require("./businessRules");
+const { OCCUPIED_SQL, ACTIVE_SQL, fail, dbClock, databaseCents, deadlineDue, BusinessError } = require("./businessRules");
 
 function sortedUnique(ids) {
   return [...new Set(ids.map(Number))].sort((a, b) => a - b);
@@ -79,12 +79,25 @@ async function checkFutureSlot(conn, { clientId, specialistId, start, duration, 
     const params = [owner, end, start, ...(exceptId === null ? [] : [exceptId])];
     const conflicts = await conn.query(
       "SELECT DATE_FORMAT(c.consultation_date, '%d.%m.%Y %H:%i') AS start_label, " +
-      "DATE_FORMAT(DATE_ADD(c.consultation_date, INTERVAL c.agreed_duration_min MINUTE),'%d.%m.%Y %H:%i') AS end_label " +
+      "DATE_FORMAT(DATE_ADD(c.consultation_date, INTERVAL c.agreed_duration_min MINUTE),'%d.%m.%Y %H:%i') AS end_label, " +
+      "c.consultation_id,c.status,c.agreed_price,DATE_FORMAT(c.consultation_date,'%Y-%m-%d %H:%i:%s') AS start_sql," +
+      "DATE_FORMAT(NOW(),'%Y-%m-%d %H:%i:%s') AS now_sql," +
+      "(SELECT COALESCE(SUM(CASE WHEN p.payment_type='Повернення' THEN -p.amount ELSE p.amount END),0) FROM Payment p WHERE p.consultation_id=c.consultation_id) AS net_paid " +
       "FROM Consultation c WHERE c." + column + " = ? AND c.status IN " + OCCUPIED_SQL +
       " AND c.consultation_date < ? AND DATE_ADD(c.consultation_date, INTERVAL c.agreed_duration_min MINUTE) > ?" +
       excluded + " ORDER BY c.consultation_date LIMIT 1", params);
     // READ COMMITTED and the shared participant locks serialize these writes.
-    if (conflicts.length) fail(409, message + " (" + conflicts[0].start_label + " — " + conflicts[0].end_label + ")", "consultation_date");
+    if (conflicts.length) {
+      const conflict=conflicts[0];
+      if (deadlineDue(conflict, databaseCents(conflict.net_paid), conflict.now_sql)) {
+        // Never ignore an occupied interval. Reconciliation needs both owners,
+        // so release this booking transaction before trying to close it.
+        const error=new BusinessError(409,"Час може звільнитися після автоскасування. Оновіть сторінку та повторіть запис.","consultation_date");
+        error.deadlineConflictId=Number(conflict.consultation_id);
+        throw error;
+      }
+      fail(409, message + " (" + conflict.start_label + " — " + conflict.end_label + ")", "consultation_date");
+    }
   }
 }
 

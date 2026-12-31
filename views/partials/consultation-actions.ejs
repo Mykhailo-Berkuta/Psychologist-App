@@ -7,18 +7,22 @@
   const paid = Number(c.paid_amount || 0);
   const balance = Number(c.balance || 0);
   const price = Number(c.agreed_price || 0);
-  const canPay = (active || c.status === "Проведена") && paid >= 0 && balance > 0;
-  const canRefund = c.status === "Проведена" ? paid > price : paid > 0;
+  // A page may cross the exact cutoff while being rendered. Never offer an
+  // action that could reopen an unpaid, started appointment.
+  const missedDeadline=active&&started&&price>0&&paid>=0&&paid<price;
+  const actionable=active&&!missedDeadline;
+  const canPay = ((active && !started) || c.status === "Проведена") && paid >= 0 && balance > 0;
+  const canRefund = c.status === "Проведена" || (active && started) ? paid > price : paid > 0;
   const pendingRefund = !active && c.status !== "Проведена" && canRefund;
   const canConfirm = c.status === "Запланована" && !started;
   const canReschedule = active && !started;
-  const canComplete = active && ended && balance === 0;
-  const canNoShow = active && ended;
+  const canComplete = actionable && ended && balance === 0;
+  const canNoShow = actionable && ended;
   const canDelete = c.status === "Запланована" && !started && !Number(c.has_history);
   const primary = pendingRefund ? "refund" :
-    ended && canPay ? "payment" : canComplete ? "complete" :
+    canComplete ? "complete" :
     canConfirm ? "confirm" : canReschedule ? "reschedule" : canPay ? "payment" : "";
-  const hasSecondary = active || (canPay && primary !== "payment") || (canRefund && primary !== "refund");
+  const hasSecondary = actionable || (canPay && primary !== "payment") || (canRefund && primary !== "refund");
   // The compact journal's primary action remains unchanged. Expose details
   // in its existing menu, or directly when there is no primary action.
   const showMenu=hasSecondary||(journalMode&&ux&&Boolean(primary));
@@ -48,7 +52,7 @@
         <% if (canPay && primary !== "payment") { %><li><a href="/add_payment?consultation_id=<%= c.consultation_id %><%= ux?'&return_detail=1':'' %>" class="dropdown-item">Додати оплату</a></li><% } %>
         <% if (canRefund && primary !== "refund") { %><li><a href="/add_payment?mode=refund&amp;consultation_id=<%= c.consultation_id %><%= ux?'&return_detail=1':'' %>" class="dropdown-item">Оформити повернення</a></li><% } %>
         <% if (canReschedule && primary !== "reschedule") { %><li><a href="/consultations/<%= c.consultation_id %>/reschedule<%= ux?'?return_detail=1':'' %>" class="dropdown-item">Перенести</a></li><% } %>
-        <% if (active) { %>
+        <% if (actionable) { %>
           <li><a href="/edit_consultation/<%= c.consultation_id %>" class="dropdown-item">Редагувати</a></li>
           <li><hr class="dropdown-divider"></li>
           <li><button type="button" class="dropdown-item text-danger" data-id="<%= c.consultation_id %>" data-title="<%= clientLabel %> · <%= fmtDateTime(c.consultation_date) %>" data-ui-action="cancel-consultation">Скасувати консультацію</button></li>

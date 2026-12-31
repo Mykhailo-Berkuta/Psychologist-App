@@ -3,6 +3,7 @@
 const { runDBCommand } = require("../db/connection");
 const { LEDGER_JOIN, AMOUNTS, DEBT } = require("../services/reportingService");
 const consultationService = require("../services/consultationService");
+const { CANCEL_REASON } = require("../services/paymentDeadlineService");
 const {parseCalendar}=require("../services/calendarService");
 const { STATUS, isActive, id, sqlDateTime, isBusinessError, conflictFromDatabase, fail } = require("../services/businessRules");
 const { isFkRestrict } = require("../db/errors");
@@ -80,7 +81,7 @@ exports.getConsultations = async (req, res, next) => {
              DATE_ADD(c.consultation_date, INTERVAL c.agreed_duration_min MINUTE) AS end_time,
              (c.consultation_date <= NOW()) AS has_started,
              (DATE_ADD(c.consultation_date, INTERVAL c.agreed_duration_min MINUTE) <= NOW()) AS has_ended,
-             c.status, c.agreed_duration_min, (SELECT prev.consultation_id FROM Consultation prev WHERE prev.consultation_id=c.rescheduled_from_id AND prev.client_id=c.client_id) AS rescheduled_from_id,
+             c.status,(c.status='Скасована' AND c.cancel_reason=?) AS cancelled_for_deadline,c.agreed_duration_min, (SELECT prev.consultation_id FROM Consultation prev WHERE prev.consultation_id=c.rescheduled_from_id AND prev.client_id=c.client_id) AS rescheduled_from_id,
              (SELECT child.consultation_id FROM Consultation child WHERE child.rescheduled_from_id=c.consultation_id AND child.client_id=c.client_id) AS rescheduled_to_id,
              (EXISTS(SELECT 1 FROM Payment p WHERE p.consultation_id=c.consultation_id OR p.origin_consultation_id=c.consultation_id)
                OR EXISTS(SELECT 1 FROM Consultation child WHERE child.rescheduled_from_id=c.consultation_id)
@@ -104,7 +105,7 @@ exports.getConsultations = async (req, res, next) => {
       ) topic_list ON topic_list.consultation_id = c.consultation_id
       ${selectedView.condition ? `WHERE ${selectedView.condition}` : ""}
       ORDER BY ${selectedView.orderBy}
-    `);
+    `,[CANCEL_REASON]);
     res.render("consultations", { consultations, tabCounts, view });
   } catch (err) {
     return next(err);

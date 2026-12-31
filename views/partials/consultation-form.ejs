@@ -59,7 +59,7 @@
           </div>
           <div class="col-md-6"><label class="form-label" for="agreedPrice">Узгоджена ціна, грн <span class="required-mark">*</span></label>
             <input type="number" class="form-control<%= fieldClass('agreed_price') %>" id="agreedPrice" name="agreed_price" value="<%= values.agreed_price??'' %>" step="0.01" min="0" max="<%= priceMax %>" <%= priceLocked?'readonly':'' %> required aria-invalid="<%= invalid('agreed_price') %>" aria-describedby="price-help">
-            <div class="form-text" id="price-help">0,00 — безкоштовна консультація. <span id="basePriceLabel"></span></div>
+            <div class="form-text" id="price-help">0,00 — безкоштовна консультація. Платні записи потрібно повністю оплатити до початку, інакше їх буде автоматично скасовано. <span id="basePriceLabel"></span></div>
             <button type="button" class="btn btn-link btn-sm p-0" id="applyBasePrice" hidden>Встановити базову ціну</button>
             <% if(invalid("agreed_price")){ %><div class="invalid-feedback"><%= error %></div><% } %>
           </div>

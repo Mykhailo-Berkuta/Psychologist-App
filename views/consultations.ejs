@@ -36,7 +36,8 @@
 </tr></thead><tbody>
 <% consultations.forEach(c=>{
   const active=["Запланована","Підтверджена"].includes(c.status);
-  const needsMark=active&&Number(c.has_ended);
+  const missedDeadline=active&&Number(c.has_started)&&Number(c.agreed_price)>0&&Number(c.paid_amount)>=0&&Number(c.paid_amount)<Number(c.agreed_price);
+  const needsMark=active&&Number(c.has_ended)&&!missedDeadline;
   const today=active&&fmtDate(c.consultation_date)===fmtDate(new Date());
   const topicText=String(c.topic_names||"").trim();
   const topicCount=Number(c.topic_count);
@@ -67,6 +68,8 @@
   <td class="journal-status" data-v="<%= c.status??'' %>">
     <%- include('partials/status-badge',{value:c.status}) %>
     <% if(needsMark){ %><div class="journal-overdue"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> Потребує відмітки</div><% } %>
+    <% if(missedDeadline){ %><div class="cell-sub">Очікує автоскасування</div><% } %>
+    <% if(Number(c.cancelled_for_deadline)){ %><div class="cell-sub">Не оплачено вчасно</div><% } %>
     <% if(ux&&(c.rescheduled_from_id||c.rescheduled_to_id)){ %><div class="journal-transfer cell-sub">
       <% if(c.rescheduled_to_id){ %><a href="/consultations/<%= c.rescheduled_to_id %>" title="Наступна консультація №<%= c.rescheduled_to_id %>">До №<%= c.rescheduled_to_id %></a><% } %>
       <% if(c.rescheduled_from_id){ %><a href="/consultations/<%= c.rescheduled_from_id %>" title="Попередня консультація №<%= c.rescheduled_from_id %>">З №<%= c.rescheduled_from_id %></a><% } %>

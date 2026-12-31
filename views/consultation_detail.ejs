@@ -1,4 +1,5 @@
 <%- include('partials/header',{title:'Деталі консультації'}) %>
+<% const missedDeadline=["Запланована","Підтверджена"].includes(c.status)&&Number(c.has_started)&&Number(c.agreed_price)>0&&Number(c.paid_amount)>=0&&Number(c.paid_amount)<Number(c.agreed_price); %>
 <div class="page-header">
   <div><h1>Консультація №<%= c.consultation_id %></h1>
    <nav aria-label="Хлібні крихти"><ol class="breadcrumb mb-0"><li class="breadcrumb-item"><a href="/consultations">Консультації</a></li><li class="breadcrumb-item"><a href="/clients/<%= c.client_id %>"><%= c.client_name %></a></li><li class="breadcrumb-item active" aria-current="page">Деталі</li></ol></nav></div>
@@ -10,7 +11,7 @@
   <div><span class="cell-sub">Дата й час</span><strong class="detail-date"><%= fmtDateTime(c.consultation_date) %> — <%= fmtDateTime(c.end_time) %></strong>
     <div class="text-muted small"><%= c.agreed_duration_min %> хв<%= Number(c.agreed_duration_is_estimated)?' · історична оцінка':'' %></div></div>
   <div><span class="cell-sub">Стан запису</span><%- include('partials/status-badge',{value:c.status}) %>
-    <% if (Number(c.has_ended)&&["Запланована","Підтверджена"].includes(c.status)){ %><div class="small text-danger mt-1">Потребує відмітки</div><% } %></div>
+    <% if(missedDeadline){ %><div class="small text-danger mt-1">Очікує автоскасування</div><% } else if (Number(c.has_ended)&&["Запланована","Підтверджена"].includes(c.status)){ %><div class="small text-danger mt-1">Потребує відмітки</div><% } %></div>
 </section>
 <div class="row g-3 mb-3">
   <div class="col-lg-7">
@@ -37,6 +38,7 @@
         <div><span>До повернення</span><strong class="<%= Number(c.refund_amount)>0?'finance-refund':'' %>"><%= c.refund_amount %> грн</strong></div>
       </div>
       <%- include('partials/payment-state',{c}) %>
+      <% if(["Запланована","Підтверджена"].includes(c.status)&&!Number(c.has_started)&&Number(c.due_amount)>0){ %><p class="text-muted small mt-2 mb-0">Сплатіть до початку консультації, інакше запис буде автоматично скасовано.</p><% } %>
       <p class="text-muted small mt-2 mb-0">«До повернення» — сума, а не підтвердження фактичного повернення.</p>
     </section>
   </div>
@@ -49,7 +51,7 @@
 <section class="app-card mb-3" aria-labelledby="consultation-notes-title"><h2 class="h5" id="consultation-notes-title"><i class="bi bi-journal-text" aria-hidden="true"></i> Нотатки консультації</h2>
   <p class="small text-muted">Конфіденційний зміст показано лише в деталях цього запису.</p>
   <% if(c.notes){ %><p class="clinical-note"><%= c.notes %></p><% } else { %><p class="text-muted mb-0">Нотаток немає.</p><% } %>
-  <% if(["Запланована","Підтверджена"].includes(c.status)){ %><a href="/edit_consultation/<%= c.consultation_id %>#optional-details" class="btn btn-sm btn-outline-primary mt-2">Редагувати нотатки</a><% } %>
+  <% if(!missedDeadline&&["Запланована","Підтверджена"].includes(c.status)){ %><a href="/edit_consultation/<%= c.consultation_id %>#optional-details" class="btn btn-sm btn-outline-primary mt-2">Редагувати нотатки</a><% } %>
 </section>
 <a href="/clients/<%= c.client_id %>" class="btn btn-outline-secondary">До картки клієнта</a>
 <%- include('partials/footer') %>

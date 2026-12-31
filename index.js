@@ -2,7 +2,7 @@ if (process.env.PSYCHOLOGIST_SKIP_DOTENV !== "1") require("dotenv").config();
 const express = require("express");
 const path = require("path");
 const session = require("express-session");
-const {requireAuth,validPasswordHash}=require("./utils/auth");
+const {requireAuth,validPasswordHash,wantsJson}=require("./utils/auth");
 const {deploymentConfig,canonicalOrigin,securityHeaders,validateBody,csrfProtection,safeRequestError}=require("./utils/security");
 const {logError,safeErrorCode,SERVER_ERROR_MESSAGE}=require("./utils/respond");
 
@@ -124,6 +124,22 @@ app.use(csrfProtection(deployment.origin));
 app.use("/",require("./routes/auth"));
 app.use(requireAuth);
 
+// Automatic status maintenance, not a user-triggered cancellation action.
+// Check bounded batches before authenticated dynamic reads/writes. A large
+// backlog is never shown as an apparently valid open record while it drains.
+const { reconcilePaymentDeadlines } = require("./services/paymentDeadlineService");
+app.use(async (req,res,next)=>{
+  try {
+    const result = await reconcilePaymentDeadlines();
+    if (result.more) {
+      res.set("Retry-After","1");
+      if (wantsJson(req)) return res.status(503).json({error:"Оновлюємо прострочені консультації. Повторіть запит."});
+      return res.status(503).render("error",{title:"Оновлюємо консультації",message:"Оновлюємо прострочені консультації. Оновіть сторінку."});
+    }
+    return next();
+  } catch (error) { return next(error); }
+});
+
 // Головна сторінка з оглядом консультацій і показників
 app.use("/", require("./routes/dashboard"));
 
@@ -165,14 +181,16 @@ if (require.main === module) {
   }
   const query=require("./db/connection").runDBCommand;
   require("./database/migrations/002_reminder_dispatch").assertReady(query)
-    .then(()=>require("./database/migrations/003_person_names").assertReady(query)).then(() => app.listen(port, deployment.host, () => {
+    .then(()=>require("./database/migrations/003_person_names").assertReady(query))
+    .then(()=>reconcilePaymentDeadlines({drain:true})).then(() => app.listen(port, deployment.host, () => {
     console.log(`Сервер запущено на порту ${port}`);
+    require("./jobs/paymentDeadlineJob").startPaymentDeadlineJob();
     // Для навчального проєкту достатньо стандартного сховища сесій у пам'яті процесу.
     if ((process.env.REMINDER_JOB || "on").trim().toLowerCase() !== "off") {
       require("./jobs/reminderJob").startReminderJob();
     }
   })).catch(async err => {
-    console.error("Запуск зупинено: " + safeErrorCode(err) + ". Перевірте налаштування БД і міграції 002–003 за README.");
+    console.error("Запуск зупинено: " + safeErrorCode(err) + ". Перевірте налаштування БД, міграції 002–003 та стан автоскасування за README.");
     await require("./db/connection").closePool().catch(()=>{});
     process.exitCode = 1;
   });

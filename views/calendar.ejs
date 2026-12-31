@@ -52,7 +52,7 @@
               </div>
               <div class="calendar-event-state">
                 <%- include('partials/status-badge',{value:c.status}) %>
-                <% if(Number(c.has_ended)&&["Запланована","Підтверджена"].includes(c.status)){ %><div class="text-danger small">Потребує відмітки</div><% } %>
+                <% if(Number(c.has_started)&&["Запланована","Підтверджена"].includes(c.status)&&Number(c.agreed_price)>0&&Number(c.paid_amount)>=0&&Number(c.paid_amount)<Number(c.agreed_price)){ %><div class="text-danger small">Очікує автоскасування</div><% } else if(Number(c.has_ended)&&["Запланована","Підтверджена"].includes(c.status)){ %><div class="text-danger small">Потребує відмітки</div><% } %>
                 <%- include('partials/payment-state',{c}) %>
               </div>
             </article>

@@ -12,6 +12,12 @@ const OCCUPIED = [...ACTIVE, STATUS.COMPLETED, STATUS.NO_SHOW];
 const ACTIVE_SQL = "('Запланована','Підтверджена')";
 const OCCUPIED_SQL = "('Запланована','Підтверджена','Проведена','Неявка')";
 const isActive = value => ACTIVE.includes(value);
+// Pure cutoff predicate shared by reconciliation and stale booking conflicts.
+function deadlineDue(consultation, net, now) {
+  const price = databaseCents(consultation.agreed_price);
+  return isActive(consultation.status) && consultation.start_sql <= now &&
+    price > 0n && net >= 0n && net < price;
+}
 const DB_MONEY_MAX = 99999999n; // DECIMAL(8,2), in cents
 const FORM_PRICE_MAX = 9999999n;
 
@@ -124,7 +130,7 @@ function conflictFromDatabase(error) {
 }
 
 module.exports = {
-  STATUS, ACTIVE_SQL, OCCUPIED_SQL, isActive, DB_MONEY_MAX, FORM_PRICE_MAX,
+  STATUS, ACTIVE_SQL, OCCUPIED_SQL, isActive, deadlineDue, DB_MONEY_MAX, FORM_PRICE_MAX,
   BusinessError, fail, id, cents, databaseCents, decimal, optionalText, requiredText,
   sqlDateTime, sqlDate, transaction, dbClock, isBusinessError, conflictFromDatabase,
 };

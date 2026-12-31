@@ -120,6 +120,12 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
     const payment = (cid, amount, type="Оплата", receipt="TEST-" + (++receiptCount)) => ({
       consultation_id:String(cid),payment_date:today,amount:String(amount),payment_method:"Готівка",payment_type:type,receipt_number:receipt,
     });
+    // Artificial time progression only in a verified isolated fixture.
+    async function moveFixture(cid,start) {
+      const result=await query("UPDATE Consultation SET consultation_date=? WHERE consultation_id=?",
+        [start.replace("T"," "),cid]);
+      assert.equal(result.affectedRows,1);
+    }
     async function legacy(ci,si,start,price="1000.00",status="Запланована",duration=50) {
       return (await query("INSERT INTO Consultation(client_id,specialist_id,service_id,consultation_date,status,agreed_price,agreed_duration_min,cancel_reason) VALUES(?,?,?,?,?,?,?,?)",
         [clients[ci],specialists[si],serviceId,start.replace("T"," "),status,price,duration,status==="Скасована"?"Synthetic cancellation":null])).insertId;
@@ -394,11 +400,13 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
       const nowRow=await row("SELECT DATE_FORMAT(DATE_SUB(NOW(),INTERVAL 5 MINUTE),'%Y-%m-%dT%H:%i:%s') AS dt");
       const inProgress=await legacy(2,2,nowRow.dt,"0.00");
       await expect("/consultations/"+inProgress+"/complete",undefined,409);
-      const cid=await legacy(5,3,date(-1),"1000.00");
+      const cid=await create(5,3,date(110),{agreed_price:"1000.00"});
       await expect("/consultations/"+cid+"/complete",undefined,409);
       await expect("/add_payment",payment(cid,"400"),201);
       await expect("/consultations/"+cid+"/complete",undefined,409);
       await expect("/add_payment",payment(cid,"600"),201);
+      await expect("/consultations/"+cid+"/complete",undefined,409);
+      await moveFixture(cid,date(-1));
       await expect("/consultations/"+cid+"/complete",undefined,200);
       assert.equal((await cRow(cid)).status,"Проведена"); assert.equal(Number(await net(cid)),1000);
       await expect("/consultations/"+cid+"/complete",undefined,409);
@@ -424,8 +432,9 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
       assert.equal(Number(await net(cid)),100);
       await expect("/add_payment",payment(cid,"100","Повернення"),201);
       assert.equal(Number(await net(cid)),0);
-      const ns=await legacy(3,3,date(-4),"100.00");
+      const ns=await create(3,3,date(111),{agreed_price:"100.00"});
       await expect("/add_payment",payment(ns,"100"),201);
+      await moveFixture(ns,date(-4));
       const response=await expect("/consultations/"+ns+"/no-show",undefined,200);
       assert.equal(response.json.pendingRefund,"100.00");
       assert.equal((await cRow(ns)).status,"Неявка");
@@ -433,18 +442,187 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
     });
 
     await t.test("racing complete/refund and cancel/payment cannot create incoherent ledger", async () => {
-      const cid=await legacy(4,2,date(-5),"1000.00");
+      const cid=await create(4,2,date(112));
       await expect("/add_payment",payment(cid,"1000"),201);
+      await moveFixture(cid,date(-5));
       let result=await Promise.all([request("/consultations/"+cid+"/complete"),request("/add_payment",payment(cid,"100","Повернення"))]);
-      const status=(await cRow(cid)).status;
-      assert(result.some(r=>r.status===409));
-      assert(status==="Проведена" ? Number(await net(cid))===1000 : status==="Запланована" && Number(await net(cid))===900);
+      assert.deepEqual(result.map(r=>r.status),[200,409]);
+      assert.equal((await cRow(cid)).status,"Проведена");
+      assert.equal(Number(await net(cid)),1000);
       const upcoming=await create(3,3,date(30));
       result=await Promise.all([request("/consultations/"+upcoming+"/cancel",{reason:"Concurrent cancellation"}),request("/add_payment",payment(upcoming,"250","Передоплата"))]);
       assert.equal(result[0].status,200);
       assert([201,409].includes(result[1].status));
       assert.equal((await cRow(upcoming)).status,"Скасована");
       assert.equal(Number(await net(upcoming)),Number(result[0].json.pendingRefund));
+    });
+
+    await t.test("strict start cutoff, lazy and periodic recovery, no fake payment or lost history", async () => {
+      const consultations=require("../services/consultationService");
+      const {recordPayment}=require("../services/paymentService");
+      const {reconcilePaymentDeadlines,CANCEL_REASON}=require("../services/paymentDeadlineService");
+      const {checkPaymentDeadlines}=require("../jobs/paymentDeadlineJob");
+      const syntheticPaymentCount=async cid=>Number((await row("SELECT COUNT(*) AS n FROM Payment WHERE consultation_id=?",[cid])).n);
+      const deadlineStatus=async cid=>{const c=await cRow(cid);assert.equal(c.status,"Скасована");assert.equal(c.cancel_reason,CANCEL_REASON);};
+      const readyReminderCount=async cid=>Number((await row("SELECT COUNT(*) AS n FROM Reminder WHERE consultation_id=? AND delivery_status IN ('Очікує','Помилка') AND dispatch_state IN ('ready','claimed')",[cid])).n);
+      const expired=await create(0,0,date(113));
+      assert(await readyReminderCount(expired)>0);
+      // The meeting has only just started: do not wait until its end.
+      const justStarted=(await row("SELECT DATE_FORMAT(NOW(),'%Y-%m-%dT%H:%i:%s') AS dt")).dt;
+      await moveFixture(expired,justStarted);
+      // Direct service call bypasses request middleware and scheduler, and a
+      // backdated receipt cannot bypass the actual registration deadline.
+      await assert.rejects(recordPayment({...payment(expired,"1000"),payment_date:day(-1)}),/не оплачено вчасно/);
+      await deadlineStatus(expired);
+      assert.equal(await syntheticPaymentCount(expired),0);
+      assert.equal(await readyReminderCount(expired),0);
+      await assert.rejects(consultations.complete(expired),/не оплачено вчасно/);
+      await assert.rejects(consultations.noShow(expired),/не оплачено вчасно/);
+      await expect("/add_payment?consultation_id="+expired,undefined,409,"GET");
+
+      // A late submission waiting on an owner lock must not use the wall
+      // clock from request arrival. The actual decision is after the lock.
+      const cutoff=(await row("SELECT DATE_FORMAT(DATE_ADD(NOW(),INTERVAL 4 SECOND),'%Y-%m-%dT%H:%i:%s') AS dt")).dt;
+      const waiting=await legacy(4,1,cutoff,"100.00");
+      let waitingResult;
+      await db.beginTransaction();
+      try {
+        await query("SELECT specialist_id FROM Specialist WHERE specialist_id=? FOR UPDATE",[specialists[1]]);
+        assert((await row("SELECT DATE_FORMAT(NOW(),'%Y-%m-%dT%H:%i:%s') AS dt")).dt<cutoff);
+        waitingResult=recordPayment(payment(waiting,"100")).then(v=>({ok:true,v}),e=>({ok:false,e}));
+        await query("DO SLEEP(4.2)");
+        assert((await row("SELECT DATE_FORMAT(NOW(),'%Y-%m-%dT%H:%i:%s') AS dt")).dt>=cutoff);
+        await db.commit();
+      } catch(error) { await db.rollback(); throw error; }
+      const lateResult=await waitingResult;
+      assert(!lateResult.ok&&lateResult.e.statusCode===409);await deadlineStatus(waiting);
+      assert.equal(await syntheticPaymentCount(waiting),0);
+
+      // A new booking checks a stale, occupied interval after the original
+      // appointment's cutoff, rolls its own transaction back, then
+      // reconciles and retries without ignoring the overlap or nesting locks.
+      const staleTimes=await row("SELECT DATE_FORMAT(DATE_SUB(NOW(),INTERVAL 1 MINUTE),'%Y-%m-%dT%H:%i:%s') AS stale_dt,DATE_FORMAT(DATE_ADD(NOW(),INTERVAL 20 MINUTE),'%Y-%m-%dT%H:%i:%s') AS future_dt");
+      const staleSlot=await legacy(0,0,staleTimes.stale_dt,"100.00","Запланована",90);
+      const replacement=await consultations.create(booking(5,0,staleTimes.future_dt));
+      await deadlineStatus(staleSlot);assert.equal((await cRow(replacement)).status,"Запланована");
+      assert.equal(await syntheticPaymentCount(staleSlot),0);
+      // The new fixture is unpaid, future and has only unsent reminders; it
+      // can be removed normally to avoid interfering with later UI fixtures.
+      await consultations.remove(replacement);
+
+      const partial=await create(1,1,date(114));
+      await expect("/consultations/"+partial+"/confirm",undefined,200);
+      const advance=payment(partial,"350.25","Передоплата");
+      const advanceResult=await recordPayment(advance);
+      await moveFixture(partial,date(-21));
+      // Repeating a successfully recorded receipt remains idempotent while
+      // the underpaid appointment itself is cancelled.
+      const duplicate=await recordPayment(advance);
+      assert.equal(duplicate.paymentId,advanceResult.paymentId);assert.equal(duplicate.alreadyRecorded,true);
+      await deadlineStatus(partial);
+      assert.equal(await net(partial),"350.25");assert.equal(await syntheticPaymentCount(partial),1);
+      const cancelledDetail=(await expect("/consultations/"+partial,undefined,200,"GET")).text;
+      assert(cancelledDetail.includes(CANCEL_REASON)&&cancelledDetail.includes("350.25")&&cancelledDetail.includes("До повернення"));
+      await expect("/add_payment?mode=refund&consultation_id="+partial,undefined,200,"GET");
+      await expect("/add_payment",payment(partial,"350.26","Повернення"),409);
+      await expect("/add_payment",payment(partial,"100.25","Повернення"),201);
+      assert.equal(await net(partial),"250.00");assert.equal(await syntheticPaymentCount(partial),2);
+      await expect("/add_payment",payment(partial,"250.00","Повернення"),201);
+      assert.equal(await net(partial),"0.00");assert.equal(await syntheticPaymentCount(partial),3);
+
+      const full=await create(2,2,date(115));
+      await expect("/add_payment",payment(full,"1000"),201);
+      await moveFixture(full,date(-22));
+      await assert.rejects(recordPayment(payment(full,"0.01","Повернення")),/повернення/i);
+      const paidDetail=(await expect("/consultations/"+full,undefined,200,"GET")).text;
+      assert(paidDetail.includes('data-ui-action="complete-consultation"'));
+      assert(!paidDetail.includes('/add_payment?consultation_id='+full));
+      assert.equal((await cRow(full)).status,"Запланована");
+      assert.equal(await net(full),"1000.00");
+      await expect("/consultations/"+full+"/complete",undefined,200);
+
+      const free=await legacy(3,3,date(-23),"0.00");
+      await expect("/consultations/"+free+"/complete",undefined,200);
+      assert.equal(await syntheticPaymentCount(free),0);
+
+      const reduced=await create(4,0,date(116));
+      await expect("/add_payment",payment(reduced,"400","Передоплата"),201);
+      await expect("/consultations/"+reduced,booking(4,0,date(116),{agreed_price:"400.00"}),200,"PUT");
+      await moveFixture(reduced,date(-24));
+      await expect("/consultations/"+reduced+"/complete",undefined,200);
+
+      // Legacy negative and excess amounts demand a review, not a new
+      // automatic decision. A completed debt also remains historical.
+      const negative=await legacy(0,1,date(-25),"100.00");
+      const excess=await legacy(1,2,date(-26),"100.00");
+      const heldDebt=await legacy(2,3,date(-27),"100.00","Проведена");
+      await query("INSERT INTO Payment(consultation_id,payment_date,amount,payment_method,payment_type,receipt_number) VALUES(?,?,10,'Готівка','Повернення','DEADLINE-NEGATIVE'),(?,?,150,'Готівка','Оплата','DEADLINE-EXCESS')",[negative,day(-25),excess,day(-26)]);
+      const afterFailure=await legacy(3,0,date(-28),"100.00");
+      // Simulate persistence failure for one candidate in the private test DB.
+      // Job must fail safely and a later page refresh must recover.
+      await query("CREATE TRIGGER test_deadline_failure BEFORE UPDATE ON Consultation FOR EACH ROW BEGIN IF NEW.consultation_id="+Number(afterFailure)+" THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic deadline failure'; END IF; END");
+      try { assert.equal(await checkPaymentDeadlines(),null);assert.equal((await cRow(afterFailure)).status,"Запланована"); }
+      finally { await query("DROP TRIGGER test_deadline_failure"); }
+      await expect("/consultations?view=cancelled",undefined,200,"GET");
+      await deadlineStatus(afterFailure);
+      const pre=await legacy(4,1,date(-29),"100.00","Підтверджена");
+      assert.equal((await checkPaymentDeadlines()).closed,1);
+      await deadlineStatus(pre);
+      assert.equal((await reconcilePaymentDeadlines({drain:true})).closed,0);
+
+      // Concurrent scheduler, late payment and no-show serialize on the
+      // same record. No action may earn a payment or overwrite the reason.
+      const race=await create(5,2,date(117));
+      await moveFixture(race,date(-31));
+      const result=await Promise.allSettled([reconcilePaymentDeadlines({drain:true}),recordPayment(payment(race,"1000")),
+        consultations.noShow(race)]);
+      assert.equal(result[0].status,"fulfilled");assert.equal(result[1].status,"rejected");assert.equal(result[2].status,"rejected");
+      await deadlineStatus(race);assert.equal(await syntheticPaymentCount(race),0);
+
+      // Exercise more rows than the 100-record request limit. All fixtures
+      // are synthetic, private and disjoint from the other test periods.
+      async function deadlineBatch(offset) {
+        const ids=[];
+        for(let i=0;i<101;i++)ids.push(await legacy(5,3,date(offset-i),"100.00"));
+        return ids;
+      }
+      const batch=await deadlineBatch(-300);
+      const countBatchClosed=async ids=>Number((await row("SELECT COUNT(*) AS n FROM Consultation WHERE consultation_id IN (?) AND status='Скасована' AND cancel_reason=?",[ids,CANCEL_REASON])).n);
+      await expect("/consultations?view=cancelled",undefined,503,"GET");
+      assert.equal(await countBatchClosed(batch),100);
+      await expect("/consultations?view=cancelled",undefined,200,"GET");
+      assert.equal(await countBatchClosed(batch),101);
+      // Test-only cleanup, never against a working DB or through ordinary CRUD.
+      await query("DELETE FROM Consultation WHERE consultation_id IN (?)",[batch]);
+      // Startup really catches up more than one batch before listen;
+      // child inherits ONLY the verified private test DB and uses port 0.
+      const atStartup=await deadlineBatch(-450);
+      const {spawn}=require("node:child_process");
+      const child=spawn(process.execPath,[path.join(__dirname,"..","index.js")],{env:{...process.env,PORT:"0",REMINDER_JOB:"off"},windowsHide:true,stdio:["ignore","pipe","pipe"]});
+      try {
+        await new Promise((resolve,reject)=>{
+          const timeout=setTimeout(()=>reject(new Error("Private deadline startup timeout")),15000);
+          let out="";
+          child.stdout.on("data",b=>{out+=b.toString();if(out.includes("Сервер запущено")){clearTimeout(timeout);resolve();}});
+          child.once("error",err=>{clearTimeout(timeout);reject(err);});
+          child.once("exit",code=>{clearTimeout(timeout);reject(new Error("Private deadline startup exited "+code));});
+        });
+        assert.equal(await countBatchClosed(atStartup),101);
+        assert.equal(Number((await row("SELECT COUNT(*) AS n FROM Payment WHERE consultation_id IN (?)",[atStartup])).n),0);
+      } finally {
+        if(child.exitCode===null){const exited=new Promise(resolve=>child.once("exit",resolve));child.kill();await exited;}
+      }
+      await query("DELETE FROM Consultation WHERE consultation_id IN (?)",[atStartup]);
+      assert.equal((await cRow(negative)).status,"Запланована");assert.equal(await net(negative),"-10.00");
+      assert.equal((await cRow(excess)).status,"Запланована");assert.equal(await net(excess),"150.00");
+      assert.equal((await cRow(heldDebt)).status,"Проведена");assert.equal(await net(heldDebt),"0.00");
+      await expect("/add_payment",payment(heldDebt,"100"),201);
+      assert.equal(await net(heldDebt),"100.00");
+      // Refund only the valid excess of a started record, never the agreed price.
+      await expect("/add_payment",payment(excess,"50","Повернення"),201);
+      await expect("/add_payment",payment(excess,"0.01","Повернення"),409);
+      assert.equal(await net(excess),"100.00");
+      await expect("/consultations/"+excess+"/complete",undefined,200);
     });
 
     await t.test("concurrent transfer/payment and permitted deletion of a new unpaid future booking", async () => {

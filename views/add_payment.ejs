@@ -4,6 +4,8 @@
 <% if(typeof error==="string"&&error){ %><div class="alert alert-danger form-error" role="alert" tabindex="-1"><%= error %></div><% } %>
 <% if (mode === "refund") { %>
   <div class="alert alert-warning payment-notice">Записуйте повернення лише після фактичної передачі коштів клієнту. Скасування чи неявка самі по собі не означають, що кошти повернено.</div>
+<% } else { %>
+  <p class="small text-muted">Оплату відкритої консультації потрібно зареєструвати до її початку. Дата квитанції не змінює цей термін. Давні борги проведених консультацій можна погасити окремо.</p>
 <% } %>
 <% if (!consultations.length) { %>
   <p class="text-muted"><%= mode === "refund" ? "Немає доступних повернень." : "Немає консультацій, що приймають оплату." %></p>

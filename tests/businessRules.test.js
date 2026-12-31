@@ -6,6 +6,7 @@ const assert = require("node:assert/strict");
 process.env.PSYCHOLOGIST_SKIP_DOTENV = "1";
 const { cents, decimal, databaseCents, sqlDate, sqlDateTime, id, STATUS, BusinessError } = require("../services/businessRules");
 const { paymentMaximum } = require("../services/paymentService");
+const { deadlineDue } = require("../services/paymentDeadlineService");
 const { closePool } = require("../db/connection");
 test.after(() => closePool());
 
@@ -44,4 +45,26 @@ test("payment/refund capacity follows consultation state including legacy comple
   assert.equal(maximum(STATUS.COMPLETED,10000n,"refund"),0n);
   assert.equal(maximum(STATUS.COMPLETED,12000n,"refund"),2000n);
   assert.equal(maximum(STATUS.PLANNED,-100n,"payment"),0n);
+  const started = (status,net,mode) => paymentMaximum({status,agreed_price:"100.00",has_started:1},net,mode);
+  assert.equal(started(STATUS.PLANNED,3000n,"payment"),0n);
+  assert.equal(started(STATUS.CONFIRMED,10000n,"refund"),0n);
+  assert.equal(started(STATUS.CONFIRMED,12000n,"refund"),2000n);
+  assert.equal(started(STATUS.CANCELLED,3000n,"refund"),3000n);
+  assert.equal(started(STATUS.COMPLETED,3000n,"payment"),7000n);
+});
+
+test("full net payment cutoff is exactly the start, excluding free and legacy anomalies", () => {
+  const start="2027-01-05 10:00:00";
+  const c={status:STATUS.PLANNED,start_sql:start,agreed_price:"100.00"};
+  assert(!deadlineDue(c,0n,"2027-01-05 09:59:59"));
+  assert(deadlineDue(c,0n,start));
+  assert(deadlineDue({...c,status:STATUS.CONFIRMED},9999n,start));
+  assert(deadlineDue(c,5000n,"2027-01-05 10:00:01"));
+  assert(!deadlineDue(c,10000n,start));
+  assert(!deadlineDue(c,10001n,start));
+  assert(!deadlineDue(c,-1n,start));
+  assert(!deadlineDue({...c,agreed_price:"0.00"},0n,start));
+  for (const status of [STATUS.COMPLETED,STATUS.CANCELLED,STATUS.NO_SHOW,STATUS.RESCHEDULED]) {
+    assert(!deadlineDue({...c,status},0n,start));
+  }
 });

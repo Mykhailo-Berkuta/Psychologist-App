@@ -103,14 +103,16 @@ const dashboardDate = `${weekdayNames[today.getDay()]}, ${today.getDate()} ${mon
         <div class="priority-actions">
           <% if (Number(consultation.invalid_net)) { %><span class="text-danger">Потрібна звірка</span>
           <% } else if (Number(consultation.balance) > 0) { %>
-            <a class="btn btn-sm btn-success" href="/add_payment?consultation_id=<%= consultation.consultation_id %>">Оплатити</a>
+            <span class="text-danger">Очікує автоскасування</span>
           <% } else if (Number(consultation.balance) === 0) { %>
             <button type="button" class="btn btn-sm btn-success" data-ui-action="complete-consultation" data-id="<%= consultation.consultation_id %>">Провести</button>
           <% } else { %>
             <a class="btn btn-sm btn-outline-danger" href="/add_payment?mode=refund&amp;consultation_id=<%= consultation.consultation_id %>">Повернення</a>
           <% } %>
+          <% if(Number(consultation.invalid_net)||Number(consultation.balance)<=0){ %>
           <button type="button" class="btn btn-sm btn-outline-secondary" data-ui-action="no-show" data-id="<%= consultation.consultation_id %>">Неявка</button>
           <button type="button" class="btn btn-sm btn-outline-danger" data-id="<%= consultation.consultation_id %>" data-title="<%= consultation.client_name %> · <%= consultation.consultation_date_label %>" data-ui-action="cancel-consultation">Скасувати</button>
+          <% } %>
         </div>
       </div>
     <% }); %>

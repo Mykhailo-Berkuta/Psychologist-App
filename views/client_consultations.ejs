@@ -49,13 +49,14 @@
       const due=c.due_amount??(closed?"0.00":Math.max(0,Number(c.balance||0)).toFixed(2));
       const refund=c.refund_amount??(closed?Math.max(0,Number(c.paid_amount||0)).toFixed(2):"0.00");
       const topics=c.topic_names?String(c.topic_names).split(",").map(t=>t.trim()).filter(Boolean):[];
-      const needsMark=["Запланована","Підтверджена"].includes(c.status)&&Number(c.has_ended);
+      const missedDeadline=["Запланована","Підтверджена"].includes(c.status)&&Number(c.has_started)&&Number(c.agreed_price)>0&&Number(c.paid_amount)>=0&&Number(c.paid_amount)<Number(c.agreed_price);
+      const needsMark=["Запланована","Підтверджена"].includes(c.status)&&Number(c.has_ended)&&!missedDeadline;
     %><tr class="<%= needsMark?'row-overdue':'' %>">
       <td class="col-id text-end"><%= c.consultation_id %></td>
       <td class="cell-nowrap" data-v="<%= iso(c.consultation_date) %>"><% if(ux){ %><a href="/consultations/<%= c.consultation_id %>" class="table-detail-link"><%= fmtDateTime(c.consultation_date) %></a><% } else { %><%= fmtDateTime(c.consultation_date) %><% } %><div class="cell-sub">до <%= fmtDate(c.end_time)!==fmtDate(c.consultation_date)?fmtDateTime(c.end_time):fmtTime(c.end_time) %></div></td>
       <td data-v="<%= c.specialist_name %>"><div class="cell-clamp" title="<%= c.specialist_name %>"><%= c.specialist_name %></div></td><td data-v="<%= c.service_name||'' %>"><div class="cell-clamp" title="<%= c.service_name||'Уточнюється' %>"><%= c.service_name||"Уточнюється" %></div><% if(c.format){ %><div class="cell-sub"><%= c.format %></div><% } %></td>
       <td class="cell-long"><% if(topics.length){ %><div class="topic-chips"><% topics.slice(0,2).forEach(t=>{ %><span class="chip" title="<%= t %>"><%= t %></span><% });if(topics.length>2){ %><span class="chip" title="<%= topics.join(', ') %>">+<%= topics.length-2 %></span><% } %></div><span class="visually-hidden"><%= topics.join(", ") %></span><% } else { %>—<% } %></td>
-      <td data-v="<%= c.status %>"><%- include('partials/status-badge',{value:c.status}) %><% if(needsMark){ %><div class="cell-sub text-danger">Потребує відмітки</div><% } %>
+      <td data-v="<%= c.status %>"><%- include('partials/status-badge',{value:c.status}) %><% if(needsMark){ %><div class="cell-sub text-danger">Потребує відмітки</div><% } else if(missedDeadline){ %><div class="cell-sub">Очікує автоскасування</div><% } %>
         <% if(ux&&c.rescheduled_from_id){ %><div class="cell-sub"><a href="/consultations/<%= c.rescheduled_from_id %>">З №<%= c.rescheduled_from_id %></a></div><% } %>
         <% if(ux&&c.rescheduled_to_id){ %><div class="cell-sub"><a href="/consultations/<%= c.rescheduled_to_id %>">До №<%= c.rescheduled_to_id %></a></div><% } %>
       </td><td class="text-end" data-v="<%= c.agreed_price %>"><strong><%= c.agreed_price %> грн</strong><%- include('partials/payment-state',{c,compact:true}) %></td>

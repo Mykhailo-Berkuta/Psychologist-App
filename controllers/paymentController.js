@@ -7,7 +7,7 @@ const {wantsJson}=require("../utils/auth");
 
 async function getConsultationOptions(mode) {
   const rows = await runDBCommand(
-    "SELECT c.consultation_id,c.consultation_date,c.agreed_price,c.status,(c.consultation_date>NOW()) AS is_future,cl.full_name AS client_name,COALESCE(p.net_paid,0.00) AS net_paid " +
+    "SELECT c.consultation_id,c.consultation_date,c.agreed_price,c.status,(c.consultation_date>NOW()) AS is_future,(c.consultation_date<=NOW()) AS has_started,cl.full_name AS client_name,COALESCE(p.net_paid,0.00) AS net_paid " +
     "FROM Consultation c JOIN Client cl ON cl.client_id=c.client_id LEFT JOIN " +
     "(SELECT consultation_id,SUM(CASE WHEN payment_type='Повернення' THEN -amount ELSE amount END) AS net_paid FROM Payment GROUP BY consultation_id) p " +
     "ON p.consultation_id=c.consultation_id ORDER BY c.consultation_date DESC");

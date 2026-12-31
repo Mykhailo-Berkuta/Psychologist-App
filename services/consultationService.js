@@ -2,13 +2,13 @@
 
 const {
   STATUS, isActive, isBusinessError, fail, id, cents, databaseCents, decimal, FORM_PRICE_MAX,
-  optionalText, requiredText, sqlDateTime, transaction, dbClock,
+  optionalText, requiredText, sqlDateTime, transaction,
 } = require("./businessRules");
 const {
   lockParticipants, assertWorkingParticipants, lockExisting, serviceDuration,
   checkFutureSlot, validateTopics,
 } = require("./bookingService");
-const { ledger } = require("./paymentService");
+const { reconcileLocked, reconcileOne, cancelledForDeadline, DEADLINE_MESSAGE } = require("./paymentDeadlineService");
 const { syncRemindersForConsultation } = require("./reminderService");
 
 function withField(field,callback){
@@ -43,9 +43,36 @@ function assertOpen(consultation) {
   if (!isActive(consultation.status)) fail(409, "Консультація вже закрита; ця дія недоступна");
 }
 
+// After transaction rollback only, recheck a stale unpaid occupied interval
+// with its own normal lock order. Revalidate the whole booking on retry.
+async function retryDeadlineCollision(action) {
+  for (let attempt=0;;attempt++) {
+    try { return await action(); }
+    catch (error) {
+      if (!Number.isInteger(error.deadlineConflictId) || attempt>=2 ||
+          error.transactionRollbackFailed || error.transactionCommitFailed) throw error;
+      await reconcileOne(error.deadlineConflictId);
+    }
+  }
+}
+
+const missedDeadline = Symbol("missed payment deadline");
+async function existingTransaction(consultationId, newOwners, callback) {
+  const result = await retryDeadlineCollision(()=>transaction(async conn => {
+    const { consultation, locked } = await lockExisting(conn, consultationId, newOwners);
+    const state = await reconcileLocked(conn, consultation);
+    // Commit automatic cancellation BEFORE returning an action conflict.
+    // Throwing inside the transaction would roll back the cancellation.
+    if (cancelledForDeadline(state.consultation)) return missedDeadline;
+    return callback(conn, state.consultation, locked, state.clock, state.financial);
+  }));
+  if (result === missedDeadline) fail(409, DEADLINE_MESSAGE);
+  return result;
+}
+
 async function create(body) {
   const data = input(body, true);
-  return transaction(async conn => {
+  return retryDeadlineCollision(()=>transaction(async conn => {
     const locked = await lockParticipants(conn, [data.specialistId], [data.clientId]);
     assertWorkingParticipants(locked, data.specialistId, data.clientId);
     const duration = await serviceDuration(conn, data.serviceId);
@@ -60,14 +87,13 @@ async function create(body) {
     }
     await syncRemindersForConsultation(conn, result.insertId);
     return result.insertId;
-  });
+  }));
 }
 
 async function update(rawId, body) {
   const consultationId = id(rawId, "Консультація");
   const data = input(body);
-  return transaction(async conn => {
-    const { consultation: current, locked } = await lockExisting(conn, consultationId, data);
+  return existingTransaction(consultationId, data, async (conn, current, locked, clock, financial) => {
     assertOpen(current);
     if (data.submittedStatus != null && data.submittedStatus !== current.status) fail(409, "Змінюйте статус окремою дією");
     if (data.start !== current.start_sql) fail(409, "Щоб змінити час, використовуйте дію «Перенести»", "consultation_date");
@@ -76,8 +102,6 @@ async function update(rawId, body) {
     const serviceChanged = data.serviceId !== (current.service_id == null ? null : Number(current.service_id));
     const structureChanged = clientChanged || specialistChanged || serviceChanged;
     const priceChanged = data.price !== databaseCents(current.agreed_price);
-    const clock = await dbClock(conn);
-    const financial = await ledger(conn, consultationId);
     if ((structureChanged || priceChanged) && current.start_sql <= clock.now_sql) fail(409, "Після початку консультації не можна змінювати учасників, послугу або узгоджену ціну");
     if (structureChanged && (financial.count > 0 || current.status === STATUS.CONFIRMED || current.rescheduled_from_id != null)) {
       fail(409, "Не можна змінити учасників або послугу підтвердженої, перенесеної чи оплаченої консультації");
@@ -106,17 +130,14 @@ async function reschedule(rawId, body = {}) {
   const consultationId = id(rawId, "Консультація");
   const start = sqlDateTime(body.new_consultation_date, "Нова дата й час");
   const reason = withField("reason",()=>requiredText(body.reason, "Причина переносу", 255,{multiline:true}));
-  return transaction(async conn => {
-    const { consultation: current, locked } = await lockExisting(conn, consultationId);
+  return existingTransaction(consultationId, null, async (conn, current, locked, clock, financial) => {
     assertOpen(current);
-    const clock = await dbClock(conn);
     if (current.start_sql <= clock.now_sql) fail(409, "Перенести можна лише консультацію, що ще не почалася");
     if (current.start_sql === start) fail(400, "Нова дата й час мають відрізнятися від поточної дати й часу");
     const existing = await conn.query("SELECT consultation_id FROM Consultation WHERE rescheduled_from_id = ?", [consultationId]);
     if (existing.length) fail(409, "Цю консультацію вже перенесено");
     const specialistId = Number(current.specialist_id), clientId = Number(current.client_id);
     assertWorkingParticipants(locked, specialistId, clientId);
-    const financial = await ledger(conn, consultationId);
     if (financial.net < 0n || financial.net > databaseCents(current.agreed_price)) fail(409, "Потрібно звірити історичні оплати перед перенесенням");
     // Preserve the agreed snapshot, even if the service's catalogue duration
     // or price changed, or that service has been archived.
@@ -141,11 +162,10 @@ async function reschedule(rawId, body = {}) {
 
 async function confirm(rawId) {
   const consultationId = id(rawId, "Консультація");
-  return transaction(async conn => {
-    const { consultation: current, locked } = await lockExisting(conn, consultationId);
+  return existingTransaction(consultationId, null, async (conn, current, locked, clock, financial) => {
     if (current.status === STATUS.CONFIRMED) return; // identical repeat, no side effects
     if (current.status !== STATUS.PLANNED) fail(409, "Підтвердити можна лише заплановану консультацію");
-    if (current.start_sql <= (await dbClock(conn)).now_sql) fail(409, "Підтвердження можливе лише до початку консультації");
+    if (current.start_sql <= clock.now_sql) fail(409, "Підтвердження можливе лише до початку консультації");
     assertWorkingParticipants(locked, Number(current.specialist_id), Number(current.client_id));
     await conn.query("UPDATE Consultation SET status='Підтверджена' WHERE consultation_id=?", [consultationId]);
     await syncRemindersForConsultation(conn, consultationId);
@@ -154,14 +174,14 @@ async function confirm(rawId) {
 
 async function complete(rawId) {
   const consultationId = id(rawId, "Консультація");
-  return transaction(async conn => {
-    const { consultation: current } = await lockExisting(conn, consultationId);
+  return existingTransaction(consultationId, null, async (conn, current, locked, clock, financial) => {
     assertOpen(current);
-    if (current.end_sql > (await dbClock(conn)).now_sql) fail(409, "Консультацію можна позначити проведеною лише після її завершення");
-    const { net } = await ledger(conn, consultationId);
+    if (current.end_sql > clock.now_sql) fail(409, "Консультацію можна позначити проведеною лише після її завершення");
+    const { net } = financial;
     const price = databaseCents(current.agreed_price);
     if (net !== price) {
-      if (net < price) fail(409, "Спочатку сплатіть залишок: " + decimal(price - net) + " грн");
+      if (net < 0n) fail(409, "Історична сума оплат некоректна, потрібна звірка");
+      if (net < price) fail(409, DEADLINE_MESSAGE);
       fail(409, "Чиста оплата перевищує узгоджену ціну. Потрібна звірка або повернення надлишку.");
     }
     await conn.query("UPDATE Consultation SET status='Проведена' WHERE consultation_id=?", [consultationId]);
@@ -172,13 +192,12 @@ async function complete(rawId) {
 
 async function closeWithoutService(rawId, status, reason = null) {
   const consultationId = id(rawId, "Консультація");
-  return transaction(async conn => {
-    const { consultation: current } = await lockExisting(conn, consultationId);
+  return existingTransaction(consultationId, null, async (conn, current, locked, clock, financial) => {
     assertOpen(current);
-    if (status === STATUS.NO_SHOW && current.end_sql > (await dbClock(conn)).now_sql) {
+    if (status === STATUS.NO_SHOW && current.end_sql > clock.now_sql) {
       fail(409, "Позначити неявку можна після часу завершення консультації");
     }
-    const { net } = await ledger(conn, consultationId);
+    const { net } = financial;
     await conn.query("UPDATE Consultation SET status=?, cancel_reason=? WHERE consultation_id=?", [status, reason, consultationId]);
     await syncRemindersForConsultation(conn, consultationId);
     // Cancellation/no-show is NOT a cash movement. The remaining collected
@@ -191,9 +210,8 @@ function noShow(rawId) { return closeWithoutService(rawId, STATUS.NO_SHOW); }
 
 async function remove(rawId) {
   const consultationId = id(rawId, "Консультація");
-  return transaction(async conn => {
-    const { consultation: current } = await lockExisting(conn, consultationId);
-    if (current.status !== STATUS.PLANNED || current.start_sql <= (await dbClock(conn)).now_sql) {
+  return existingTransaction(consultationId, null, async (conn, current, locked, clock, financial) => {
+    if (current.status !== STATUS.PLANNED || current.start_sql <= clock.now_sql) {
       fail(409, "Видалити можна лише майбутню непідтверджену консультацію. Для історії використовуйте скасування.");
     }
     const linked = await conn.query(
