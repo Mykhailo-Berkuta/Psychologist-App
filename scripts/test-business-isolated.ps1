@@ -82,10 +82,12 @@ const mysql=require("mysql2/promise"), path=require("node:path");
     await c.query("CREATE DATABASE Psychologist_step2_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
     await c.query("CREATE DATABASE Psychologist_step3_migration_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
     await c.query("CREATE DATABASE Psychologist_step4_migration_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+    await c.query("CREATE DATABASE Psychologist_demo CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
     await c.query("CREATE USER 'step2_tester'@'localhost' IDENTIFIED BY ?",[process.env.DB_PASSWORD]);
     await c.query("GRANT ALL PRIVILEGES ON Psychologist_step2_test.* TO 'step2_tester'@'localhost'");
     await c.query("GRANT ALL PRIVILEGES ON Psychologist_step3_migration_test.* TO 'step2_tester'@'localhost'");
     await c.query("GRANT ALL PRIVILEGES ON Psychologist_step4_migration_test.* TO 'step2_tester'@'localhost'");
+    await c.query("GRANT ALL PRIVILEGES ON Psychologist_demo.* TO 'step2_tester'@'localhost'");
   } finally {await c.end();}
 })().catch(err=>{console.error(err.code || err.message);process.exitCode=1;});
 '@
@@ -256,11 +258,15 @@ const fs=require("node:fs"), path=require("node:path"), mysql=require("mysql2/pr
     await names.main([...resumeArgs,...apply]);
     await names.assertReady(q);
     console.log("Migration 003 verified old/fresh, no-op repeat, wrong/stale/missing mapping refusal, historical data preservation and prepared/final resume.");
+    await c.query("USE Psychologist_demo");
+    await c.query(schema);
   } finally {await c.end();}
 })().catch(err=>{console.error(err.code || err.message);process.exitCode=1;});
 '@
     $setup | node
     if ($LASTEXITCODE -ne 0) { throw 'Could not install schema in test database.' }
+    node --test tests/defenseFixture.integration.test.js
+    if ($LASTEXITCODE -ne 0) { throw 'Demo fixture integration test failure.' }
     node --test tests/business.integration.test.js
     if ($LASTEXITCODE -ne 0) { throw 'Integration test failure.' }
   } finally { Pop-Location }

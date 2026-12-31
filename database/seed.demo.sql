@@ -70,7 +70,7 @@ BEGIN
     (10, 4, 1, 5, TIMESTAMP(DATE_SUB(demo_today, INTERVAL 9 DAY), '09:00:00'), 'Скасована', 'Google Meet', 700.00, 'Клієнт попросив скасувати зустріч', NULL, NULL),
     (11, 5, 2, 3, TIMESTAMP(DATE_SUB(demo_today, INTERVAL 8 DAY), '13:00:00'), 'Проведена', 'Кабінет 2', 1200.00, NULL, NULL, NULL),
     (12, 5, 3, 1, TIMESTAMP(DATE_ADD(demo_today, INTERVAL 7 DAY), '14:00:00'), 'Запланована', 'Google Meet', 800.00, NULL, NULL, NULL),
-    (14, 7, 1, 1, TIMESTAMP(DATE_SUB(demo_today, INTERVAL 2 DAY), '15:00:00'), 'Неявка', 'Google Meet', 800.00, NULL, NULL, NULL),
+    (14, 7, 1, 1, TIMESTAMP(DATE_SUB(demo_today, INTERVAL 2 DAY), '15:00:00'), 'Неявка', 'Google Meet', 0.00, NULL, NULL, 'Безоплатна консультація'),
     (15, 7, 1, 1, TIMESTAMP(DATE_SUB(demo_today, INTERVAL 1 DAY), '15:00:00'), 'Проведена', 'Google Meet', 0.00, NULL, NULL, 'Безоплатна консультація');
 
   INSERT INTO Consultation
@@ -78,21 +78,22 @@ BEGIN
   VALUES
     (13, 5, 3, 6, TIMESTAMP(DATE_ADD(demo_today, INTERVAL 6 DAY), '15:00:00'), 'Запланована', 'Google Meet', 600.00, 7);
 
+  -- Історична оплата проведених платних зустрічей передує даті початку.
   INSERT INTO Payment
     (consultation_id, origin_consultation_id, payment_date, amount, payment_method, payment_type, receipt_number)
   VALUES
-    (1, 1, DATE_SUB(demo_today, INTERVAL 30 DAY), 800.00, 'Картка', 'Оплата', 'RCPT-DEMO-0001'),
+    (1, 1, DATE_SUB(demo_today, INTERVAL 31 DAY), 800.00, 'Картка', 'Оплата', 'RCPT-DEMO-0001'),
     (2, 2, DATE_SUB(demo_today, INTERVAL 25 DAY), 500.00, 'Переказ', 'Передоплата', 'RCPT-DEMO-0002'),
-    (2, 2, DATE_SUB(demo_today, INTERVAL 23 DAY), 500.00, 'Картка', 'Оплата', 'RCPT-DEMO-0003'),
-    (3, 3, DATE_SUB(demo_today, INTERVAL 20 DAY), 1200.00, 'Готівка', 'Оплата', 'RCPT-DEMO-0004'),
+    (2, 2, DATE_SUB(demo_today, INTERVAL 24 DAY), 500.00, 'Картка', 'Оплата', 'RCPT-DEMO-0003'),
+    (3, 3, DATE_SUB(demo_today, INTERVAL 21 DAY), 1200.00, 'Готівка', 'Оплата', 'RCPT-DEMO-0004'),
     (4, 4, DATE_SUB(demo_today, INTERVAL 17 DAY), 300.00, 'Переказ', 'Передоплата', 'RCPT-DEMO-0005'),
-    (4, 4, DATE_SUB(demo_today, INTERVAL 15 DAY), 300.00, 'Переказ', 'Повернення', 'RCPT-DEMO-0006'),
+    (4, 4, DATE_SUB(demo_today, INTERVAL 16 DAY), 300.00, 'Переказ', 'Повернення', 'RCPT-DEMO-0006'),
     (5, 5, demo_today, 350.00, 'Картка', 'Передоплата', 'RCPT-DEMO-0007'),
     (13, 7, demo_today, 300.00, 'Переказ', 'Передоплата', 'RCPT-DEMO-0008'),
-    (8, 8, DATE_SUB(demo_today, INTERVAL 12 DAY), 800.00, 'Готівка', 'Оплата', 'RCPT-DEMO-0009'),
-    (10, 10, DATE_SUB(demo_today, INTERVAL 10 DAY), 700.00, 'Картка', 'Передоплата', 'RCPT-DEMO-0010'),
-    (10, 10, DATE_SUB(demo_today, INTERVAL 9 DAY), 700.00, 'Картка', 'Повернення', 'RCPT-DEMO-0011'),
-    (11, 11, DATE_SUB(demo_today, INTERVAL 8 DAY), 1200.00, 'Картка', 'Оплата', 'RCPT-DEMO-0012');
+    (8, 8, DATE_SUB(demo_today, INTERVAL 13 DAY), 800.00, 'Готівка', 'Оплата', 'RCPT-DEMO-0009'),
+    (10, 10, DATE_SUB(demo_today, INTERVAL 11 DAY), 700.00, 'Картка', 'Передоплата', 'RCPT-DEMO-0010'),
+    (10, 10, DATE_SUB(demo_today, INTERVAL 10 DAY), 700.00, 'Картка', 'Повернення', 'RCPT-DEMO-0011'),
+    (11, 11, DATE_SUB(demo_today, INTERVAL 9 DAY), 1200.00, 'Картка', 'Оплата', 'RCPT-DEMO-0012');
 
   INSERT INTO Topic (topic_id, topic_name, category, description)
   VALUES
@@ -113,7 +114,7 @@ BEGIN
   SELECT c.consultation_id, r.reminder_type,
     CASE cl.contact_method WHEN 'Телефон' THEN 'SMS' ELSE cl.contact_method END,
     DATE_SUB(c.consultation_date, INTERVAL r.hours_before HOUR), DATE_SUB(c.consultation_date, INTERVAL r.hours_before HOUR), 'Очікує',
-    CONCAT('Нагадуємо про консультацію ', DATE_FORMAT(c.consultation_date, '%d.%m.%Y о %H:%i'), ' (психолог ', sp.full_name, ')', IF(c.meeting_place IS NULL OR c.meeting_place='', '', CONCAT('\nМісце: ', c.meeting_place)))
+    CONCAT('Нагадуємо про консультацію ', DATE_FORMAT(c.consultation_date, '%d.%m.%Y о %H:%i'), ' (психолог ', sp.full_name, ')', IF(c.meeting_place IS NULL OR c.meeting_place='', '', CONCAT(CHAR(10),'Місце: ', c.meeting_place)))
   FROM Consultation c
   JOIN Client cl ON cl.client_id = c.client_id
   JOIN Specialist sp ON sp.specialist_id=c.specialist_id
