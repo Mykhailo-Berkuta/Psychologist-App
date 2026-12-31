@@ -117,8 +117,9 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
     assert(await evaluate(`(()=>{const table=document.querySelector('table[data-psf]'),link=table.querySelector('a[href="/clients/${clientId}"]');
       const q=document.querySelector('.psf-search input'),old=link.outerHTML,action=table.querySelector('.actions-cell button');
       q.value='test client';q.dispatchEvent(new Event('input',{bubbles:true}));const same=link===table.querySelector('a[href="/clients/${clientId}"]')&&link.outerHTML===old;
+      q.value='client test';q.dispatchEvent(new Event('input',{bubbles:true}));const reverse=!link.closest('tr').hidden;
       q.value='definitely-no-client';q.dispatchEvent(new Event('input',{bubbles:true}));const hidden=Array.from(table.tBodies[0].rows).every(r=>r.hidden);
-      q.value='';q.dispatchEvent(new Event('input',{bubbles:true}));return same&&hidden&&action===table.querySelector('.actions-cell button')&&link.isConnected&&Array.from(table.tBodies[0].rows).every(r=>!r.hidden);})()`),"PSF must preserve client link/actions and filter rows");
+      q.value='';q.dispatchEvent(new Event('input',{bubbles:true}));return same&&reverse&&hidden&&action===table.querySelector('.actions-cell button')&&link.isConnected&&Array.from(table.tBodies[0].rows).every(r=>!r.hidden);})()`),"PSF must preserve client link/actions and filter rows");
     assert(await evaluate(`(()=>{const filter=document.querySelector('[aria-haspopup=dialog]');filter.click();
       const dlg=document.querySelector('dialog[open]'),inputs=dlg.querySelectorAll('input[type=number]');
       inputs[0].value='100';inputs[1].value='1';dlg.querySelector('form').requestSubmit();
@@ -138,10 +139,10 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
       q.value='test';q.dispatchEvent(new Event('input',{bubbles:true}));q.value='';q.dispatchEvent(new Event('input',{bubbles:true}));
       return chip===table.querySelector('.chip')&&chip?.outerHTML===old&&link===table.querySelector('.table-detail-link')&&action===table.querySelector('.actions-cell .dropdown button')&&!document.documentElement.outerHTML.includes(${ck});})()`),"PSF must retain chips/action and hide clinical notes");
     assert(await evaluate(`(()=>{document.querySelector('[aria-haspopup=dialog]').click();const d=document.querySelector('dialog[open]');
-      const states=Array.from(d.querySelectorAll('input[type=checkbox]')).filter(i=>['Запланована','Підтверджена','Test specialist 0'].includes(i.value));
+      const states=Array.from(d.querySelectorAll('input[type=checkbox]')).filter(i=>['Запланована','Підтверджена','Test specialist A'].includes(i.value));
       if(states.length!==3)return false;states.forEach(i=>i.checked=true);
       const all=Array.from(document.querySelector('table[data-psf]').tBodies[0].rows);
-      const expected=all.filter(r=>['Запланована','Підтверджена'].includes(r.cells[3].dataset.v)&&r.getAttribute('data-psf-specialist')==='Test specialist 0');
+      const expected=all.filter(r=>['Запланована','Підтверджена'].includes(r.cells[3].dataset.v)&&r.getAttribute('data-psf-specialist')==='Test specialist A');
       d.querySelector('form').requestSubmit();const visible=all.filter(r=>!r.hidden);
       return !d.open&&visible.length>0&&visible.length===expected.length&&visible.every((r,i)=>r===expected[i]);})()`),"Actual OR-within/AND-across list filters failed");
     // Clear search plus every saved filter in this table with one action.
@@ -571,7 +572,7 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
     await choose("retry reminder",'[data-ui-action="retry-reminder"][data-reminder-id="'+f.reminder+'"]',`!document.querySelector('[data-ui-action="retry-reminder"][data-reminder-id="${f.reminder}"]')&&document.querySelector('tr[data-reminder-row="${f.reminder}"] td:nth-child(4)').textContent.includes('Імітація')&&document.querySelector('tr[data-reminder-row="${f.reminder}"] td:nth-child(3)').textContent.includes('Імітація:')`);
     async function editDictionary(kind,id,name){
       await navigate("/edit_"+kind+"/"+id);
-      await evaluate(`(()=>{const f=document.querySelector('form[data-json-method=PUT]');const input=f.querySelector('[name="${kind==="specialist"?"full_name":kind==="service"?"service_name":"topic_name"}"]');input.value=${JSON.stringify(name)};window.__qaBeforeReload=true;f.requestSubmit();return true;})()`);
+      await evaluate(`(()=>{const f=document.querySelector('form[data-json-method=PUT]');const input=f.querySelector('[name="${kind==="specialist"?"first_name":kind==="service"?"service_name":"topic_name"}"]');input.value=${JSON.stringify(kind==="specialist"?"edited specialist":name)};window.__qaBeforeReload=true;f.requestSubmit();return true;})()`);
       await waitFor(async()=>await evaluate("document.readyState==='complete'&&!window.__qaBeforeReload"));
       assert(await evaluate("document.body.textContent.includes("+JSON.stringify(name)+")"),"Dictionary JSON edit failed "+kind);
     }
@@ -586,7 +587,7 @@ async function runBrowser({base,loginName,password,day,calendarPath,clientId,spe
     await editDictionary("specialist",f.specialist,"Browser edited specialist");
     await choose("delete specialist",'[data-ui-action="delete-specialist"][data-id="'+f.specialist+'"]',`!document.querySelector('[data-ui-action="delete-specialist"][data-id="${f.specialist}"]')`);
     await navigate("/edit_client/"+f.client);
-    await evaluate("document.querySelector('#client-name').value='Browser edited client';window.__qaBeforeReload=true;document.querySelector('form[data-json-method=PUT]').requestSubmit();true");
+    await evaluate("document.querySelector('#client-first_name').value='edited client';window.__qaBeforeReload=true;document.querySelector('form[data-json-method=PUT]').requestSubmit();true");
     await waitFor(async()=>await evaluate("document.readyState==='complete'&&!window.__qaBeforeReload"));
     assert(await evaluate("document.body.textContent.includes('Browser edited client')"),"Client JSON edit failed");
     await navigate("/clients");

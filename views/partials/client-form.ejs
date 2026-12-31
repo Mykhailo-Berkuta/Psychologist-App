@@ -13,10 +13,14 @@ const fieldError=name=>errorField===name?error:null;
       <section class="app-card form-section mb-3">
         <h2 class="h5">Клієнт і контакти</h2>
         <div class="row g-3">
-          <div class="col-12"><label for="client-name" class="form-label">ПІБ <span class="required-mark">*</span></label>
-            <input id="client-name" class="form-control<%= cls('full_name') %>" name="full_name" value="<%= val('full_name') %>" maxlength="150" required autocomplete="name" aria-invalid="<%= errorField==='full_name' %>">
-            <% if(fieldError("full_name")){ %><div class="invalid-feedback"><%= error %></div><% } %>
-          </div>
+          <% [{name:"last_name",label:"Прізвище",autocomplete:"family-name",required:true},
+                {name:"first_name",label:"Ім’я",autocomplete:"given-name",required:true},
+                {name:"patronymic",label:"По батькові (необов’язково)",autocomplete:"additional-name",required:false}].forEach(field=>{ %>
+            <div class="<%= field.required?'col-md-6':'col-12' %>"><label for="client-<%= field.name %>" class="form-label"><%= field.label %> <% if(field.required){ %><span class="required-mark">*</span><% } %></label>
+              <input id="client-<%= field.name %>" class="form-control<%= cls(field.name) %>" name="<%= field.name %>" value="<%= val(field.name) %>" maxlength="150" <%= field.required?'required':'' %> autocomplete="<%= field.autocomplete %>" aria-invalid="<%= errorField===field.name %>">
+              <% if(fieldError(field.name)){ %><div class="invalid-feedback"><%= error %></div><% } %>
+            </div>
+          <% }); %>
           <div class="col-md-6"><label for="client-phone" class="form-label">Телефон <span class="required-mark">*</span></label>
             <input id="client-phone" type="tel" class="form-control<%= cls('phone') %>" name="phone" value="<%= val('phone') %>" maxlength="20" pattern="(?=(?:[^0-9]*[0-9]){10,13}[^0-9]*$)\+?[0-9\(\) \-]+" required autocomplete="tel" aria-invalid="<%= errorField==='phone' %>">
             <div class="form-text">10–13 цифр, можна з +, пробілами або дефісами.</div>

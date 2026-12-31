@@ -33,7 +33,7 @@ function sqlText(s){
 }
 
 async function inspect(query){
-  const [table]=await query("SELECT ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='Reminder'");
+  const [table]=await query("SELECT ENGINE AS engine,TABLE_COLLATION AS collation FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='Reminder'");
   requireCondition(table?.engine==="InnoDB","Reminder table must exist and use InnoDB");
   const rows=await query("SHOW FULL COLUMNS FROM Reminder");
   const byName=new Map(rows.map(r=>[r.Field.toLowerCase(),r]));
@@ -127,11 +127,14 @@ async function inspect(query){
   // Compare exact normalized generated definition and checks; don't accept
   // merely matching names or broken Unicode literals.
   const dispatchCollation=byName.get("active_dispatch").Collation;
-  requireCondition(/^utf8mb4_[a-z0-9_]+$/.test(dispatchCollation),"Unexpected active_dispatch collation");
-  // MySQL SHOW CREATE includes explicit COLLATE for some default collations.
-  // Compare only these two exact representations of the same expression.
+  requireCondition(/^utf8mb4_[a-z0-9_]+$/.test(dispatchCollation)&&dispatchCollation===table.collation,"Unexpected active_dispatch collation");
+  // SHOW CREATE may spell out COLLATE and the redundant CHARACTER SET on
+  // a table restored from mysqldump. Accept only the exact equivalents of
+  // the same expression and the verified table-default utf8mb4 collation.
   const generated=" GENERATED ALWAYS AS ((case when ((scheduled_at is not null) and (dispatch_state in ('ready','claimed')) and (delivery_status in ('Очікує','Помилка'))) then reminder_type else NULL end)) STORED";
-  requireCondition(["active_dispatch varchar(30)"+generated,"active_dispatch varchar(30) COLLATE "+dispatchCollation+generated]
+  requireCondition(["active_dispatch varchar(30)"+generated,
+    "active_dispatch varchar(30) COLLATE "+dispatchCollation+generated,
+    "active_dispatch varchar(30) CHARACTER SET utf8mb4 COLLATE "+dispatchCollation+generated]
     .some(line=>lines.includes(sqlText(line))),"Unexpected Reminder active_dispatch generation");
   expectCheck("chk_reminder_dispatch_state","((dispatch_state in ('ready','claimed','cancelled','unknown')))");
   expectCheck("chk_reminder_claim","((((dispatch_state = 'claimed') and (claim_token is not null) and (attempt_started_at is not null) and (scheduled_at is not null)) or ((dispatch_state <> 'claimed') and (claim_token is null))))");

@@ -163,14 +163,16 @@ if (require.main === module) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     throw new Error("PORT має бути цілим числом від 0 до 65535");
   }
-  require("./database/migrations/002_reminder_dispatch").assertReady(require("./db/connection").runDBCommand).then(() => app.listen(port, deployment.host, () => {
+  const query=require("./db/connection").runDBCommand;
+  require("./database/migrations/002_reminder_dispatch").assertReady(query)
+    .then(()=>require("./database/migrations/003_person_names").assertReady(query)).then(() => app.listen(port, deployment.host, () => {
     console.log(`Сервер запущено на порту ${port}`);
     // Для навчального проєкту достатньо стандартного сховища сесій у пам'яті процесу.
     if ((process.env.REMINDER_JOB || "on").trim().toLowerCase() !== "off") {
       require("./jobs/reminderJob").startReminderJob();
     }
   })).catch(async err => {
-    console.error("Запуск зупинено: " + safeErrorCode(err) + ". Перевірте налаштування БД і міграцію 002 за README.");
+    console.error("Запуск зупинено: " + safeErrorCode(err) + ". Перевірте налаштування БД і міграції 002–003 за README.");
     await require("./db/connection").closePool().catch(()=>{});
     process.exitCode = 1;
   });

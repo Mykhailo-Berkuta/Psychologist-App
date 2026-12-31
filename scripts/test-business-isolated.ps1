@@ -81,9 +81,11 @@ const mysql=require("mysql2/promise"), path=require("node:path");
     if(path.resolve(r[0].data_dir).toLowerCase()!==path.resolve(process.env.BUSINESS_TEST_DATADIR).toLowerCase() || Number(r[0].port)!==Number(process.env.DB_PORT)) throw new Error("Wrong private server; no administrative SQL");
     await c.query("CREATE DATABASE Psychologist_step2_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
     await c.query("CREATE DATABASE Psychologist_step3_migration_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+    await c.query("CREATE DATABASE Psychologist_step4_migration_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
     await c.query("CREATE USER 'step2_tester'@'localhost' IDENTIFIED BY ?",[process.env.DB_PASSWORD]);
     await c.query("GRANT ALL PRIVILEGES ON Psychologist_step2_test.* TO 'step2_tester'@'localhost'");
     await c.query("GRANT ALL PRIVILEGES ON Psychologist_step3_migration_test.* TO 'step2_tester'@'localhost'");
+    await c.query("GRANT ALL PRIVILEGES ON Psychologist_step4_migration_test.* TO 'step2_tester'@'localhost'");
   } finally {await c.end();}
 })().catch(err=>{console.error(err.code || err.message);process.exitCode=1;});
 '@
@@ -104,10 +106,22 @@ const fs=require("node:fs"), path=require("node:path"), mysql=require("mysql2/pr
     const q=async(sql,args=[]) => (await c.query(sql,args))[0];
     try { await migration.assertReady(q); } catch (e) { console.error((await q("SHOW CREATE TABLE Reminder"))[0]["Create Table"]); throw e; }
     console.log("Fresh 002 schema verified.");
+    const names=require("./database/migrations/003_person_names");
+    await names.assertReady(q);
+    await c.query("ALTER TABLE Client ALTER CHECK chk_client_name_first NOT ENFORCED");
+    await assert.rejects(names.assertReady(q),/CHECK|schema/i);
+    await c.query("ALTER TABLE Client ALTER CHECK chk_client_name_first ENFORCED");
+    await names.assertReady(q);
+    // Keep an authentic pre-003 people shape for the old-002 migration fixture.
+    const oldNames=schema
+      .replace(/  last_name VARCHAR\(150\) NOT NULL,\r?\n  first_name VARCHAR\(150\) NOT NULL,\r?\n  patronymic VARCHAR\(150\),\r?\n  full_name VARCHAR\(150\) GENERATED ALWAYS AS[^\n]*\n/g,"  full_name VARCHAR(150) NOT NULL,\n")
+      .replace(/^  CONSTRAINT chk_(?:client|specialist)_name_[^\n]*\n/gm,"");
+    assert.equal((oldNames.match(/full_name VARCHAR\(150\) NOT NULL/g)||[]).length,2);
+    assert(!oldNames.includes("chk_client_name_last"));
     await c.query("USE Psychologist_step3_migration_test");
-    const start=schema.indexOf("  dispatch_state VARCHAR(12)"),end=schema.indexOf("  CONSTRAINT chk_reminder_type",start);
+    const start=oldNames.indexOf("  dispatch_state VARCHAR(12)"),end=oldNames.indexOf("  CONSTRAINT chk_reminder_type",start);
     assert(start>=0&&end>start,"Expected fresh Reminder block");
-    await c.query(schema.slice(0,start)+schema.slice(end));
+    await c.query(oldNames.slice(0,start)+oldNames.slice(end));
     assert.equal(await migration.inspect(q),"old");
     await assert.rejects(migration.assertReady(q),/002/);
     await c.query("INSERT INTO Client(full_name,phone,contact_method,status) VALUES('Synthetic migration client','0679000000','Телефон','Активний')");
@@ -131,7 +145,117 @@ const fs=require("node:fs"), path=require("node:path"), mysql=require("mysql2/pr
     await assert.rejects(migration.assertReady(q),/CHECK|schema|metadata/i);
     await c.query("ALTER TABLE Reminder ALTER CHECK chk_reminder_claim ENFORCED");
     await migration.assertReady(q);
-    console.log("Migration 002 old→new, read-only check, repeated apply, historical rows and tamper guard verified.");
+    // A real dump/restore can make SHOW CREATE spell out the same charset
+    // before COLLATE; require the exact verified expression and collation.
+    const dispatchExpr="CASE WHEN scheduled_at IS NOT NULL AND dispatch_state IN ('ready','claimed') AND delivery_status IN ('Очікує','Помилка') THEN reminder_type ELSE NULL END";
+    const modifyDispatch=async(charset,collation,expr=dispatchExpr)=>c.query("ALTER TABLE Reminder MODIFY COLUMN active_dispatch VARCHAR(30) CHARACTER SET "+charset+" COLLATE "+collation+" GENERATED ALWAYS AS ("+expr+") STORED");
+    await modifyDispatch("utf8mb4","utf8mb4_unicode_ci");
+    await migration.assertReady(q);
+    // On versions which omit the inert charset after ALTER, explicitly
+    // exercise the exact SHOW CREATE representation emitted after restore.
+    const restoreDdlQuery=async(sql,args=[])=>{
+      const rows=await q(sql,args);
+      if(sql==="SHOW CREATE TABLE Reminder"){
+        const ddl=rows[0]["Create Table"];
+        const changed=ddl.replace(/(\x60active_dispatch\x60 varchar\(30\))(?! CHARACTER SET)( COLLATE utf8mb4_unicode_ci)/,"$1 CHARACTER SET utf8mb4$2");
+        assert(changed.includes("\x60active_dispatch\x60 varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"));
+        return [{"Create Table":changed}];
+      }
+      return rows;
+    };
+    await migration.assertReady(restoreDdlQuery);
+    await modifyDispatch("utf8mb4","utf8mb4_general_ci");
+    await assert.rejects(migration.assertReady(q),/collation|generation/i);
+    await modifyDispatch("latin1","latin1_swedish_ci");
+    await assert.rejects(migration.assertReady(q),/collation|generation/i);
+    await modifyDispatch("utf8mb4","utf8mb4_unicode_ci","CASE WHEN scheduled_at IS NOT NULL THEN reminder_type ELSE NULL END");
+    await assert.rejects(migration.assertReady(q),/generation/i);
+    await modifyDispatch("utf8mb4","utf8mb4_unicode_ci");
+    await migration.assertReady(q);
+    console.log("Migration 002 old→new, read-only check, repeated apply, historical rows, restore-equivalent DDL and tamper guard verified.");
+    // The verified private 002 database now supplies the original 003 shape,
+    // a historical consultation and all three untouched reminder statuses.
+    const mappingFile=path.join(path.dirname(process.env.BUSINESS_TEST_DATADIR),"private-synthetic-name-map.json");
+    const nameMap=(database)=>({database,Client:[{id:1,original_full_name:"Synthetic migration client",last_name:"Synthetic",first_name:"migration client",patronymic:null}],
+      Specialist:[{id:1,original_full_name:"Synthetic migration specialist",last_name:"specialist",first_name:"Synthetic migration",patronymic:null}]});
+    const saveMap=value=>fs.writeFileSync(mappingFile,JSON.stringify(value),"utf8");
+    const nameArgs=["--database","Psychologist_step3_migration_test","--mapping",mappingFile];
+    const apply=["--apply","--backup-confirmed","--writers-stopped"];
+    const mapping=nameMap("Psychologist_step3_migration_test");
+    // Two future consultations contain ready reminders composed with the old
+    // specialist name, plus one sent or unknown outcome that must not replay.
+    for(const [offset,status,state] of [[5,"Надіслано","ready"],[6,"Помилка","unknown"]]){
+      const cid=(await q("INSERT INTO Consultation(client_id,specialist_id,consultation_date,status,agreed_price,agreed_duration_min) VALUES(1,1,DATE_ADD(NOW(),INTERVAL ? DAY),'Запланована',0,60)",[offset])).insertId;
+      await q("INSERT INTO Reminder(consultation_id,reminder_type,channel,sent_time,scheduled_at,delivery_status,message_text) SELECT consultation_id,'За добу','SMS',DATE_SUB(consultation_date,INTERVAL 1 DAY),DATE_SUB(consultation_date,INTERVAL 1 DAY),'Очікує',CONCAT('Нагадуємо про консультацію ',DATE_FORMAT(consultation_date,'%d.%m.%Y о %H:%i'),' (психолог Synthetic migration specialist)') FROM Consultation WHERE consultation_id=?",[cid]);
+      await q("INSERT INTO Reminder(consultation_id,reminder_type,channel,sent_time,scheduled_at,delivery_status,dispatch_state,message_text) SELECT consultation_id,'За годину','SMS',DATE_SUB(consultation_date,INTERVAL 1 HOUR),DATE_SUB(consultation_date,INTERVAL 1 HOUR),?,?,'Historical original message' FROM Consultation WHERE consultation_id=?",[status,state,cid]);
+    }
+    const history=await q("SELECT * FROM Consultation ORDER BY consultation_id"),reminderBefore=await q("SELECT * FROM Reminder ORDER BY reminder_id");
+    const clientBefore=await q("SELECT client_id,birth_date,gender,phone,email,contact_source,contact_method,registration_date,status FROM Client ORDER BY client_id");
+    saveMap(mapping);
+    assert.equal((await names.inspect(q)).Client.shape,"old");
+    await assert.rejects(names.assertReady(q),/003/);
+    await names.main([...nameArgs,"--check"]);
+    assert.equal((await names.inspect(q)).Specialist.shape,"old");
+    await assert.rejects(names.main([...nameArgs,"--apply"]),/backup-confirmed/);
+    saveMap({...mapping,Client:[]});
+    await assert.rejects(names.main([...nameArgs,...apply]),/cover/);
+    saveMap({...mapping,Specialist:[{...mapping.Specialist[0],original_full_name:"wrong original"}]});
+    await assert.rejects(names.main([...nameArgs,...apply]),/Stale original/);
+    saveMap({...mapping,database:"wrong_database"});
+    await assert.rejects(names.main([...nameArgs,...apply]),/target/);
+    assert.equal((await names.inspect(q)).Client.shape,"old");
+    assert.equal((await names.inspect(q)).Specialist.shape,"old");
+    saveMap(mapping);
+    await names.main([...nameArgs,...apply]);
+    await names.assertReady(q);
+    assert.deepEqual(await q("SELECT * FROM Consultation ORDER BY consultation_id"),history);
+    assert.deepEqual(await q("SELECT * FROM Reminder ORDER BY reminder_id"),reminderBefore);
+    assert.deepEqual(await q("SELECT client_id,birth_date,gender,phone,email,contact_source,contact_method,registration_date,status FROM Client ORDER BY client_id"),clientBefore);
+    assert.equal((await q("SELECT full_name FROM Specialist WHERE specialist_id=1"))[0].full_name,"specialist Synthetic migration");
+    await names.main([...nameArgs,"--check"]);
+    await names.main([...nameArgs,...apply]);
+    await names.main(["--database","Psychologist_step3_migration_test",...apply]);
+    await migration.assertReady(q);
+    const reconcile=require("./scripts/reconcile-person-name-reminders");
+    await assert.rejects(reconcile.main([...nameArgs,"--apply"]),/backup-confirmed/);
+    await reconcile.main([...nameArgs,"--check"]);
+    assert.deepEqual(await q("SELECT * FROM Reminder ORDER BY reminder_id"),reminderBefore);
+    await reconcile.main([...nameArgs,...apply]);
+    const reminderAfter=await q("SELECT * FROM Reminder ORDER BY reminder_id");
+    for(const old of reminderBefore.filter(r=>r.delivery_status==="Надіслано"||r.dispatch_state==="unknown"||r.scheduled_at===null)){
+      assert.deepEqual(reminderAfter.find(r=>r.reminder_id===old.reminder_id),old);
+    }
+    const formerlyReady=reminderBefore.filter(r=>r.delivery_status==="Очікує"&&r.scheduled_at!==null);
+    assert.equal(formerlyReady.length,2);
+    for(const old of formerlyReady){
+      const historic=reminderAfter.find(r=>r.reminder_id===old.reminder_id);
+      assert.equal(historic.dispatch_state,"cancelled");assert.equal(historic.message_text,old.message_text);
+      const current=reminderAfter.filter(r=>r.consultation_id===old.consultation_id&&r.reminder_type===old.reminder_type&&r.dispatch_state==="ready"&&r.delivery_status==="Очікує");
+      assert.equal(current.length,1);assert(current[0].message_text.includes("(психолог specialist Synthetic migration)"));
+      assert.equal(current[0].attempt_count,0);assert.equal(current[0].simulated_at,null);
+    }
+    await reconcile.main([...nameArgs,...apply]);
+    assert.deepEqual(await q("SELECT * FROM Reminder ORDER BY reminder_id"),reminderAfter);
+    assert.deepEqual(await q("SELECT * FROM Consultation ORDER BY consultation_id"),history);
+    console.log("Explicit name reminder reconciliation: check read-only, future ready replacement, sent/unknown/legacy untouched, repeat no-op.");
+    // Simulate interruption between table ALTERs on another private fixture.
+    await c.query("USE Psychologist_step4_migration_test");
+    await c.query(oldNames);
+    await c.query("INSERT INTO Client(full_name,phone,contact_method,status) VALUES('Synthetic migration client','0679000000','Телефон','Активний')");
+    await c.query("INSERT INTO Specialist(full_name,specialization,education,experience_years,phone,status) VALUES('Synthetic migration specialist','Test','Test',1,'0678000000','Працює')");
+    let shape=await names.inspect(q);
+    await c.query(names.prepareSql("Client",shape.Client.collation));
+    await c.query(names.prepareSql("Specialist",shape.Specialist.collation));
+    await c.query("UPDATE Specialist SET last_name='specialist',first_name='Synthetic migration',patronymic=NULL WHERE specialist_id=1");
+    await c.query(names.finishSql("Specialist",shape.Specialist.collation));
+    shape=await names.inspect(q);
+    assert.equal(shape.Client.shape,"prepared");assert.equal(shape.Specialist.shape,"final");
+    saveMap(nameMap("Psychologist_step4_migration_test"));
+    const resumeArgs=["--database","Psychologist_step4_migration_test","--mapping",mappingFile];
+    await names.main([...resumeArgs,"--check"]);
+    await names.main([...resumeArgs,...apply]);
+    await names.assertReady(q);
+    console.log("Migration 003 verified old/fresh, no-op repeat, wrong/stale/missing mapping refusal, historical data preservation and prepared/final resume.");
   } finally {await c.end();}
 })().catch(err=>{console.error(err.code || err.message);process.exitCode=1;});
 '@

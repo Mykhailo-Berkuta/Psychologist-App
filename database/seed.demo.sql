@@ -26,22 +26,22 @@ BEGIN
   END IF;
 
   INSERT INTO Specialist
-    (specialist_id, full_name, specialization, education, experience_years, phone, email, status)
+    (specialist_id, last_name, first_name, specialization, education, experience_years, phone, email, status)
   VALUES
-    (1, 'Олена Коваль', 'Когнітивно-поведінкова терапія', 'Київський національний університет, психологія', 8, '0671000001', 'olena.koval@example.com', 'Працює'),
-    (2, 'Андрій Мельник', 'Сімейна психологія', 'Львівський національний університет, психологія', 5, '0671000002', 'andrii.melnyk@example.com', 'У відпустці'),
-    (3, 'Марія Бондар', 'Дитяча психологія', 'Харківський національний університет, психологія', 12, '0671000003', 'maria.bondar@example.com', 'Працює');
+    (1, 'Коваль', 'Олена', 'Когнітивно-поведінкова терапія', 'Київський національний університет, психологія', 8, '0671000001', 'olena.koval@example.com', 'Працює'),
+    (2, 'Мельник', 'Андрій', 'Сімейна психологія', 'Львівський національний університет, психологія', 5, '0671000002', 'andrii.melnyk@example.com', 'У відпустці'),
+    (3, 'Бондар', 'Марія', 'Дитяча психологія', 'Харківський національний університет, психологія', 12, '0671000003', 'maria.bondar@example.com', 'Працює');
 
   INSERT INTO Client
-    (client_id, full_name, birth_date, gender, phone, email, contact_source, contact_method, registration_date, status)
+    (client_id, last_name, first_name, birth_date, gender, phone, email, contact_source, contact_method, registration_date, status)
   VALUES
-    (1, 'Ірина Шевченко', '1990-03-14', 'Жінка', '0672000001', 'iryna.shevchenko@example.com', 'Instagram', 'Email', DATE_SUB(demo_today, INTERVAL 180 DAY), 'Активний'),
-    (2, 'Максим Петренко', '1985-07-22', 'Чоловік', '0672000002', 'maksym.petrenko@example.com', 'Рекомендація', 'Телефон', DATE_SUB(demo_today, INTERVAL 170 DAY), 'Активний'),
-    (3, 'Софія Кравець', '1998-11-05', 'Жінка', '0672000003', 'sofia.kravets@example.com', 'Сайт', 'Telegram', DATE_SUB(demo_today, INTERVAL 160 DAY), 'На паузі'),
-    (4, 'Олександр Бойко', '1979-01-30', 'Чоловік', '0672000004', NULL, 'Рекомендація', 'Телефон', DATE_SUB(demo_today, INTERVAL 150 DAY), 'Завершив терапію'),
-    (5, 'Дарина Ткаченко', '2000-09-18', 'Жінка', '0672000005', 'daryna.tkachenko@example.com', 'Telegram', 'Telegram', DATE_SUB(demo_today, INTERVAL 140 DAY), 'Активний'),
-    (6, 'Назар Литвин', '1993-06-11', 'Інше', '0672000006', 'nazar.lytvyn@example.com', 'Facebook', 'Email', DATE_SUB(demo_today, INTERVAL 130 DAY), 'На паузі'),
-    (7, 'Юлія Романюк', '1988-12-02', 'Жінка', '0672000007', 'yuliia.romaniuk@example.com', 'Вебсайт', 'Телефон', DATE_SUB(demo_today, INTERVAL 120 DAY), 'Активний');
+    (1, 'Шевченко', 'Ірина', '1990-03-14', 'Жінка', '0672000001', 'iryna.shevchenko@example.com', 'Instagram', 'Email', DATE_SUB(demo_today, INTERVAL 180 DAY), 'Активний'),
+    (2, 'Петренко', 'Максим', '1985-07-22', 'Чоловік', '0672000002', 'maksym.petrenko@example.com', 'Рекомендація', 'Телефон', DATE_SUB(demo_today, INTERVAL 170 DAY), 'Активний'),
+    (3, 'Кравець', 'Софія', '1998-11-05', 'Жінка', '0672000003', 'sofia.kravets@example.com', 'Сайт', 'Telegram', DATE_SUB(demo_today, INTERVAL 160 DAY), 'На паузі'),
+    (4, 'Бойко', 'Олександр', '1979-01-30', 'Чоловік', '0672000004', NULL, 'Рекомендація', 'Телефон', DATE_SUB(demo_today, INTERVAL 150 DAY), 'Завершив терапію'),
+    (5, 'Ткаченко', 'Дарина', '2000-09-18', 'Жінка', '0672000005', 'daryna.tkachenko@example.com', 'Telegram', 'Telegram', DATE_SUB(demo_today, INTERVAL 140 DAY), 'Активний'),
+    (6, 'Литвин', 'Назар', '1993-06-11', 'Інше', '0672000006', 'nazar.lytvyn@example.com', 'Facebook', 'Email', DATE_SUB(demo_today, INTERVAL 130 DAY), 'На паузі'),
+    (7, 'Романюк', 'Юлія', '1988-12-02', 'Жінка', '0672000007', 'yuliia.romaniuk@example.com', 'Вебсайт', 'Телефон', DATE_SUB(demo_today, INTERVAL 120 DAY), 'Активний');
 
   INSERT INTO ServiceType
     (service_id, service_name, format, duration_min, price, description)

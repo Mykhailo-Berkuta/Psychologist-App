@@ -8,7 +8,9 @@
       {name:"description",label:"Опис",type:"textarea",maxlength:255}
     ],
     specialist:[
-      {name:"full_name",label:"ПІБ",type:"text",required:true,maxlength:150},
+      {name:"last_name",label:"Прізвище",type:"text",required:true,maxlength:150,autocomplete:"family-name"},
+      {name:"first_name",label:"Ім’я",type:"text",required:true,maxlength:150,autocomplete:"given-name"},
+      {name:"patronymic",label:"По батькові (необов’язково)",type:"text",maxlength:150,autocomplete:"additional-name"},
       {name:"specialization",label:"Спеціалізація",type:"text",required:true,maxlength:150},
       {name:"education",label:"Освіта",type:"text",required:true,maxlength:255},
       {name:"experience_years",label:"Стаж (років)",type:"number",required:true,min:0,max:100,step:"1"},
@@ -32,7 +34,7 @@
   <% if(error){ %><div class="alert alert-danger form-error" role="alert" tabindex="-1"><%= error %></div><% } %>
   <div class="editor-fields">
   <% definitions[kind].forEach(field=>{const fid="catalog-"+field.name,invalid=field.name===errorField; %>
-    <div class="editor-field <%= kind==='topic'||field.type==='textarea'||['service_name','full_name','specialization','education','price'].includes(field.name)?'editor-field--wide':'' %>">
+    <div class="editor-field <%= kind==='topic'||field.type==='textarea'||['service_name','patronymic','specialization','education','price'].includes(field.name)?'editor-field--wide':'' %>">
       <label class="form-label" for="<%= fid %>"><%= field.label %><%= field.required?" *":"" %></label>
       <% if(field.options){ %>
         <select id="<%= fid %>" class="form-select <%= invalid?'is-invalid':'' %>" name="<%= field.name %>" <%= field.required?'required':'' %> aria-invalid="<%= invalid %>">
@@ -43,7 +45,7 @@
         <textarea id="<%= fid %>" class="form-control <%= invalid?'is-invalid':'' %>" name="<%= field.name %>" rows="3" maxlength="<%= field.maxlength %>" aria-invalid="<%= invalid %>"><%= val(field.name) %></textarea>
       <% } else { %>
         <input id="<%= fid %>" class="form-control <%= invalid?'is-invalid':'' %>" type="<%= field.type %>" name="<%= field.name %>" value="<%= val(field.name) %>" <%= field.required?'required':'' %> aria-invalid="<%= invalid %>"
-          <% if(field.maxlength){ %>maxlength="<%= field.maxlength %>"<% } %><% if(field.min!==undefined){ %>min="<%= field.min %>"<% } %>
+          <% if(field.maxlength){ %>maxlength="<%= field.maxlength %>"<% } %><% if(field.autocomplete){ %>autocomplete="<%= field.autocomplete %>"<% } %><% if(field.min!==undefined){ %>min="<%= field.min %>"<% } %>
           <% if(field.max!==undefined){ %>max="<%= field.max %>"<% } %><% if(field.step){ %>step="<%= field.step %>"<% } %><% if(field.list){ %>list="topicCategories"<% } %>>
         <% if(field.list){ %><datalist id="topicCategories"><% categories.forEach(category=>{ %><option value="<%= category %>"></option><% }); %></datalist><% } %>
       <% } %>

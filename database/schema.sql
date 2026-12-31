@@ -1,12 +1,15 @@
 -- Лише створення структури у ЗАЗДАЛЕГІДЬ вибраній порожній базі MySQL.
 -- Приклад (окремо, один раз): CREATE DATABASE Psychologist CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
--- Потім виберіть створену базу. Для наявної бази використовуйте міграцію 001.
+-- Потім виберіть створену базу. Для наявної бази використовуйте міграції 001–003 за README.
 -- Тут немає видалення бази, очищення таблиць або демонстраційних записів.
 
 -- Таблиця Client: клієнти
 CREATE TABLE Client (
   client_id INT PRIMARY KEY AUTO_INCREMENT,
-  full_name VARCHAR(150) NOT NULL,
+  last_name VARCHAR(150) NOT NULL,
+  first_name VARCHAR(150) NOT NULL,
+  patronymic VARCHAR(150),
+  full_name VARCHAR(150) GENERATED ALWAYS AS (CONCAT_WS(' ',last_name,first_name,patronymic)) VIRTUAL,
   birth_date DATE,
   gender VARCHAR(20),
   phone VARCHAR(20) NOT NULL,
@@ -15,6 +18,10 @@ CREATE TABLE Client (
   contact_method VARCHAR(50) NOT NULL,
   registration_date DATE NOT NULL DEFAULT (CURRENT_DATE),
   status VARCHAR(50) NOT NULL,
+  CONSTRAINT chk_client_name_last CHECK (REGEXP_LIKE(last_name,'^[^[:space:][:cntrl:][:digit:]<>]+( [^[:space:][:cntrl:][:digit:]<>]+)*$')),
+  CONSTRAINT chk_client_name_first CHECK (REGEXP_LIKE(first_name,'^[^[:space:][:cntrl:][:digit:]<>]+( [^[:space:][:cntrl:][:digit:]<>]+)*$')),
+  CONSTRAINT chk_client_name_patronymic CHECK (patronymic IS NULL OR REGEXP_LIKE(patronymic,'^[^[:space:][:cntrl:][:digit:]<>]+( [^[:space:][:cntrl:][:digit:]<>]+)*$')),
+  CONSTRAINT chk_client_name_length CHECK (CHAR_LENGTH(CONCAT_WS(' ',last_name,first_name,patronymic)) <= 150),
   CONSTRAINT chk_client_gender
     CHECK (gender IS NULL OR gender IN ('Жінка', 'Чоловік', 'Інше')),
   CONSTRAINT chk_client_contact_method
@@ -26,13 +33,20 @@ CREATE TABLE Client (
 -- Таблиця Specialist: фахівці
 CREATE TABLE Specialist (
   specialist_id INT PRIMARY KEY AUTO_INCREMENT,
-  full_name VARCHAR(150) NOT NULL,
+  last_name VARCHAR(150) NOT NULL,
+  first_name VARCHAR(150) NOT NULL,
+  patronymic VARCHAR(150),
+  full_name VARCHAR(150) GENERATED ALWAYS AS (CONCAT_WS(' ',last_name,first_name,patronymic)) VIRTUAL,
   specialization VARCHAR(150) NOT NULL,
   education VARCHAR(255) NOT NULL,
   experience_years INT NOT NULL,
   phone VARCHAR(20) NOT NULL,
   email VARCHAR(255),
   status VARCHAR(50) NOT NULL,
+  CONSTRAINT chk_specialist_name_last CHECK (REGEXP_LIKE(last_name,'^[^[:space:][:cntrl:][:digit:]<>]+( [^[:space:][:cntrl:][:digit:]<>]+)*$')),
+  CONSTRAINT chk_specialist_name_first CHECK (REGEXP_LIKE(first_name,'^[^[:space:][:cntrl:][:digit:]<>]+( [^[:space:][:cntrl:][:digit:]<>]+)*$')),
+  CONSTRAINT chk_specialist_name_patronymic CHECK (patronymic IS NULL OR REGEXP_LIKE(patronymic,'^[^[:space:][:cntrl:][:digit:]<>]+( [^[:space:][:cntrl:][:digit:]<>]+)*$')),
+  CONSTRAINT chk_specialist_name_length CHECK (CHAR_LENGTH(CONCAT_WS(' ',last_name,first_name,patronymic)) <= 150),
   CONSTRAINT chk_specialist_experience
     CHECK (experience_years >= 0),
   CONSTRAINT chk_specialist_status

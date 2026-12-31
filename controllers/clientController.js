@@ -7,8 +7,8 @@ const { isFkRestrict } = require("../db/errors");
 const { syncRemindersForClient } = require("../services/reminderService");
 const { serverError } = require("../utils/respond");
 const {wantsJson}=require("../utils/auth");
+const {validatePersonName,personNameValues}=require("../utils/personName");
 const {
-  validateRequiredText,
   validateOptionalText,
   validatePhone,
   normalizePhone,
@@ -34,8 +34,7 @@ async function todayDate(){
 }
 function validateClientInput(body,today) {
   body=body||{};
-  return firstFieldError([
-    ["full_name",()=>validateRequiredText(body.full_name,"ПІБ",150)],
+  return validatePersonName(body)||firstFieldError([
     ["phone",()=>validatePhone(body.phone)],
     ["email",()=>validateEmail(body.email,body.contact_method==="Email")],
     ["birth_date",()=>validateDate(body.birth_date,"Дата народження",{minDate:"1900-01-01",maxDate:today})],
@@ -68,6 +67,7 @@ exports.getClients = async (req, res, next) => {
           MIN(CASE WHEN c.status IN ('Запланована','Підтверджена') AND c.consultation_date>NOW() THEN c.consultation_date END) AS nearest
         FROM Consultation c ${LEDGER_JOIN} GROUP BY c.client_id
       ) summary ON summary.client_id=cl.client_id
+      ORDER BY cl.full_name,cl.client_id
     `);
     res.render("clients", { clients });
   } catch (err) {
@@ -96,15 +96,15 @@ exports.addClient = async (req, res, next) => {
     }
 
     const {
-      full_name, birth_date, gender, phone, email, contact_source,
+      birth_date, gender, phone, email, contact_source,
       contact_method, registration_date, status,
     } = req.body;
     await runDBCommand(
       `INSERT INTO Client
-         (full_name, birth_date, gender, phone, email, contact_source, contact_method, registration_date, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (last_name, first_name, patronymic, birth_date, gender, phone, email, contact_source, contact_method, registration_date, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        full_name.trim(), birth_date && birth_date.trim() ? birth_date.trim() : null,
+        ...personNameValues(req.body), birth_date && birth_date.trim() ? birth_date.trim() : null,
         gender || null, normalizePhone(phone),normalizeEmail(email),optionalText(contact_source),
         contact_method, registration_date.trim(), status,
       ]
@@ -216,7 +216,7 @@ exports.updateClient = async (req, res) => {
     }
 
     const {
-      full_name, birth_date, gender, phone, email, contact_source,
+      birth_date, gender, phone, email, contact_source,
       contact_method, registration_date, status,
     } = req.body;
     const clientId=id(req.params.id,"Клієнт");
@@ -235,11 +235,11 @@ exports.updateClient = async (req, res) => {
       }
       await conn.query(
         `UPDATE Client
-         SET full_name = ?, birth_date = ?, gender = ?, phone = ?, email = ?, contact_source = ?,
+         SET last_name = ?, first_name = ?, patronymic = ?, birth_date = ?, gender = ?, phone = ?, email = ?, contact_source = ?,
              contact_method = ?, registration_date = ?, status = ?
          WHERE client_id = ?`,
         [
-          full_name.trim(), birth_date && birth_date.trim() ? birth_date.trim() : null,
+          ...personNameValues(req.body), birth_date && birth_date.trim() ? birth_date.trim() : null,
           gender || null, updatedPhone, updatedEmail,
           optionalText(contact_source),
           contact_method, registration_date.trim(), status, clientId,

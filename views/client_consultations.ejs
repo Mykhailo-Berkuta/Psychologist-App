@@ -2,8 +2,7 @@
 <%
   const ux=typeof workspaceUX!=="undefined"&&workspaceUX;
   function iso(value){if(!value)return "";if(typeof value==="string")return value.replace(" ","T").slice(0,19);const d=new Date(value),p=n=>String(n).padStart(2,"0");return Number.isNaN(d.getTime())?"":d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds());}
-  const nameParts=String(client.full_name||"").trim().split(/\s+/).filter(Boolean);
-  const initials=nameParts.length?(nameParts[0][0]+(nameParts[1]?.[0]||"")).toUpperCase():"—";
+  const initials=[client.last_name,client.first_name].filter(Boolean).map(p=>Array.from(p)[0]).join("").toUpperCase()||"—";
 %>
 <div class="page-header">
   <div><h1>Картка клієнта</h1><nav aria-label="Хлібні крихти"><ol class="breadcrumb mb-0"><li class="breadcrumb-item"><a href="/clients">Клієнти</a></li><li class="breadcrumb-item active" aria-current="page"><%= client.full_name %></li></ol></nav></div>

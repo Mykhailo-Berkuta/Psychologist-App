@@ -55,11 +55,11 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
     function date(offset, time = "10:00") { return day(offset) + "T" + time; }
     const clients = [], specialists = [];
     for (let i=0; i<6; i++) clients.push((await query(
-      "INSERT INTO Client(full_name,phone,contact_method,status) VALUES(?,?,'Телефон','Активний')",
-      ["Test client " + i,"06790000" + String(i).padStart(2,"0")])).insertId);
+      "INSERT INTO Client(last_name,first_name,phone,contact_method,status) VALUES(?,?,?,'Телефон','Активний')",
+      ["Test","client " + String.fromCharCode(65+i),"06790000" + String(i).padStart(2,"0")])).insertId);
     for (let i=0; i<4; i++) specialists.push((await query(
-      "INSERT INTO Specialist(full_name,specialization,education,experience_years,phone,status) VALUES(?,'Test','Test',1,?,'Працює')",
-      ["Test specialist " + i,"06780000" + String(i).padStart(2,"0")])).insertId);
+      "INSERT INTO Specialist(last_name,first_name,specialization,education,experience_years,phone,status) VALUES(?,?,'Test','Test',1,?,'Працює')",
+      ["Test","specialist " + String.fromCharCode(65+i),"06780000" + String(i).padStart(2,"0")])).insertId);
     const serviceId = (await query("INSERT INTO ServiceType(service_name,format,duration_min,price) VALUES('Test session','Онлайн',50,1000.00)")).insertId;
     const topicId = (await query("INSERT INTO Topic(topic_name) VALUES('Test topic')")).insertId;
     const archivedService = (await query("INSERT INTO ServiceType(service_name,format,duration_min,price,is_archived) VALUES('Archived','Онлайн',50,100,1)")).insertId;
@@ -192,25 +192,43 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
     });
 
     await t.test("strict direct CRUD validation, safe canonical contacts, no-op and absent IDs",async()=>{
-      const clientBase={full_name:"Synthetic validation client",phone:"+380 (67)1234567",email:"Alias+tag@EXAMPLE.invalid",birth_date:"2000-01-01",
+      const clientBase={last_name:"Synthetic",first_name:"validation client",phone:"+380 (67)1234567",email:"Alias+tag@EXAMPLE.invalid",birth_date:"2000-01-01",
         registration_date:today,gender:"Інше",contact_method:"Email",status:"Активний",contact_source:"Synthetic"};
       for(const [patch,field] of [
-        [{full_name:"  "},"full_name"],[{phone:"067)1234567"},"phone"],[{email:""},"email"],
+        [{last_name:"  "},"last_name"],[{first_name:""}, "first_name"],[{first_name:"Name1"},"first_name"],[{last_name:"ʼ"},"last_name"],[{first_name:"ʼName"},"first_name"],[{patronymic:"AʼʼB"},"patronymic"],[{patronymic:"<script>"},"patronymic"],[{phone:"067)1234567"},"phone"],[{email:""},"email"],
         [{email:"a?bcc=x@example.invalid"},"email"],[{birth_date:day(1)},"birth_date"],[{registration_date:day(1)},"registration_date"],
         [{birth_date:"2020-01-01",registration_date:"2019-12-31"},"registration_date"],[{gender:["Інше"]},"gender"]
       ]){const r=await expect("/add_client",{...clientBase,...patch},400);assert.equal(r.json.field,field);}
       const native=await fetch(base+"/add_topic",{method:"POST",headers:{Cookie:cookie,"Content-Type":"application/x-www-form-urlencoded"},redirect:"manual",
         body:new URLSearchParams({_csrf:csrf,topic_name:"  ",category:"Retain draft category",description:"Retain draft note"})});
       assert.equal(native.status,400);assert((await native.text()).includes("Retain draft category"));
+      // Direct SQL cannot bypass the name shape or set the derived display.
+      await assert.rejects(query("INSERT INTO Client(last_name,first_name,phone,contact_method,status) VALUES(' ','Test','0679999999','Телефон','Активний')"),/check constraint/i);
+      await assert.rejects(query("INSERT INTO Specialist(last_name,first_name,specialization,education,experience_years,phone,status) VALUES('Test','9','Test','Test',1,'0679999999','Працює')"),/check constraint/i);
+      await assert.rejects(query("UPDATE Client SET full_name='Wrong independent value' WHERE client_id=?",[clients[0]]),/generated column/i);
+      const oldPayload=await expect("/add_client",{...clientBase,last_name:undefined,first_name:undefined,full_name:"Old single field"},400);
+      assert.equal(oldPayload.json.field,"last_name");
+      const draft=await fetch(base+"/add_client",{method:"POST",headers:{Cookie:cookie,"Content-Type":"application/x-www-form-urlencoded"},redirect:"manual",
+        body:new URLSearchParams({_csrf:csrf,...clientBase,last_name:"",first_name:"Retain draft given name"})});
+      assert.equal(draft.status,400);assert((await draft.text()).includes("Retain draft given name"));
+      const unicode={...clientBase,last_name:"ОʼКоннор",first_name:"Жан-Люк",patronymic:"Іванович"};
+      await expect("/add_client",unicode,302);
+      const unicodeRow=await row("SELECT client_id,last_name,first_name,patronymic,full_name FROM Client WHERE last_name=?",[unicode.last_name]);
+      assert.equal(unicodeRow.last_name,unicode.last_name);assert.equal(unicodeRow.full_name,"ОʼКоннор Жан-Люк Іванович");
+      await expect("/clients/"+unicodeRow.client_id,undefined,200,"DELETE");
       await expect("/add_client",clientBase,302);
-      const client=await row("SELECT client_id,phone,email FROM Client WHERE full_name=?",[clientBase.full_name]);
+      const client=await row("SELECT client_id,phone,email FROM Client WHERE full_name=?",["Synthetic validation client"]);
       assert.equal(client.phone,"+380671234567");assert.equal(client.email,"Alias+tag@example.invalid");
       const cid=client.client_id;
       for(const [patch,field] of [[{birth_date:day(1)},"birth_date"],[{registration_date:day(1)},"registration_date"],[{birth_date:"2020-01-01",registration_date:"2019-12-31"},"registration_date"]]){
         const r=await expect("/clients/"+cid,{...clientBase,...patch},400,"PUT");assert.equal(r.json.field,field);
       }
       await expect("/clients/"+cid,clientBase,200,"PUT"); // identical/no-op still exists
-      await expect("/add_client",{...clientBase,full_name:"Synthetic shared family contact"},302);
+      await expect("/add_client",clientBase,302); // duplicate names are different people
+      const sameNames=await query("SELECT client_id FROM Client WHERE full_name=? ORDER BY client_id",["Synthetic validation client"]);
+      assert.equal(sameNames.length,2);assert.notEqual(sameNames[0].client_id,sameNames[1].client_id);
+      await expect("/clients/"+sameNames[1].client_id,undefined,200,"DELETE");
+      await expect("/add_client",{...clientBase,first_name:"shared family contact"},302);
       const duplicate=await row("SELECT client_id FROM Client WHERE full_name='Synthetic shared family contact'");
       const card=(await expect("/clients/"+cid,undefined,200,"GET")).text;assert(card.includes("спільні контакти дозволені"));
       assert(!card.includes("Synthetic shared family contact"));
@@ -221,10 +239,13 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
       await expect("/clients/"+cid,undefined,404,"DELETE");
       await expect("/clients/"+cid,clientBase,404,"PUT");
 
-      const specialistBase={full_name:"  Synthetic strict specialist  ",specialization:"Test",education:"Test",experience_years:"0",phone:"+380 (67)1234567",email:"Alias+tag@example.invalid",status:"Працює"};
-      for(const [patch,field] of [[{full_name:" "},"full_name"],[{specialization:""},"specialization"],[{education:"x".repeat(256)},"education"],[{experience_years:"1e2"},"experience_years"],[{experience_years:"0x10"},"experience_years"],[{phone:"123"},"phone"],[{email:"bad"},"email"]]){
+      const specialistBase={last_name:"  Synthetic ",first_name:" strict  specialist  ",specialization:"Test",education:"Test",experience_years:"0",phone:"+380 (67)1234567",email:"Alias+tag@example.invalid",status:"Працює"};
+      for(const [patch,field] of [[{last_name:" "},"last_name"],[{first_name:"\nName"},"first_name"],[{last_name:"Aʼ"},"last_name"],[{first_name:"AʼʼB"},"first_name"],[{patronymic:123},"patronymic"],[{specialization:""},"specialization"],[{education:"x".repeat(256)},"education"],[{experience_years:"1e2"},"experience_years"],[{experience_years:"0x10"},"experience_years"],[{phone:"123"},"phone"],[{email:"bad"},"email"]]){
         const r=await expect("/add_specialist",{...specialistBase,...patch},400);assert.equal(r.json.field,field);
       }
+      const specialistDraft=await fetch(base+"/add_specialist",{method:"POST",headers:{Cookie:cookie,"Content-Type":"application/x-www-form-urlencoded"},redirect:"manual",
+        body:new URLSearchParams({_csrf:csrf,...specialistBase,first_name:"",last_name:"Retain specialist draft"})});
+      assert.equal(specialistDraft.status,400);assert((await specialistDraft.text()).includes("Retain specialist draft"));
       await expect("/add_specialist",specialistBase,302);
       const sp=await row("SELECT specialist_id,full_name,phone FROM Specialist WHERE full_name='Synthetic strict specialist'");
       assert.equal(sp.phone,"+380671234567");await expect("/specialists/"+sp.specialist_id,specialistBase,200,"PUT");
@@ -470,8 +491,8 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
     });
     await t.test("participant status guards and real EJS pages", async () => {
       const idToGuard=await create(5,1,date(31));
-      await expect("/clients/"+clients[5],{full_name:"Test client",phone:"0679000005",contact_method:"Телефон",registration_date:today,status:"На паузі"},409,"PUT");
-      await expect("/specialists/"+specialists[1],{full_name:"Test specialist",specialization:"Test",education:"Test",experience_years:1,phone:"0678000001",status:"У відпустці"},409,"PUT");
+      await expect("/clients/"+clients[5],{last_name:"Test",first_name:"client F",phone:"0679000005",contact_method:"Телефон",registration_date:today,status:"На паузі"},409,"PUT");
+      await expect("/specialists/"+specialists[1],{last_name:"Test",first_name:"specialist B",specialization:"Test",education:"Test",experience_years:1,phone:"0678000001",status:"У відпустці"},409,"PUT");
       for(const url of ["/","/consultations?view=all","/clients/"+clients[5],"/add_consultation","/edit_consultation/"+idToGuard,"/add_payment","/add_payment?mode=refund","/payments","/consultations/"+idToGuard+"/reschedule"]) {
         await expect(url,undefined,200,"GET");
       }
@@ -589,7 +610,7 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
         const failedResult=await svc.sendReminder(failedTask,["Очікує"]);assert.equal(failedResult.statusCode,422);
         assert.equal((await row("SELECT delivery_status FROM Reminder WHERE reminder_id=?",[failedTask])).delivery_status,"Помилка");
         // Change same channel contact; force invalidates old failed version.
-        await expect("/clients/"+clients[5],{full_name:"Test client",phone:"0679000005",email:"test@example.invalid",contact_method:"Email",registration_date:today,status:"Активний"},200,"PUT");
+        await expect("/clients/"+clients[5],{last_name:"Test",first_name:"client F",phone:"0679000005",email:"test@example.invalid",contact_method:"Email",registration_date:today,status:"Активний"},200,"PUT");
         assert.equal((await row("SELECT dispatch_state FROM Reminder WHERE reminder_id=?",[failedTask])).dispatch_state,"cancelled");
         await expect("/reminders/"+failedTask+"/retry",undefined,409);
         assert.equal(sends,2);
@@ -613,7 +634,7 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
       assert(!calendarHtml.includes("Synthetic private place")&&!calendarHtml.includes("Synthetic private cancellation"));
       await expect("/calendar?view=week&date="+nextDay,undefined,200,"GET");
       for(const path of ["/calendar?date=2027-02-29","/calendar?view=month","/calendar?specialist_id=0","/calendar?specialist_id=999999","/calendar?specialist_id=1&specialist_id=2"])await expect(path,undefined,400,"GET");
-      const inactive=(await query("INSERT INTO Specialist(full_name,specialization,education,experience_years,phone,status) VALUES('Inactive calendar specialist','Test','Test',1,'0678111111','Не працює')")).insertId;
+      const inactive=(await query("INSERT INTO Specialist(last_name,first_name,specialization,education,experience_years,phone,status) VALUES('Inactive','calendar specialist','Test','Test',1,'0678111111','Не працює')")).insertId;
       const inactiveHtml=(await expect("/calendar?date="+nextDay+"&specialist_id="+inactive,undefined,200,"GET")).text;
       assert(inactiveHtml.includes("Не працює")&&!inactiveHtml.includes('class="calendar-slot"'));
       const prefilled=(await expect("/add_consultation?specialist_id="+specialists[0]+"&consultation_date="+encodeURIComponent(conflictDate)+"&return_date="+nextDay+"&return_view=day",undefined,200,"GET")).text;
@@ -689,14 +710,14 @@ test("HTTP consultation, booking and payment invariants on isolated MySQL", { sk
           remove:await create(3,3,date(76),{service_id:String(calendarServiceId)}),
           service:(await query("INSERT INTO ServiceType(service_name,format,duration_min,price) VALUES('Browser security service','Онлайн',60,100)")).insertId,
           topic:(await query("INSERT INTO Topic(topic_name) VALUES('Browser security topic')")).insertId,
-          specialist:(await query("INSERT INTO Specialist(full_name,specialization,education,experience_years,phone,status) VALUES('Browser security specialist','Test','Test',1,'0678111111','Працює')")).insertId,
-          client:(await query("INSERT INTO Client(full_name,phone,contact_method,status) VALUES('Browser security client','0678222222','Телефон','Активний')")).insertId,
+          specialist:(await query("INSERT INTO Specialist(last_name,first_name,specialization,education,experience_years,phone,status) VALUES('Browser','security specialist','Test','Test',1,'0678111111','Працює')")).insertId,
+          client:(await query("INSERT INTO Client(last_name,first_name,phone,contact_method,status) VALUES('Browser','security client','0678222222','Телефон','Активний')")).insertId,
         };
         const retryConsultation=(await query("INSERT INTO Consultation(client_id,specialist_id,consultation_date,status,agreed_price,agreed_duration_min) VALUES(?,?,DATE_ADD(NOW(),INTERVAL 41 MINUTE),'Запланована',0,60)",[clients[0],specialists[3]])).insertId;
         securityFixtures.reminder=(await query("INSERT INTO Reminder(consultation_id,reminder_type,channel,sent_time,scheduled_at,delivery_status,message_text) SELECT c.consultation_id,'За годину','SMS',DATE_SUB(c.consultation_date,INTERVAL 1 HOUR),DATE_SUB(c.consultation_date,INTERVAL 1 HOUR),'Помилка',CONCAT('Нагадуємо про консультацію ',DATE_FORMAT(c.consultation_date,'%d.%m.%Y о %H:%i'),' (психолог ',sp.full_name,')') FROM Consultation c JOIN Specialist sp ON sp.specialist_id=c.specialist_id WHERE c.consultation_id=?",[retryConsultation])).insertId;
         // Synthetic stress fixture for every table/card. Never copied from the working DB.
-        const longClient=(await query("INSERT INTO Client(full_name,phone,contact_method,status) VALUES(?,?,'Телефон','Активний')",["QA "+ "ДовгеІмя".repeat(17),"0678333333"])).insertId;
-        const longSpecialist=(await query("INSERT INTO Specialist(full_name,specialization,education,experience_years,phone,status) VALUES(?,'Test','Test',1,?,'Працює')",["QA "+ "ДовгийПсихолог".repeat(10),"0678444444"])).insertId;
+        const longClient=(await query("INSERT INTO Client(last_name,first_name,phone,contact_method,status) VALUES(?,?,?,'Телефон','Активний')",["QA","ДовгеІмя".repeat(17),"0678333333"])).insertId;
+        const longSpecialist=(await query("INSERT INTO Specialist(last_name,first_name,specialization,education,experience_years,phone,status) VALUES(?,?,'Test','Test',1,?,'Працює')",["QA","ДовгийПсихолог".repeat(10),"0678444444"])).insertId;
         const longService=(await query("INSERT INTO ServiceType(service_name,format,duration_min,price) VALUES(?,'Онлайн',60,99999.99)",["QA "+"ТривалаНазваПослуги".repeat(7)])).insertId;
         const longTopic=(await query("INSERT INTO Topic(topic_name,category) VALUES(?,?)",["QA "+"ДовгаТема".repeat(15),"QA category"])).insertId;
         const longId=(await query("INSERT INTO Consultation(client_id,specialist_id,service_id,consultation_date,status,agreed_price,agreed_duration_min) VALUES(?,?,?,?,'Запланована',99999.99,60)",[longClient,longSpecialist,longService,date(90).replace("T"," ")])).insertId;

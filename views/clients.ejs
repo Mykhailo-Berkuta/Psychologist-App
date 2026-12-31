@@ -43,7 +43,7 @@ function isoDateValue(value) {
         <td class="col-id text-end"><%= c.client_id %></td>
         <td class="cell-long">
           <div class="client-identity-cell">
-            <span class="client-avatar" aria-hidden="true" data-initials="<%= String(c.full_name||'').trim().split(/\s+/).filter(Boolean).slice(0,2).map(p=>Array.from(p)[0]).join('').toUpperCase()||'—' %>"></span>
+            <span class="client-avatar" aria-hidden="true" data-initials="<%= [c.last_name,c.first_name].filter(Boolean).map(p=>Array.from(p)[0]).join('').toUpperCase()||'—' %>"></span>
             <div class="client-identity-copy">
               <div class="cell-clamp" title="<%= c.full_name %>"><a class="link-dark fw-semibold text-decoration-none" href="/clients/<%= c.client_id %>"><%= c.full_name %></a></div>
               <div class="cell-sub"><%= [c.gender,c.birth_date?fmtDate(c.birth_date):null].filter(Boolean).join(" · ")||"Не вказано" %></div>

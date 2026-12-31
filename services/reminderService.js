@@ -198,5 +198,5 @@ async function reconcileConsultation(id){
   }catch(err){if(!(isBusinessError(err)&&[404,409].includes(err.statusCode)))throw err;}
 }
 
-module.exports={buildReminders,stateLabel,syncRemindersForConsultation,syncRemindersForClient,syncRemindersForSpecialist,
+module.exports={buildReminders,stateLabel,reminderContext:context,syncRemindersForConsultation,syncRemindersForClient,syncRemindersForSpecialist,
   claimReminder,finishClaim,sendReminder,recoverClaim,reconcileConsultation};
